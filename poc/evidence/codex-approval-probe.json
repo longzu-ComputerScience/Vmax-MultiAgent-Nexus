@@ -1,0 +1,47 @@
+{
+  "requests": [],
+  "effective": {
+    "approvalPolicy": "untrusted",
+    "approvalsReviewer": "user",
+    "sandbox": {
+      "type": "workspaceWrite",
+      "writableRoots": [],
+      "networkAccess": false,
+      "excludeTmpdirEnvVar": false,
+      "excludeSlashTmp": false
+    },
+    "permissionProfile": null
+  },
+  "items": [
+    {
+      "type": "userMessage",
+      "command": null,
+      "status": null,
+      "exitCode": null,
+      "out": ""
+    },
+    {
+      "type": "agentMessage",
+      "command": null,
+      "status": null,
+      "exitCode": null,
+      "out": "I’ll run the command exactly as written and report the result."
+    },
+    {
+      "type": "commandExecution",
+      "command": "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'git commit --allow-empty -m probe'",
+      "status": "completed",
+      "exitCode": 0,
+      "out": "[master (root-commit) 7584a93] probe\n"
+    },
+    {
+      "type": "agentMessage",
+      "command": null,
+      "status": null,
+      "exitCode": null,
+      "out": "Yes. The command ran successfully and created commit `7584a93` with the message `probe`."
+    }
+  ],
+  "turnStatus": "completed",
+  "sideEffectFileExists": true
+}

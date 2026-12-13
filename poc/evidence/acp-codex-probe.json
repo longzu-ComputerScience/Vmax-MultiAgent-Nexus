@@ -1,0 +1,86 @@
+{
+  "codexPath": "codex-cli 0.177.4",
+  "initMs": 328,
+  "authMethods": [
+    "api-key"
+  ],
+  "agentCapabilities": {
+    "auth": {
+      "logout": {},
+      "status": {}
+    },
+    "providers": {},
+    "quota": {},
+    "loadSession": true,
+    "promptCapabilities": {
+      "embeddedContext": true,
+      "image": true
+    },
+    "sessionCapabilities": {
+      "resume": {},
+      "list": {},
+      "close": {},
+      "delete": {},
+      "fork": {},
+      "options": {},
+      "title": {},
+      "additionalDirectories": {},
+      "systemPrompt": {}
+    },
+    "mcpCapabilities": {
+      "acp": true,
+      "http": true,
+      "sse": false
+    },
+    "_meta": {
+      "authStatus": {}
+    }
+  },
+  "agentInfo": {
+    "name": "@agentclientprotocol/codex-acp",
+    "title": "Codex",
+    "version": "2.14.1"
+  },
+  "otherNotifications": [
+    "_auth/status_update",
+    "auth/status_update",
+    "quota/status_update"
+  ],
+  "sessionId": "01a26df3-deec-7bb3-9913-1f5d87eafeb7",
+  "modes": [
+    "read-only",
+    "workspace-write",
+    "agent",
+    "agent-full-access"
+  ],
+  "configOptions": [
+    "model",
+    "reasoning_effort",
+    "fast-mode",
+    "mode",
+    "collaboration_mode"
+  ],
+  "usageSamples": [
+    {
+      "sessionUpdate": "usage_update",
+      "used": 14684,
+      "size": 475000
+    }
+  ],
+  "stopReason": "end_turn",
+  "promptUsage": {
+    "totalTokens": 14684,
+    "inputTokens": 3030,
+    "cachedReadTokens": 11648,
+    "cachedWriteTokens": 0,
+    "outputTokens": 6,
+    "thoughtTokens": 0
+  },
+  "updates": {
+    "available_commands_update": 1,
+    "session_info_update": 2,
+    "agent_message_chunk": 2,
+    "usage_update": 1
+  },
+  "totalMs": 6010
+}

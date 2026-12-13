@@ -1,0 +1,53 @@
+{
+  "requests": [
+    {
+      "method": "item/commandExecution/requestApproval",
+      "command": "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'curl.exe -s -o NUL -w \"%{http_code}\" https://example.com'",
+      "cwd": "C:\\Users\\asus\\AppData\\Local\\Temp\\claude\\s\\443361241320\\scratchpad\\ws1"
+    }
+  ],
+  "effective": {
+    "approvalPolicy": "untrusted",
+    "approvalsReviewer": "user",
+    "sandbox": {
+      "type": "workspaceWrite",
+      "writableRoots": [],
+      "networkAccess": false,
+      "excludeTmpdirEnvVar": false,
+      "excludeSlashTmp": false
+    },
+    "permissionProfile": null
+  },
+  "items": [
+    {
+      "type": "userMessage",
+      "command": null,
+      "status": null,
+      "exitCode": null,
+      "out": ""
+    },
+    {
+      "type": "agentMessage",
+      "command": null,
+      "status": null,
+      "exitCode": null,
+      "out": "I’ll run the command exactly as written and report the result."
+    },
+    {
+      "type": "commandExecution",
+      "command": "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'curl.exe -s -o NUL -w \"%{http_code}\" https://example.com'",
+      "status": "declined",
+      "exitCode": null,
+      "out": ""
+    },
+    {
+      "type": "agentMessage",
+      "command": null,
+      "status": null,
+      "exitCode": null,
+      "out": "The command did not run. The shell tool reported that execution was rejected."
+    }
+  ],
+  "turnStatus": "completed",
+  "sideEffectFileExists": true
+}

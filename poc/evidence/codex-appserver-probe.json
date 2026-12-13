@@ -1,0 +1,87 @@
+{
+  "binary": "codex-cli 0.177.4",
+  "source": "vscode-extension",
+  "removedEnv": [
+    "CLAUDECODE",
+    "CLAUDE_CODE_ENTRYPOINT"
+  ],
+  "steps": [
+    {
+      "t": 1797140494514,
+      "step": "account",
+      "type": "chatgpt",
+      "planType": "team",
+      "requiresOpenaiAuth": true
+    },
+    {
+      "t": 1797140495144,
+      "step": "rate_limits",
+      "ordinaryUsageAllowed": true,
+      "primary": {
+        "usedPercent": 0,
+        "windowDurationMins": 300,
+        "resetsAt": 1797158267
+      },
+      "secondary": {
+        "usedPercent": 4,
+        "windowDurationMins": 10080,
+        "resetsAt": 1797687259
+      },
+      "credits": {
+        "hasCredits": false,
+        "unlimited": false,
+        "balance": null
+      },
+      "planType": "team",
+      "rateLimitReachedType": null,
+      "spendControlReached": false
+    },
+    {
+      "t": 1797140495284,
+      "step": "thread_started",
+      "threadId": "01a26deb-bb34-7503-9529-618dd0354b67"
+    },
+    {
+      "t": 1797140498791,
+      "step": "turn1_completed",
+      "status": "completed",
+      "error": null
+    },
+    {
+      "t": 1797140500541,
+      "step": "steer_sent",
+      "ok": true
+    },
+    {
+      "t": 1797140502342,
+      "step": "turn2_completed",
+      "status": "completed"
+    },
+    {
+      "t": 1797140503672,
+      "step": "turn3_completed",
+      "status": "interrupted"
+    },
+    {
+      "t": 1797140503677,
+      "step": "thread_read",
+      "turns": [
+        {
+          "id": "01a26deb-bbb6-71b3-9e5f-0210c41bf742",
+          "status": "completed",
+          "last": "BLOCKED"
+        },
+        {
+          "id": "01a26deb-c969-74a0-8986-0ea05959c6aa",
+          "status": "completed",
+          "last": "STEERED"
+        },
+        {
+          "id": "01a26deb-d748-7f93-a865-a8ec07701e60",
+          "status": "interrupted"
+        }
+      ]
+    }
+  ],
+  "threadId": "01a26deb-bb34-7503-9529-618dd0354b67"
+}
