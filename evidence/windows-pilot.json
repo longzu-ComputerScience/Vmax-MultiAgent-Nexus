@@ -1,0 +1,688 @@
+{
+  "date": "2026-12-13",
+  "runtime": "Node 24.13.0, Windows, Desktop Commander 0.3.6, Codex 0.177.4",
+  "scope": "Local scratch pilot during development. Timings reported by Desktop Commander exclude transport. Runs with missing usage are counted. Digests are SHA-256 over JSON.stringify(parsed run evidence).",
+  "dc": [
+    {
+      "command": "guide",
+      "durationMs": 837
+    },
+    {
+      "command": "goal create",
+      "durationMs": 795,
+      "error": "Git rev-parse failed; inspect repository or worktree"
+    },
+    {
+      "command": "goal create",
+      "durationMs": 1293,
+      "id": "c8cc554e335e4c7a",
+      "state": "QUEUED",
+      "duplicate": false
+    },
+    {
+      "command": "goal resume c8cc554e335e4c7a",
+      "durationMs": 829,
+      "id": "c8cc554e335e4c7a",
+      "state": "EXECUTING"
+    },
+    {
+      "command": "goal create",
+      "durationMs": 939,
+      "id": "c8cc554e335e4c7a",
+      "state": "EXECUTING",
+      "duplicate": true
+    },
+    {
+      "command": "goal report c8cc554e335e4c7a",
+      "durationMs": 877,
+      "id": "c8cc554e335e4c7a",
+      "state": "PUBLISHING"
+    },
+    {
+      "command": "goal report c8cc554e335e4c7a",
+      "durationMs": 804,
+      "id": "c8cc554e335e4c7a",
+      "state": "COMPLETED"
+    },
+    {
+      "command": "goal create",
+      "durationMs": 925,
+      "id": "90f7adf948034dbd",
+      "state": "QUEUED",
+      "duplicate": false
+    },
+    {
+      "command": "goal resume 90f7adf948034dbd",
+      "durationMs": 939,
+      "id": "90f7adf948034dbd",
+      "state": "PLANNING"
+    },
+    {
+      "command": "goal create",
+      "durationMs": 1831,
+      "id": "b4e494a0aff84851",
+      "state": "QUEUED",
+      "duplicate": false
+    },
+    {
+      "command": "goal amend b4e494a0aff84851",
+      "durationMs": 1069,
+      "id": "b4e494a0aff84851",
+      "state": "QUEUED"
+    },
+    {
+      "command": "goal report b4e494a0aff84851",
+      "durationMs": 1085,
+      "id": "b4e494a0aff84851",
+      "state": "COMPLETION_REVIEW"
+    },
+    {
+      "command": "goal report b4e494a0aff84851",
+      "durationMs": 1133,
+      "id": "b4e494a0aff84851",
+      "state": "COMPLETED"
+    },
+    {
+      "command": "project add scratch",
+      "durationMs": 988,
+      "id": "scratch"
+    },
+    {
+      "command": "goal create",
+      "durationMs": 1516,
+      "id": "03f0323c3d9e41a6",
+      "state": "WAITING_EXTERNAL",
+      "calls": 0
+    },
+    {
+      "command": "goal pause 03f0323c3d9e41a6",
+      "durationMs": 914,
+      "id": "03f0323c3d9e41a6",
+      "state": "PAUSED",
+      "calls": 0
+    },
+    {
+      "command": "goal resume 03f0323c3d9e41a6",
+      "durationMs": 935,
+      "id": "03f0323c3d9e41a6",
+      "state": "WAITING_EXTERNAL",
+      "calls": 0
+    },
+    {
+      "command": "goal cancel 03f0323c3d9e41a6",
+      "durationMs": 822,
+      "id": "03f0323c3d9e41a6",
+      "state": "CANCELLED",
+      "calls": 0
+    }
+  ],
+  "goals": [
+    {
+      "id": "b4e494a0aff84851",
+      "brief": {
+        "objective": "Fix double.js to return twice the input for any small integer including negatives and zero. Propose one minimal change. Use the original file as evidence and cite its full content.",
+        "route": "iterate",
+        "risk": "complex",
+        "context": [],
+        "sources": [],
+        "files": [
+          "double.js"
+        ],
+        "checks": [
+          {
+            "kind": "function",
+            "path": "double.js",
+            "cases": [
+              {
+                "input": 0,
+                "expected": 0
+              },
+              {
+                "input": 2,
+                "expected": 4
+              },
+              {
+                "input": -5,
+                "expected": -10
+              },
+              {
+                "input": 11,
+                "expected": 22
+              }
+            ],
+            "accuracy": 1
+          }
+        ],
+        "policy": {
+          "maxRounds": 2,
+          "maxCalls": 4,
+          "minutes": 5,
+          "maxUsage": 35
+        },
+        "prefer": {},
+        "maxFixes": 1,
+        "stagnation": 2
+      },
+      "base": "04b2010af898953ceecbd6947de137c2a9bbdcc9",
+      "commit": "34959f689329f4bbbb27b916cb132ec752c3c545",
+      "baseline": "0.double.js.runtime true / true, 0.double.js.accuracy 0.25 / 1",
+      "verified": "0.double.js.runtime true / true, 0.double.js.accuracy 1 / 1",
+      "transitions": [
+        [
+          1,
+          1797151780558,
+          "QUEUED",
+          "new revision"
+        ],
+        [
+          1,
+          1797151781966,
+          "PREPARING",
+          "ready"
+        ],
+        [
+          1,
+          1797151783109,
+          "PLANNING",
+          "ready"
+        ],
+        [
+          1,
+          1797151785804,
+          "PLANNING",
+          "ready"
+        ],
+        [
+          1,
+          1797151796200,
+          "REVISE_PLAN",
+          "id conflict or unknown metric"
+        ],
+        [
+          1,
+          1797151798583,
+          "PLANNING",
+          "id conflict or unknown metric"
+        ],
+        [
+          1,
+          1797151808878,
+          "STAGNATED",
+          "missing B scope"
+        ],
+        [
+          2,
+          1797151868082,
+          "QUEUED",
+          "new revision"
+        ],
+        [
+          2,
+          1797151868659,
+          "PREPARING",
+          "ready"
+        ],
+        [
+          2,
+          1797151869749,
+          "PLANNING",
+          "ready"
+        ],
+        [
+          2,
+          1797151872329,
+          "PLANNING",
+          "ready"
+        ],
+        [
+          2,
+          1797151881771,
+          "EXECUTING",
+          "ready"
+        ],
+        [
+          2,
+          1797151885723,
+          "EXECUTING",
+          "ready"
+        ],
+        [
+          2,
+          1797151893986,
+          "VERIFYING",
+          "checking independent candidates"
+        ],
+        [
+          2,
+          1797151894012,
+          "COMPLETION_REVIEW",
+          "double-multiply-by-two 0.double.js.runtime true / true, 0.double.js.accuracy 1 / 1"
+        ],
+        [
+          2,
+          1797151896554,
+          "COMPLETION_REVIEW",
+          "double-multiply-by-two 0.double.js.runtime true / true, 0.double.js.accuracy 1 / 1"
+        ],
+        [
+          2,
+          1797151905416,
+          "PUBLISHING",
+          "double-multiply-by-two 0.double.js.runtime true / true, 0.double.js.accuracy 1 / 1"
+        ],
+        [
+          2,
+          1797151905520,
+          "PUBLISHING",
+          "double-multiply-by-two 0.double.js.runtime true / true, 0.double.js.accuracy 1 / 1"
+        ],
+        [
+          2,
+          1797151906677,
+          "COMPLETED",
+          "0.double.js.runtime true / true, 0.double.js.accuracy 1 / 1"
+        ]
+      ],
+      "runs": [
+        {
+          "id": "5fbff1a70ced4b3a",
+          "rev": 1,
+          "role": "A",
+          "state": "RETURNED",
+          "promptChars": 2101,
+          "digest": "bc9feda9b9b5890c357d2f7a3250fa2c687a1034ee2e96af81ebc332ec893761",
+          "ms": 10396,
+          "input": 11246,
+          "cached": 0,
+          "output": 292
+        },
+        {
+          "id": "6ffe785431094d94",
+          "rev": 1,
+          "role": "A",
+          "state": "RETURNED",
+          "promptChars": 2130,
+          "digest": "088251ab878a197148cd95e631adc8397f6c66528101c408da41d86b1e718b6e",
+          "ms": 10295,
+          "input": 11242,
+          "cached": 0,
+          "output": 281
+        },
+        {
+          "id": "6aa7e25e4a4f4c1d",
+          "rev": 2,
+          "role": "A",
+          "state": "RETURNED",
+          "promptChars": 2375,
+          "digest": "24649127f5de65485373e3d3ff9d765ae4c78603c7de41badc8e78645b1c1d62",
+          "ms": 9441,
+          "input": 11309,
+          "cached": 0,
+          "output": 265
+        },
+        {
+          "id": "757deacc70f3408d",
+          "rev": 2,
+          "role": "B",
+          "state": "RETURNED",
+          "promptChars": 2867,
+          "digest": "b1c868b5beb2dffd6811e860bd9943e09ba5a92052815e80b3f6b6d4b33c85ac",
+          "ms": 8288,
+          "input": 11290,
+          "cached": 0,
+          "output": 173
+        },
+        {
+          "id": "2c6590c927b24ea2",
+          "rev": 2,
+          "role": "review",
+          "state": "RETURNED",
+          "promptChars": 2740,
+          "digest": "97cef7c48c2428e371b6d99c0c697d6a0bab78b3a52705ec7e53e353c423e31e",
+          "review": "accept",
+          "ms": 8861,
+          "input": 11257,
+          "cached": 0,
+          "output": 195
+        }
+      ],
+      "preflight": [
+        {
+          "role": "A",
+          "at": 1797151785796,
+          "plan": "team",
+          "fiveHour": 19,
+          "weekly": 3,
+          "state": "READY",
+          "reason": "ChatGPT, ordinary usage allowed, no credits",
+          "version": "codex-cli 0.177.4"
+        },
+        {
+          "role": "A",
+          "at": 1797151798576,
+          "plan": "team",
+          "fiveHour": 19,
+          "weekly": 3,
+          "state": "READY",
+          "reason": "ChatGPT, ordinary usage allowed, no credits",
+          "version": "codex-cli 0.177.4"
+        },
+        {
+          "role": "A",
+          "at": 1797151872322,
+          "plan": "team",
+          "fiveHour": 23,
+          "weekly": 4,
+          "state": "READY",
+          "reason": "ChatGPT, ordinary usage allowed, no credits",
+          "version": "codex-cli 0.177.4"
+        },
+        {
+          "role": "B",
+          "at": 1797151885716,
+          "plan": "team",
+          "fiveHour": 23,
+          "weekly": 4,
+          "state": "READY",
+          "reason": "ChatGPT, ordinary usage allowed, no credits",
+          "version": "codex-cli 0.177.4"
+        },
+        {
+          "role": "review",
+          "at": 1797151896551,
+          "plan": "team",
+          "fiveHour": 24,
+          "weekly": 4,
+          "state": "READY",
+          "reason": "ChatGPT, ordinary usage allowed, no credits",
+          "version": "codex-cli 0.177.4"
+        }
+      ]
+    },
+    {
+      "id": "90f7adf948034dbd",
+      "brief": {
+        "objective": "What are the reserved top-level domains in RFC 2606? Cite the supplied text.",
+        "route": "research",
+        "risk": "complex",
+        "context": [],
+        "sources": [
+          "https://www.rfc-editor.org/rfc/rfc2606.txt"
+        ],
+        "files": [],
+        "checks": [],
+        "policy": {
+          "maxCalls": 3
+        },
+        "prefer": {},
+        "maxFixes": 1,
+        "stagnation": 2
+      },
+      "base": "04b2010af898953ceecbd6947de137c2a9bbdcc9",
+      "verified": "citations matched source excerpts",
+      "answer": "RFC 2606, Section 2, reserves four top-level domains. Use `.test` for testing DNS-related code, `.example` for documentation and examples, `.invalid` for names intended to be visibly invalid, and `.localhost` for loopback. [RFC 2606, Section 2](https://www.rfc-editor.org/rfc/rfc2606.txt)",
+      "transitions": [
+        [
+          1,
+          1797151653251,
+          "QUEUED",
+          "new revision"
+        ],
+        [
+          1,
+          1797151653811,
+          "PREPARING",
+          "ready"
+        ],
+        [
+          1,
+          1797151655036,
+          "PLANNING",
+          "ready"
+        ],
+        [
+          1,
+          1797151657431,
+          "PLANNING",
+          "ready"
+        ],
+        [
+          1,
+          1797151665706,
+          "BLOCKED",
+          "schema error: b_autonomy too_small"
+        ],
+        [
+          1,
+          1797151682264,
+          "PLANNING",
+          "ready"
+        ],
+        [
+          1,
+          1797151685098,
+          "PLANNING",
+          "ready"
+        ],
+        [
+          1,
+          1797151693741,
+          "COMPLETION_REVIEW",
+          "ready"
+        ],
+        [
+          1,
+          1797151698537,
+          "COMPLETION_REVIEW",
+          "ready"
+        ],
+        [
+          1,
+          1797151707553,
+          "PUBLISHING",
+          "ready"
+        ],
+        [
+          1,
+          1797151707641,
+          "COMPLETED",
+          "citations matched source excerpts"
+        ]
+      ],
+      "runs": [
+        {
+          "id": "dcd13f9b7270479a",
+          "rev": 1,
+          "role": "A",
+          "state": "INTERRUPTED",
+          "promptChars": null,
+          "digest": null,
+          "ms": 8280,
+          "input": null,
+          "cached": null,
+          "output": null
+        },
+        {
+          "id": "cb9c3ad328e54a50",
+          "rev": 1,
+          "role": "A",
+          "state": "RETURNED",
+          "promptChars": 8088,
+          "digest": "76a927cd07a052b32d475ada02c7326316855612a22a66c03d1b05b8618cd856",
+          "ms": 8644,
+          "input": 12358,
+          "cached": 0,
+          "output": 208
+        },
+        {
+          "id": "79adbe63ec834c5d",
+          "rev": 1,
+          "role": "review",
+          "state": "RETURNED",
+          "promptChars": 8917,
+          "digest": "002e39d8cfed29c0f82e5cf083f66a6615bcf88312cd6d85e9f30bceb241c8aa",
+          "review": "accept",
+          "ms": 9017,
+          "input": 12372,
+          "cached": 0,
+          "output": 202
+        }
+      ],
+      "preflight": [
+        {
+          "role": "A",
+          "at": 1797151657424,
+          "plan": "team",
+          "fiveHour": 13,
+          "weekly": 2,
+          "state": "READY",
+          "reason": "ChatGPT, ordinary usage allowed, no credits",
+          "version": "codex-cli 0.177.4"
+        },
+        {
+          "role": "A",
+          "at": 1797151685093,
+          "plan": "team",
+          "fiveHour": 15,
+          "weekly": 2,
+          "state": "READY",
+          "reason": "ChatGPT, ordinary usage allowed, no credits",
+          "version": "codex-cli 0.177.4"
+        },
+        {
+          "role": "review",
+          "at": 1797151698534,
+          "plan": "team",
+          "fiveHour": 16,
+          "weekly": 2,
+          "state": "READY",
+          "reason": "ChatGPT, ordinary usage allowed, no credits",
+          "version": "codex-cli 0.177.4"
+        }
+      ]
+    },
+    {
+      "id": "c8cc554e335e4c7a",
+      "brief": {
+        "objective": "Replace answer.txt with exactly the text verified, without a newline.",
+        "route": "execute",
+        "risk": "routine",
+        "context": [],
+        "sources": [],
+        "files": [
+          "answer.txt"
+        ],
+        "checks": [
+          {
+            "kind": "equals",
+            "path": "answer.txt",
+            "value": "verified"
+          }
+        ],
+        "policy": {},
+        "prefer": {},
+        "maxFixes": 1,
+        "stagnation": 2
+      },
+      "base": "04b2010af898953ceecbd6947de137c2a9bbdcc9",
+      "commit": "e1024fb02faebc44c5868c421c79146aa5a21a74",
+      "baseline": "0.answer.txt false / true",
+      "verified": "0.answer.txt true / true",
+      "transitions": [
+        [
+          1,
+          1797151604723,
+          "QUEUED",
+          "new revision"
+        ],
+        [
+          1,
+          1797151605623,
+          "PREPARING",
+          "ready"
+        ],
+        [
+          1,
+          1797151606549,
+          "EXECUTING",
+          "ready"
+        ],
+        [
+          1,
+          1797151609161,
+          "BLOCKED",
+          "unknown subscription, billing or credits at rateLimits.credits.balance"
+        ],
+        [
+          1,
+          1797151631940,
+          "EXECUTING",
+          "ready"
+        ],
+        [
+          1,
+          1797151634799,
+          "EXECUTING",
+          "ready"
+        ],
+        [
+          1,
+          1797151641470,
+          "VERIFYING",
+          "checking independent candidates"
+        ],
+        [
+          1,
+          1797151641480,
+          "PUBLISHING",
+          "direct1 0.answer.txt true / true"
+        ],
+        [
+          1,
+          1797151641565,
+          "PUBLISHING",
+          "direct1 0.answer.txt true / true"
+        ],
+        [
+          1,
+          1797151642562,
+          "COMPLETED",
+          "0.answer.txt true / true"
+        ]
+      ],
+      "runs": [
+        {
+          "id": "cc89e05837394149",
+          "rev": 1,
+          "role": "B",
+          "state": "RETURNED",
+          "promptChars": 1292,
+          "digest": "df567cef4f0cb482afd5a94f69cd1aa63d6f5d2e9fcb3827159afdd755852ae5",
+          "ms": 6680,
+          "input": 10852,
+          "cached": 0,
+          "output": 119
+        }
+      ],
+      "preflight": [
+        {
+          "role": "B",
+          "state": "BLOCKED",
+          "reason": "unknown subscription, billing or credits at rateLimits.credits.balance",
+          "at": 1797151609154,
+          "version": "codex-cli 0.177.4"
+        },
+        {
+          "role": "B",
+          "at": 1797151634791,
+          "plan": "team",
+          "fiveHour": 12,
+          "weekly": 2,
+          "state": "READY",
+          "reason": "ChatGPT, ordinary usage allowed, no credits",
+          "version": "codex-cli 0.177.4"
+        }
+      ]
+    }
+  ]
+}

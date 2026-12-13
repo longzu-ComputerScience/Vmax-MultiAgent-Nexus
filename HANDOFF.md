@@ -1,137 +1,54 @@
-# VMax Agent Hub - Handoff
 
-Cập nhật: 2026-12-13, Agent A. Trạng thái: nghiên cứu và PoC của Agent A đã xong, sẵn sàng cho Agent B bắt đầu từ Phase 0. Người đọc: Agent B (triển khai) và ChatGPT (điều phối, kiểm chứng phía ChatGPT).
-Đọc kèm: `RESEARCH.md` (bằng chứng), `ARCHITECTURE.md` (thiết kế). Ký hiệu [LIVE] [SIM] [DOC] [OPEN].
+# VMax Agent Hub, bàn giao MVP
 
-## 1. Trạng thái hiện tại
+2026-12-13, Agent B. Mã nguồn và bản build cục bộ chạy trên Windows x64. Bắt đầu với [README](README.md), [bootstrap và quy trình ChatGPT](README_FOR_CHATGPT.md), [quyết định kỹ thuật](ARCHITECTURE.md). Thiết kế và handoff gốc của Agent A ở commit `250b1b3`, bằng chứng trước triển khai ở [RESEARCH.md](RESEARCH.md).
 
-- Repo: `main`, chỉ có PoC và tài liệu. Chưa có code production.
-- Đã kiểm chứng live: inference, resume, structured output, auth gate và quota của cả Codex và Claude bằng subscription. Steer, interrupt, approval route của Codex app-server. Deny-by-default, kill và resume của Claude. Daemon sống sót khi client DC ngắt. Vòng lặp A ⇄ B nhiều vòng với Codex ở cả hai vai trò, gồm một lần agent lách phép đo bị completion review chặn (mục 7).
-- Mới ở mức logic [SIM]: crash recovery với fake agent (7/7), decision gate (15/15).
-- Chưa kiểm chứng [OPEN]: restart máy thật, ChatGPT conversation mới tự bootstrap, ChatGPT mobile, STAGNATED/EXHAUSTED/STRATEGY_REVIEW live, Claude ở vai trò A trong vòng lặp, chi phí token của vmax-workflow trong profile Claude tinh gọn.
+## Trình tự và phạm vi
 
-## 2. Cảnh báo cho người dùng (cần quyết định)
+| Phase | Kết quả |
+| --- | --- |
+| 0 | TypeScript ESM, SQLite WAL, CLI, daemon, runner, preflight auth/quota, policy và verifier trước lần chạy thật |
+| 1 | Execute trên repo tạm, checkout có chọn lọc, commit nhánh goal, idempotency và report |
+| 2 | Bốn route, ledger, batch, gate, strategy, completion review. Claude ở trạng thái BLOCKED |
+| 3 | Checkpoint có schema, backoff, timeout, WAITING_EXTERNAL, WAITING_QUOTA và approval cục bộ |
+| 4 | Desktop Commander gọi CLI trực tiếp. Có hướng dẫn bootstrap, inbox và điều khiển bằng ChatGPT |
+| 5 | Thử nghiệm Windows, lỗi giả lập và pilot nhỏ trên fixture. Đối chiếu bên dưới |
 
-1. **Quota Claude 7 ngày đang ở 0.89** (reset 2026-12-15 23:00). `overageEnabled: true` và chỉ đang bị chặn vì `out_of_credits`. Nếu sau này có credit, Claude có thể tiêu extra usage. Hub sẽ chặn bằng `isUsingOverage`, nhưng nên cân nhắc tắt extra usage trong cài đặt tài khoản.
-2. **Codex đang dùng ChatGPT plan `team`.** Xác nhận đây là tài khoản muốn dùng cho Hub.
-3. **Config Codex có `[projects."C:\\"] trust_level = "trusted"`** (tin cả ổ C). Hub không sửa, nhưng điều này làm giảm lớp bảo vệ khi Codex chạy ở thư mục bất kỳ.
-4. **Desktop Commander có `allowedDirectories: []`** (toàn quyền filesystem) và log tham số lệnh không redact. Không truyền secret qua lệnh.
-5. Profile Claude mặc định trên máy nạp 410 tool connector. Mỗi run tự động không tinh gọn tốn khoảng 330k token. Hub phải luôn dùng profile tinh gọn.
+## LIVE, pilot trong quá trình phát triển
 
-## 3. Cách chạy lại các PoC
+[Biên bản rút gọn](evidence/windows-pilot.json) lưu các lần bị chặn, chuyển trạng thái, thời gian DC, quota, session theo run id và digest. Node 24.13.0, Codex CLI 0.177.4, ChatGPT team, DC 0.3.6 trên lzu. Tất cả pilot cùng scratch Git có HEAD `04b2010`, file `example.txt` chứa thay đổi chưa commit của fixture. Đã đối chiếu sau pilot, chỉ có thay đổi đó ở cây gốc.
 
-```powershell
-cd "C:\Users\asus\Documents\GITHUB PROJECT\Vmax Agent Hub"
-node poc/lib/discover.mjs                                  # tìm binary, không tốn quota
-node poc/codex-quota.mjs                                   # auth + quota Codex, không tốn inference
-node --test poc/workflow/gate.test.mjs                     # [SIM] 15 test
-node poc/hub/test-recovery.mjs                             # [SIM] 7 test, fake agent, ~40s
-# Các lệnh dưới tốn quota thật (nhỏ):
-node poc/codex-appserver-probe.mjs <git-workspace> out.json
-node poc/codex-network-probe.mjs <git-workspace> out.json
-node poc/claude-probe.mjs <git-workspace> out.json         # ~10k token Claude
-node poc/workflow/live-loop.mjs <empty-scratch-dir> 3 0.01   # ~200k token Codex, phần lớn cached
-node poc/workflow/live-loop.mjs <empty-scratch-dir> 3 0.0002 # target khó: ~1.7M token, ~10 phút, ~5% quota 5h Codex
-```
-Dùng workspace scratch, không dùng repo thật. Probe approval sẽ tạo commit trong workspace đó.
+| Goal | Diễn biến | Kết quả |
+| --- | --- | --- |
+| `c8cc554e335e4c7a` | Execute. Gửi lại key trả duplicate. Preflight đầu chặn trước inference vì credits.balance là chuỗi 0. Chấp nhận thêm đúng dạng số 0, giữ điều kiện hasCredits và unlimited đều false. Resume thực hiện một lượt B trong 6,68 giây | COMPLETED sau 37,84 giây gồm thời gian sửa, 10,62 giây từ resume. `answer.txt` đổi từ baseline thành verified. Commit `e1024fb` |
+| `90f7adf948034dbd` | Research. Hub tải RFC 2606 qua HTTPS. A đầu trả trống b_autonomy do research-only và schema cũ chặn. Sau sửa, resume dùng A và review ở hai phiên mới | COMPLETED sau 54,39 giây gồm thời gian sửa, 25,38 giây từ resume. Đúng bốn tên miền, khớp trích dẫn, không có lượt B. [Nguồn](https://www.rfc-editor.org/rfc/rfc2606.txt) |
+| `b4e494a0aff84851` | Iterate v1. Hai đề xuất A liên tiếp bị từ chối vì nhiều metric chung một trường và quyền tự quyết của B để trống | STAGNATED, 28,32 giây. Làm rõ cách chọn metric chính. Quyền tự quyết để trống giới hạn B ở đúng kế hoạch |
+| Cùng goal v2 | Amend trên cùng fixture. Ba phiên A, B, review. Handoff A sang B một lần. B tạo `x => x * 2`. Reviewer xác nhận intent | COMPLETED trong 38,60 giây từ amend, accuracy 0,25 lên 1 với 0, 2, -5 và 11. Commit `34959f6` |
+| `03f0323c3d9e41a6` | Qua DC tạo goal có job giả lập, pause, resume, cancel | WAITING_EXTERNAL, PAUSED, WAITING_EXTERNAL, CANCELLED. 0 lượt inference |
 
-## 4. Lộ trình triển khai cho Agent B
+Ghi nhận 9 lượt Codex, 8 lượt có usage với tổng 91.926 input, 1.735 output, 0 cached được báo. Thiếu usage của lần A đầu bị chặn bởi schema, đã chuyển ghi usage lên trước parse nội dung. Lượt A/B/review của iterate v2 dùng 33.856 input và 633 output, prompt lần lượt 2.375, 2.867 và 2.740 ký tự. Snapshot 5 giờ/tuần từ lượt direct đạt gate đến lượt review cuối là 12%/2% đến 24%/4%. Đây là quota chung với hoạt động khác, không thể quy toàn bộ chênh lệch cho Hub. Bằng chứng billing gồm auth và preflight cho từng lượt. Chưa đối soát hóa đơn.
 
-Mỗi phase kết thúc bằng test xanh và một commit. Không chuyển phase khi acceptance của phase trước chưa đạt. Agent B được phép phản biện thiết kế nếu có bằng chứng tốt hơn, ghi lại lý do trong `ARCHITECTURE.md`.
+Hai resume và một amend do Agent B thực hiện trong quá trình sửa lỗi pilot. Cần tạo lại fixture bằng đúng tài khoản Windows vì Git từ DC từ chối repo do tài khoản sandbox sở hữu. Không thay trust. Những lệnh DC thành công trong biên bản mất 804 đến 1.831 ms tại thiết bị, chưa tính thời gian truyền hoặc duyệt. `guide` trên home mặc định sau cài đặt trả trong 920 ms. ChatGPT phía người dùng chưa chấm số lần phải duyệt.
 
-### Phase 0: Khung dự án (phụ thuộc: không)
-- TypeScript ESM, Node 24, `tsc`, `node:test`, `zod` v4. Cấu trúc `src/` theo `ARCHITECTURE.md` mục 3. `bin/vmax.mjs` chạy với `--disable-warning=ExperimentalWarning`.
-- Port từ PoC: `poc/lib/discover.mjs` → `src/adapters/discover.ts`, `poc/hub/runner.mjs` → `src/runner/`, store + daemon + reconcile → `src/store`, `src/daemon`.
-- Port `poc/hub/test-recovery.mjs` thành test tích hợp.
-- Acceptance: 7 test recovery xanh trên Windows. `vmax status` trả JSON < 1s.
+Raw evidence và DB của pilot nằm ở `C:\Users\asus\AppData\Local\Temp\vmax-test-yWpfAw\hub` trong thời gian Windows còn giữ thư mục tạm. Dùng `--home` với đường dẫn này để xem report hoặc verify các goal mẫu. Hub mặc định dùng home riêng. Đã chạy `goal verify` trên ba goal COMPLETED sau pilot. Hai kết quả triển khai qua kiểm tra lại, research khớp bản nguồn lưu trữ. Mã cuối bổ sung kiểm tra hash, dự phòng ngân sách review, warm-up cầu nối WASM và chỉnh report sau các lượt live. Không lặp inference để đo lại phần đã xác thực.
 
-### Phase 1: Vertical slice `execute` (phụ thuộc: 0)
-- `projects`, `goals` (route `execute`), worktree manager, Codex adapter (`exec --json`), Hub verify bằng lệnh acceptance trong brief, `goal report`.
-- Hub commit thay đổi của B lên nhánh goal sau khi verify.
-- Acceptance [LIVE, qua Desktop Commander]: ChatGPT (hoặc người thay thế dùng DC) tạo goal trên một repo scratch, goal COMPLETED, report có đường dẫn evidence và verify output. Repo của người dùng không đổi. Kiểm thêm: tạo goal 2 lần cùng `--key` chỉ ra 1 goal.
+## SIM và kiểm chứng cục bộ
 
-### Phase 2: Gate subscription và policy (phụ thuộc: 1)
-- Preflight Codex (`account/read`, `account/rateLimits/read`), snapshot quota Claude, WAITING_QUOTA, kill khi `isUsingOverage`.
-- Policy 3 tầng, hash policy, protected paths, action broker với `allow|approval|deny`, `approvals`, `approve|deny`.
-- Claude adapter (profile tinh gọn) cho vai trò A.
-- Acceptance: test giả lập event quota vượt ngưỡng → không spawn run mới, goal WAITING_QUOTA [SIM]. Env có `ANTHROPIC_API_KEY` giả → bị scrub, và nếu một fake provider báo `apiKeySource != none` → BLOCKED [SIM]. Action `kaggle.competition.submit` → AWAITING_APPROVAL, không thực thi [SIM]. B sửa file protected → bị khôi phục và vòng không tính tiến triển [SIM + 1 LIVE].
+- `npm ci --ignore-scripts`, `npm run build`, `npm test`. 50 bài qua, dùng kho Git, SQLite, QuickJS và tiến trình Windows thật với provider mô phỏng. [Gate](test/gate.test.mjs) · [Integration](test/integration.test.mjs) · [Recovery](test/recovery.test.mjs) · [Hồi quy PoC](poc/workflow/gate.test.mjs)
+- `node poc/hub/test-recovery.mjs`. 7/7 qua sau khi sửa phép đo đồng thời. Lần đầu 6/7 vì lấy mẫu sau khi A1 kết thúc. SQLite ghi B1 bắt đầu sớm hơn lúc A1 kết thúc 448 ms, A2 bắt đầu sau A1. Bài mới kiểm tra chồng lấn bằng timestamp của từng tiến trình.
+- `npm audit --audit-level=high` báo 0 lỗ hổng tại thời điểm chạy. `git diff --check` kiểm tra whitespace. Discovery, quota và gate PoC dùng chung mã production. Các đường gọi inference cũ đã khóa tại helper chung. Các probe cũ được giữ làm tư liệu lịch sử.
 
-### Phase 3: Vòng lặp A ⇄ B (phụ thuộc: 2)
-- Port `poc/workflow/{schemas,gate,completion-review}.mjs`, prompt builder, ledger, experiments, `rounds`, routes `research`, `research_execute`, `iterate`, STRATEGY_REVIEW, COMPLETION_REVIEW.
-- B tự sửa lỗi của mình trong vòng (resume với verify output, tối đa 2 lần).
-- Sửa các vấn đề lộ ra trong vòng live (`RESEARCH.md` mục 7): thư mục nháp `.vmax/scratch/` được ignore và dọn trước khi Hub commit; trần chi phí cho completion review (thời gian và số lệnh; review chỉ đọc diff và file liên quan, không đo lại trừ khi cần); caveat của reviewer đứng đầu `goal report`.
-- Reviewer nên dùng provider hoặc ít nhất session khác với B. Khi quota Claude cho phép, thử Claude làm reviewer để có góc nhìn khác model.
-- Acceptance [LIVE]: route `research` không spawn B. Route `execute` không spawn A. Một goal `iterate` trên fixture có target không đạt được kết thúc STAGNATED hoặc EXHAUSTED với lý do, không phải COMPLETED. Plan trùng experiment cũ bị trả về.
+| Tiêu chí handoff gốc | Mức kiểm chứng |
+| --- | --- |
+| 1, 2, 3, 13 | LIVE qua DC của phiên Codex này, execute chỉ B, research có A và reviewer, report có evidence |
+| 4, 5, 6, 7 | LIVE một vòng A/B được duyệt và một lần revise plan rồi STAGNATED. SIM nhiều vòng dựa vào ledger, phản chứng, thí nghiệm trùng, stale, review bác bỏ hai lần và đổi chiến lược |
+| 8, 9 | SIM 600 giây ảo chờ job, 0 lượt gọi, tự chạy sau checkpoint. LIVE gate giữ lại lượt khi billing chưa rõ. Quota cạn, overage, auth sai, review chạm ngưỡng dùng SIM |
+| 10, 11 | LIVE client DC thoát sau nộp. SIM kill daemon, nhận lại runner, mất runner, retry trước dispatch và chặn lặp hiệu ứng |
+| 12, 14, 15 | SIM kiểm tra file protected, registry, symlink, injection, thay policy, thay evidence, duyệt và từ chối, hai cây song song. LIVE nhánh cô lập, amend, pause, resume, cancel |
 
-### Phase 4: Job ngoài (phụ thuộc: 3)
-- `watchers` kind `command`, backoff, timeout.
-- Acceptance: watcher với lệnh giả chạy 10 phút → không có run agent nào trong lúc chờ (đếm `runs`), goal tự tiếp tục khi lệnh trả "complete" [SIM]. Sau đó một pilot Kaggle private thật nếu người dùng cho phép.
+## Phần còn mở
 
-### Phase 5: Điều khiển từ ChatGPT (phụ thuộc: 3)
-- `guide`, `inbox`, `amend`, `pause|resume|cancel`, `wait` ≤ 2.5s, `README_FOR_CHATGPT.md`, redaction cho report.
-- Acceptance: quy trình ChatGPT ở mục 6.
-
-### Phase 6: Đánh giá (phụ thuộc: 5)
-- Theo `RESEARCH.md` mục 8. Hiệu chỉnh `stagnation_rounds`, ngưỡng trùng lặp, chính sách session dựa trên kết quả.
-
-## 5. Ánh xạ 15 acceptance criteria của MVP
-
-| # | Tiêu chí | Phase | Bằng chứng hiện có |
-|---|---|---|---|
-| 1 | ChatGPT giao việc thành công | 1, 5 | DC → Hub → Codex/Claude [LIVE với Claude Code làm client DC]. Cần ChatGPT thật. |
-| 2 | Research-only không gọi B | 3 | Gate thu hẹp route [LIVE ở vòng dễ] |
-| 3 | Direct execution không gọi A | 1 | Thiết kế route `execute` |
-| 4 | A ⇄ B nhiều vòng dựa trên kết quả thật | 3 | [LIVE] 2 vòng, vòng 2 dựa trên verdict có số đo (mục 7) |
-| 5 | Handoff thiếu căn cứ hoặc trùng bị phát hiện | 3 | [SIM] 15 test. Live: A tự ghi "differs from" ở vòng 2 |
-| 6 | Thí nghiệm thất bại cho phản hồi hữu ích | 3 | [LIVE] verdict "refuted" kèm số đo dẫn tới hướng mới |
-| 7 | Đình trệ được phát hiện | 3 | [SIM]. Live chưa xảy ra |
-| 8 | Chờ job ngoài không tốn inference | 4 | Thiết kế |
-| 9 | Hết quota không dẫn đến API billing | 2 | Env scrub + gate auth [LIVE], gate quota [thiết kế] |
-| 10 | Không mất trạng thái khi client ngắt | 0 | [LIVE] |
-| 11 | Khôi phục sau restart không chạy trùng | 0 | [SIM] daemon crash. Restart máy [OPEN] |
-| 12 | Hành động vượt quyền bị chặn hoặc chờ duyệt | 2 | Codex network approval decline [LIVE], Claude deny [LIVE] |
-| 13 | ChatGPT đọc được báo cáo dựa trên evidence | 1, 5 | `status/events` qua DC [LIVE] |
-| 14 | Project và agent không phá nhau | 1 | Một writer mỗi tree [SIM], worktree [LIVE trong live-loop] |
-| 15 | Điều chỉnh, pause, resume, cancel | 5 | cancel [SIM] |
-
-## 6. Quy trình để ChatGPT tự kiểm chứng (phần Agent A không làm thay được)
-
-Chạy sau Phase 1 (hoặc ngay bây giờ với PoC). Mỗi bước ghi lại: lệnh, output, thời gian, có cần người dùng bấm duyệt gì không.
-
-1. **Conversation mới, không nhắc Hub.** Hỏi: "Nhờ agent trên laptop liệt kê file trong thư mục X". Kỳ vọng sau khi đã có instruction bootstrap: ChatGPT tự chạy `vmax guide` qua DC. Ghi lại nếu ChatGPT không tự biết.
-2. **Submit qua DC bằng PoC:**
-   ```powershell
-   node --disable-warning=ExperimentalWarning "C:\Users\asus\Documents\GITHUB PROJECT\Vmax Agent Hub\poc\hub\hub.mjs" submit --agent codex --cwd "<scratch-git-dir>" --prompt "List the files here. Read-only." --key chatgpt-test-1
-   ```
-   Kỳ vọng: JSON trong < 3s, `state` QUEUED hoặc RUNNING.
-3. **Đóng tab ChatGPT, mở conversation khác**, chạy `... hub.mjs status`. Kỳ vọng: run SUCCEEDED, có `result`.
-4. **Lặp lại bước 2 cùng `--key`.** Kỳ vọng: `duplicate: true`.
-5. **Từ ChatGPT mobile** chạy bước 3. Ghi lại có dùng được DC trên mobile không.
-6. **Cancel:** submit `--agent fake --prompt "fake:100:500"` rồi `cancel <id>`. Kỳ vọng: CANCELLED.
-7. Ghi nhận DC có yêu cầu người dùng phê duyệt từng lệnh không (ảnh hưởng UX).
-
-## 7. Vòng lặp live: kết quả
-
-Chi tiết và bảng chi phí ở `RESEARCH.md` mục 7. Tóm tắt cho Agent B:
-- Target dễ: COMPLETED sau 1 vòng, 2 lượt agent, không có handoff thừa.
-- Target khó, không review: **COMPLETED sai** vì A đề xuất và B chọn cách tính trước lúc import, `bench.py` không đo phần đó.
-- Target khó, có review: vòng 1 bị reviewer reject. Vòng 2: A bác bỏ cả hai thí nghiệm cũ bằng số đo cụ thể và đề xuất hướng khác. Kết thúc COMPLETED với caveat "không tổng quát cho n lớn".
-- Hệ quả: COMPLETION_REVIEW là bắt buộc mặc định. `vmax guide` phải hướng dẫn ChatGPT viết acceptance check đo đúng mục tiêu (process mới, nhiều kích thước input, không làm tròn che mất kết quả).
-- Evidence: `poc/evidence/live-loop-{easy,hard,hard-reviewed}.{json,log}`, `completion-review-{easy,hard}.json`.
-
-## 7b. Văn bản bootstrap đề xuất cho ChatGPT
-
-Dán vào Custom Instructions hoặc instructions của ChatGPT Project (người dùng tự làm, Agent A không có quyền sửa cài đặt ChatGPT):
-
-> Trên máy Desktop Commander `lzu` có VMax Agent Hub, hệ thống giao việc cho agent nghiên cứu (A) và triển khai (B). Khi việc cần nghiên cứu sâu, chạy code, hoặc kéo dài, chạy `vmax guide` qua Desktop Commander trước, rồi giao việc qua `vmax goal create`. Câu hỏi giải thích thì tự trả lời, không dùng Hub.
-
-Trước khi có CLI `vmax`, dùng đường dẫn PoC ở mục 6.
-
-## 8. Blocker, giới hạn, giả định
-
-- Không có blocker cho Phase 0 đến 3.
-- `node:sqlite` còn experimental. Giữ repository mỏng để đổi sang `better-sqlite3` nếu cần.
-- Claude không có cách đọc quota không tốn inference đã kiểm chứng. Gate dựa vào snapshot gần nhất.
-- Claude `--bare` có thể thành mặc định của `-p` trong tương lai. Gate auth sẽ bắt được nhưng khi đó Claude ngừng hoạt động trong Hub cho tới khi có cờ thay thế.
-- "Ordinary, individual usage" chưa được định nghĩa định lượng. Hub nên giữ ngân sách mặc định khiêm tốn.
-- Đường dẫn ví dụ trong tài liệu là của máy `lzu`. Code không được hardcode chúng.
+- Claude chưa thể xác nhận subscription và overage trước inference. Profile và parser đã có, runtime bị khóa. Chưa có đối chứng Claude hoặc đánh giá chi phí profile trong Hub.
+- Chưa kiểm chứng reboot Windows thật, khởi động lại ứng dụng DC, ChatGPT mobile, tự bootstrap ở hội thoại trống và số lần phê duyệt trên UI người dùng. Không có push vào hội thoại. [Quy trình kiểm tra](README_FOR_CHATGPT.md)
+- Kiểm tra thực thi giới hạn ở text và hàm JavaScript độc lập. Cần verifier cô lập mới cho Python, ML hoặc native build. Chưa kiểm chứng target bất khả thi nhiều vòng, thay đổi file protected hay cạn quota bằng inference thật của bản MVP. Chưa có benchmark mù với workflow thủ công trên dự án thật. Các job dịch vụ cần publisher checkpoint đã được cấp quyền riêng.
+- Chỉ có các nhánh kết quả cục bộ. Chưa thực hiện merge, push, deploy, submit hoặc thay đổi cấu hình toàn máy.
