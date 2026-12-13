@@ -17,7 +17,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, now } from './db.mjs';
-import { discover, subscriptionEnv } from '../lib/discover.mjs';
+import { cleanEnv } from '../../src/adapters.ts';
 
 process.removeAllListeners('warning'); // silence node:sqlite ExperimentalWarning in JSON output
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -42,24 +42,11 @@ function args(argv) {
 // ---------- adapters: turn a run into a process spec; parse provider events ----------
 const CLAUDE_LEAN = ['--safe-mode', '--strict-mcp-config', '--permission-prompts', 'none', '--output-format', 'stream-json', '--verbose'];
 function buildSpec(run, opts) {
-  const resume = run.attempt > 1 && run.session_id;
-  const prompt = resume ? 'You were interrupted. Continue the original task from where you stopped and give the final answer.' : run.prompt;
   if (run.agent === 'fake') {
     const [steps, ms, mode] = (run.prompt.match(/^fake:(\d+):(\d+):?(\w*)/) || []).slice(1);
-    return { cmd: process.execPath, args: [join(HERE, 'fake-agent.mjs'), steps || '5', ms || '500', mode || ''], cwd: run.cwd, env: process.env };
+    return { cmd: process.execPath, args: [join(HERE, 'fake-agent.mjs'), steps || '5', ms || '500', mode || ''], cwd: run.cwd, env: cleanEnv() };
   }
-  if (run.agent === 'codex') {
-    const bin = discover('codex'); const { env } = subscriptionEnv();
-    const base = ['--json', '--skip-git-repo-check'];
-    const a = resume ? ['exec', 'resume', ...base, run.session_id, '-'] : ['exec', ...base, '-s', opts.sandbox || 'read-only', '-C', run.cwd, '-'];
-    return { cmd: bin.path, args: a, cwd: run.cwd, env, stdin: prompt };
-  }
-  if (run.agent === 'claude') {
-    const bin = discover('claude'); const { env } = subscriptionEnv({ ENABLE_CLAUDEAI_MCP_SERVERS: 'false' });
-    const a = ['-p', ...CLAUDE_LEAN, '--tools', opts.tools ?? '', ...(resume ? ['--resume', run.session_id] : []), '--', prompt];
-    return { cmd: bin.path, args: a, cwd: run.cwd, env };
-  }
-  throw new Error('unknown agent ' + run.agent);
+  throw new Error('Archived daemon supports fake recovery tests only. Use node bin/vmax.mjs guide.');
 }
 
 // Normalized view of one provider stdout line.
@@ -179,6 +166,7 @@ if (cmd === 'daemon') daemon();
 else if (cmd === 'ensure') out(await ensure());
 else if (cmd === 'stop') { const p = await ping(); if (p) process.kill(p.pid); out({ stopped: !!p }); }
 else if (cmd === 'submit') {
+  if (a.agent !== 'fake') { out({ ok: false, error: 'archived, use node bin/vmax.mjs guide' }); process.exit(2); }
   if (!a.agent || !a.cwd || !a.prompt) { out({ ok: false, error: 'submit needs --agent --cwd --prompt' }); process.exit(2); }
   const existing = a.key && db.prepare('SELECT * FROM runs WHERE idem_key=?').get(a.key);
   if (existing) out({ ok: true, duplicate: true, run: view(existing) });

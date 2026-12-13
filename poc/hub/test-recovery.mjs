@@ -75,13 +75,18 @@ await test('cancel: running run stops, agent process tree killed', async () => {
 });
 
 await test('one writer per working tree; different trees run in parallel', async () => {
-  const a1 = hub('submit', '--agent', 'fake', '--cwd', cwdA, '--prompt', 'fake:6:300');
+  const a1 = hub('submit', '--agent', 'fake', '--cwd', cwdA, '--prompt', 'fake:16:300');
   const a2 = hub('submit', '--agent', 'fake', '--cwd', cwdA, '--prompt', 'fake:2:100');
   const b1 = hub('submit', '--agent', 'fake', '--cwd', cwdB, '--prompt', 'fake:4:300');
-  await sleep(1200);
-  const st = Object.fromEntries(hub('status').runs.map((r) => [r.id, r.state]));
-  assert.equal(st[a1.run.id], 'RUNNING'); assert.equal(st[a2.run.id], 'QUEUED'); assert.equal(st[b1.run.id], 'RUNNING');
   for (const r of [a1, a2, b1]) assert.equal(hub('wait', r.run.id, '--timeout', '30').run.state, 'SUCCEEDED');
+  // Measure actual overlap. A fixed-time status sample can miss a short run.
+  const lifetime = ({ run }) => {
+    const events = hub('events', run.id).events;
+    return { start: events.find(e => e.type === 'runner_start').ts, end: events.find(e => e.type === 'exit').ts };
+  };
+  const [first, second, parallel] = [a1, a2, b1].map(lifetime);
+  assert.ok(second.start >= first.end, 'same-tree writers overlapped');
+  assert.ok(parallel.start < first.end && first.start < parallel.end, 'different trees did not overlap');
 });
 
 await test('persistent failure: bounded retries then FAILED with reason', async () => {

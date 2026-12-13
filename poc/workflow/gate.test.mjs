@@ -6,8 +6,16 @@ import { reviewPlan, reviewReport, assessRound, decide, similarity } from './gat
 
 const exp = (id, hypothesis, change, extra = {}) => ({ id, hypothesis, change, metric: 'seconds', decision_rule: 'if < 0.15s keep, else revert', est_cost: 'low', info_value: 'x', ...extra });
 const ledger = { experiments: [exp('e1', 'A sieve of Eratosthenes is faster than trial division', 'replace trial division with a sieve of Eratosthenes')], rounds: [] };
+const pass = { id:'verify1', candidate:'fixture', passed:true, summary:'ok', measurements:[{name:'tests',direction:'boolean',value:true,target:true}] };
+const accepted = {verdict:'accept', concerns:[], intent_met:true, evidence:['verified tests'], verificationId:pass.id};
 const goal = { stagnationRounds: 2 };
 const budget = { roundsUsed: 1, maxRounds: 6 };
+
+test('legacy accuracy scores respect maximize but cannot establish verified progress alone', () => {
+  const result = assessRound({ objective: { direction: 'maximize' }, verifyBefore: { score: 0.6 }, verifyAfter: { score: 0.7 } });
+  assert.equal(result.objectiveImproved, true);
+  assert.equal(result.productive, false);
+});
 
 test('similarity: paraphrase lands in the possible-duplicate band, a different idea does not', () => {
   const para = similarity('use a sieve of Eratosthenes instead of trial division', 'replace trial division with a sieve of Eratosthenes');
@@ -27,10 +35,10 @@ test('handoff without decision rule is rejected as ungrounded', () => {
   assert.equal(r.accept, false); assert.match(r.issues[0], /missing decision_rule/);
 });
 
-test('mixed batch runs only the fresh, well-formed items', () => {
+test('mixed batch is rejected atomically', () => {
   const plan = { decision: 'continue', evidence_used: [{ ref: 'e1', claim: 'x' }], batch: [exp('e2', 'A sieve of Eratosthenes is faster than trial division', 'replace trial division with a sieve of Eratosthenes'), exp('e4', 'bytearray sieve reduces memory traffic', 'store the sieve in a bytearray and use slice assignment')] };
   const r = reviewPlan(plan, ledger);
-  assert.equal(r.accept, true); assert.deepEqual(r.runnable, ['e4']);
+  assert.equal(r.accept, false); assert.deepEqual(r.runnable, []);
 });
 
 test('paraphrased repeat is sent back unless A states how it differs', () => {
@@ -59,16 +67,14 @@ test('artifact existence uses the structured path field', () => {
 });
 
 test('a refuted hypothesis with measurements counts as progress', () => {
-  const pr = { runnable: ['e4'] };
-  const rep = { experiments: [{ id: 'e4', status: 'done', metrics: [{ name: 'seconds', value: 0.4, unit: 's' }] }] };
-  const a = assessRound({ verifyBefore: { score: 0.3 }, verifyAfter: { score: 0.4 }, report: rep, planReview: pr, reportReview: { ok: true } });
+  const a = assessRound({verifyAfter:{...pass,passed:false}, reportReview:{ok:true}, verified:[{id:'verify1',candidate:'fixture',novel:true,stale:false,informative:true}]});
   assert.equal(a.productive, true); assert.equal(a.objectiveImproved, false);
 });
 
 test('A claiming completion does not complete the goal; Hub verification does', () => {
   assert.equal(decide({ goal, ledger, plan: { decision: 'complete' }, verify: { passed: false, summary: '0.3s > 0.15s' }, budget }).state, 'CONTINUE');
-  assert.equal(decide({ goal, ledger, plan: { decision: 'continue' }, verify: { passed: true, summary: 'ok' }, budget }).state, 'COMPLETION_REVIEW');
-  assert.equal(decide({ goal, ledger, plan: { decision: 'continue' }, verify: { passed: true, summary: 'ok' }, budget, completionReview: { verdict: 'accept', concerns: [] } }).state, 'COMPLETED');
+  assert.equal(decide({ goal, ledger, plan: { decision: 'continue' }, verify: pass, budget }).state, 'COMPLETION_REVIEW');
+  assert.equal(decide({ goal, ledger, plan: { decision: 'continue' }, verify: pass, budget, completionReview: accepted }).state, 'COMPLETED');
 });
 
 test('budget exhaustion is EXHAUSTED, never COMPLETED', () => {
@@ -96,11 +102,11 @@ test('blocker and approval are distinct from failure', () => {
 });
 
 test('passing check with a rejected intent review is not COMPLETED (live case: import-time precomputation)', () => {
-  const rej = { verdict: 'reject', concerns: ['0s measures a lookup after import-time precomputation'] };
-  const d1 = decide({ goal, ledger, verify: { passed: true, summary: 'bench 0s' }, budget, completionReview: rej });
+  const rej = { ...accepted, intent_met:false, verdict: 'reject', concerns: ['0s measures a lookup after import-time precomputation'] };
+  const d1 = decide({ goal, ledger, verify: pass, budget, completionReview: rej });
   assert.equal(d1.state, 'CONTINUE'); assert.deepEqual(d1.feedback, rej.concerns);
-  assert.equal(decide({ goal, ledger: { ...ledger, rejectedCompletions: 1 }, verify: { passed: true, summary: 'x' }, budget, completionReview: rej }).state, 'AWAITING_APPROVAL');
-  const cav = decide({ goal, ledger, verify: { passed: true, summary: 'x' }, budget, completionReview: { verdict: 'accept_with_caveats', concerns: ['O(n) memory'] } });
+  assert.equal(decide({ goal, ledger: { ...ledger, rejectedCompletions: 1 }, verify: pass, budget, completionReview: rej }).state, 'STAGNATED');
+  const cav = decide({ goal, ledger, verify: pass, budget, completionReview: { ...accepted, verdict: 'accept_with_caveats', concerns: ['O(n) memory'] } });
   assert.equal(cav.state, 'COMPLETED'); assert.deepEqual(cav.caveats, ['O(n) memory']);
-  assert.equal(decide({ goal: { ...goal, completionReview: false }, ledger, verify: { passed: true, summary: 'x' }, budget }).state, 'COMPLETED');
+  assert.equal(decide({ goal: { ...goal, completionReview: false }, ledger, verify: pass, budget }).state, 'COMPLETED');
 });
