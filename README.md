@@ -1,6 +1,26 @@
 # VMax Agent Hub
 
-Hub điều phối nhiệm vụ cá nhân qua ChatGPT và Desktop Commander trên Windows x64. Agent A nghiên cứu và đề xuất. Agent B tạo các phương án thay đổi. Hub tự kiểm tra từng phương án, giới hạn ngân sách và ghi kết quả vào nhánh Git riêng. Ba goal scratch đã chạy qua Desktop Commander với Codex. [Kết quả và giới hạn](HANDOFF.md) · [Kiến trúc](ARCHITECTURE.md) · [Hướng dẫn ChatGPT](README_FOR_CHATGPT.md)
+**Automate handoffs, save tokens, preserve agent capabilities.**
+Tự động hóa bàn giao, tiết kiệm token, giữ nguyên năng lực của agent.
+
+Bạn giao việc cho ChatGPT. Hub chạy trên máy bạn, chuyển việc tới Codex hoặc Claude Code, theo dõi, kiểm tra kết quả và báo lại. Bạn không phải sao chép prompt và báo cáo giữa các agent.
+
+## Nguyên tắc
+
+Mỗi thay đổi phải trả lời được: **nó có thực sự giúp tự động hóa bàn giao hoặc giảm token mà vẫn duy trì năng lực và chất lượng làm việc của agent không?**
+
+1. **Hub điều phối, agent làm việc.** Codex và Claude Code đã biết nghiên cứu, viết code, chạy test và debug. Hub không làm lại những việc đó.
+2. **Đơn giản trước.** Một session cho một việc, chỉ tách vai khi có lý do. Thêm tính năng không tự động là tốt hơn.
+3. **Lưu đủ, truyền vừa đủ, truy xuất thêm khi cần.** Gửi tham chiếu và phần thay đổi, không gửi lại toàn bộ.
+4. **Đo rồi mới kết luận.** So sánh token quy đổi, thời gian và chất lượng trên cùng một bài toán. Prompt ngắn hơn chưa chắc rẻ hơn.
+5. **Hub tự kiểm tra kết quả** và không báo hoàn thành chỉ dựa vào lời agent.
+6. **Chỉ dùng gói thuê bao.** Không API key, không credits. Không xác minh được thì dừng.
+
+## Trạng thái
+
+Bản đang chạy là **MVP 0.1**. Phần hướng dẫn bên dưới mô tả bản này. Nó dùng tốt cho sửa đổi nhỏ với route `execute`. Thiết kế 0.2 bỏ các giới hạn dưới đây, đã có thử nghiệm nhưng **chưa được triển khai**: [kiến trúc](ARCHITECTURE.md) · [số liệu](RESEARCH.md) · [bàn giao](HANDOFF.md) · [hướng dẫn ChatGPT](README_FOR_CHATGPT.md)
+
+Giới hạn đã biết của 0.1: route mặc định có thể dừng ở `BLOCKED` dù mã đúng, file lớn khoảng 36 nghìn ký tự bị hết giờ, nguồn web dài bị cắt còn 12.000 ký tự, không chạy được Python hoặc test của project, Claude đang khóa.
 
 ## Dùng từ ChatGPT
 
@@ -25,7 +45,7 @@ node bin/vmax.mjs doctor --refresh
 node bin/vmax.mjs guide
 ```
 
-`doctor --refresh` gọi App Server đọc trạng thái tài khoản và hạn mức, có thể lâu hơn 3 giây. Dùng `read_process_output` với PID nếu cần. `doctor` và `quota` mặc định trả snapshot kèm timestamp. Mỗi inference đều gọi lại preflight. `READY` chỉ có hiệu lực cho lần đọc đó. Claude bị khóa vì thiếu cách xác nhận trước inference. Bản build gồm `dist/` và `node_modules/` cục bộ, Git chỉ lưu mã và lockfile.
+`doctor --refresh` gọi App Server đọc trạng thái tài khoản và hạn mức, có thể lâu hơn 3 giây. Dùng `read_process_output` với PID nếu cần. `doctor` và `quota` mặc định trả snapshot kèm timestamp. Mỗi inference đều gọi lại preflight. `READY` chỉ có hiệu lực cho lần đọc đó. Claude vẫn bị khóa trong bản 0.1. Cách xác nhận trước inference đã tìm được và sẽ vào bản 0.2. Bản build gồm `dist/` và `node_modules/` cục bộ, Git chỉ lưu mã và lockfile.
 
 `vmax` trong tài liệu là cách viết gọn cho `node bin/vmax.mjs` từ repo hoặc `node '<đường dẫn tuyệt đối>\bin\vmax.mjs'` qua bridge. Có thể dùng `npm run --silent vmax -- guide`. Daemon tự chạy khi có việc và thoát sau khoảng 60 giây nhàn rỗi. `ensure` khởi động, `stop` yêu cầu dừng scheduler, runner đang chạy tiếp tục. Dùng `goal cancel` để hủy công việc. Sau khi khởi động lại máy, `guide`, `status` hoặc `ensure` sẽ khởi động lại scheduler khi cần.
 

@@ -1,0 +1,104 @@
+{
+ "note": "Goal submitted by ChatGPT through Desktop Commander on 2026-12-16. Extracted read-only from its Hub home and fixture by Agent A. Paths, sessions and raw transcripts removed.",
+ "goal": "55813edfcaf34d7d",
+ "state": "COMPLETED",
+ "brief": {
+  "objective": "Change result.txt to exactly CHATGPT_HUB_ACCEPTED with no trailing newline. Change no other file.",
+  "route": "execute",
+  "risk": "routine",
+  "context": [],
+  "sources": [],
+  "files": [
+   "result.txt"
+  ],
+  "checks": [
+   {
+    "kind": "equals",
+    "path": "result.txt",
+    "value": "CHATGPT_HUB_ACCEPTED"
+   }
+  ],
+  "policy": {
+   "maxRounds": 1,
+   "maxCalls": 1,
+   "minutes": 5
+  },
+  "prefer": {},
+  "maxFixes": 1,
+  "stagnation": 2
+ },
+ "base": "f127ac8e03f387956fc9e21a3cb68ac8b5324e97",
+ "commit": "e115a1fa78ecd974c442f2da70a10bbe34c975f5",
+ "commitParent": "f127ac8e03f387956fc9e21a3cb68ac8b5324e97",
+ "filesChanged": [
+  "result.txt"
+ ],
+ "mainUnchanged": true,
+ "baseline": "0.result.txt false / true",
+ "verified": "0.result.txt true / true",
+ "verificationId": "76a8b59b52735f2d5337b47af2d99a34434d8960414e21df1fa025079c12d8a4",
+ "elapsedMs": 11297,
+ "runs": [
+  {
+   "id": "24244ada45ab46e0",
+   "role": "B",
+   "provider": "codex",
+   "state": "RETURNED",
+   "ms": 6969,
+   "promptChars": 1331,
+   "usage": {
+    "input_tokens": 10890,
+    "cached_input_tokens": 0,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 123,
+    "reasoning_output_tokens": 0
+   },
+   "digest": "0a9da1b18f89850a64343207b7da0a5a893d672fcd373a3d35e76a2f36ca83e5"
+  }
+ ],
+ "transitions": [
+  [
+   2,
+   "QUEUED"
+  ],
+  [
+   691,
+   "PREPARING"
+  ],
+  [
+   1264,
+   "EXECUTING"
+  ],
+  [
+   3613,
+   "EXECUTING"
+  ],
+  [
+   10568,
+   "VERIFYING"
+  ],
+  [
+   10582,
+   "PUBLISHING"
+  ],
+  [
+   10650,
+   "PUBLISHING"
+  ],
+  [
+   11297,
+   "COMPLETED"
+  ]
+ ],
+ "preflight": [
+  {
+   "at": 1797359898271,
+   "plan": "team",
+   "fiveHour": 0,
+   "weekly": 37,
+   "state": "READY",
+   "reason": "ChatGPT, ordinary usage allowed, no credits",
+   "version": "codex-cli 0.178.0-alpha.5"
+  }
+ ]
+}

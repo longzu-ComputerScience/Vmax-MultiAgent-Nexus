@@ -1,57 +1,144 @@
+# VMax Agent Hub, kiến trúc điều phối mỏng
 
-# VMax Agent Hub, kiến trúc triển khai
+**Automate handoffs, save tokens, preserve agent capabilities.**
 
-Bản 0.1 cho Windows x64, Node 24.13, TypeScript ESM. Thiết kế ban đầu của A ở commit `250b1b3`. [Nghiên cứu và evidence PoC](RESEARCH.md) · [Handoff hiện tại](HANDOFF.md)
+Thiết kế đích 0.2 của Agent A, 2026-12-16. Mã trong `src/` vẫn là MVP 0.1, mô tả chi tiết của bản đó nằm ở commit `5ca99e9`. Số liệu và nguồn ở [RESEARCH.md](RESEARCH.md) mục 10, việc cần làm ở [HANDOFF.md](HANDOFF.md).
 
-## 1. Luồng điều khiển
+Mọi thay đổi phải trả lời được câu hỏi: **thay đổi này có thực sự giúp tự động hóa bàn giao hoặc giảm token mà vẫn duy trì năng lực và chất lượng làm việc của agent không?**
+
+## 1. Các quyết định chính
+
+| # | Quyết định | Căn cứ |
+| --- | --- | --- |
+| 1 | Một goal mặc định là **một session native** vừa nghiên cứu vừa triển khai. Chỉ tách A/B khi có lý do ở mục 4 | Cùng đạt 6/6 tiêu chí ẩn, một session dùng ít hơn 56% token quy đổi so với quy trình A, B, A thủ công (n=3) |
+| 2 | Agent đọc, sửa, chạy lệnh trực tiếp trong worktree với sandbox `workspace-write`. Hub thôi nhúng và thôi nhận lại nội dung file | MVP hết 180 giây với file 36 nghìn ký tự (2/2 lần), bản native xong trong 25 đến 27 giây |
+| 3 | Giữ bộ công cụ mặc định của Codex, chỉ tắt connector và hook | Đổi công cụ ở đầu prompt làm mất cache dùng chung. Bản cắt gọn có ít token hơn nhưng lượt nguội tốn gấp 5 lần |
+| 4 | Sửa lỗi và yêu cầu bổ sung thì resume session, chỉ gửi phần chênh lệch | Yêu cầu bổ sung: giảm 33% so với phiên mới (n=3). Sửa theo lỗi kiểm tra: prompt 220 ký tự |
+| 5 | Nghiệm thu bằng lệnh của project, Hub tự chạy trong `codex sandbox`, không tốn token | pytest và pipeline ML chạy được, mạng, home và metadata Git bị chặn |
+| 6 | Mở khóa Claude với cổng kiểm tra trước inference | `/usage` trả `extra_usage.is_enabled=false` từ server, 0 token, khoảng 2 giây |
+| 7 | Tối ưu token **quy đổi**, không tối ưu tổng input thô | 1,42 triệu input, 99,4% cached, chỉ làm cửa sổ 5 giờ tăng 1 điểm |
+
+## 2. Ranh giới
 
 ```text
-ChatGPT -> Desktop Commander -> bin/vmax.mjs -> dist/cli.js
-                                                 |
-                                   SQLite WAL, goal + events
-                                      |                   |
-                        daemon (named pipe)        runner detached
-                                      |                   |
-                             leases, watchers     preflight, Codex exec
-                                                          |
-                                          gate, QuickJS, Git worktree
+ChatGPT: hiểu yêu cầu, chọn cách chạy, trình bày kết quả, xin quyết định
+   |  Desktop Commander, lệnh CLI ngắn
+Hub: định tuyến | ngữ cảnh và bàn giao | session | vòng đời và ngân sách
+   |  worktree riêng, brief ngắn, resume hoặc session mới
+Codex, Claude Code: nghiên cứu, suy luận, viết code, chạy test, debug, tìm web, skill
 ```
 
-CLI ghi yêu cầu vào SQLite, đảm bảo daemon hoạt động và trả JSON. Named pipe theo đường dẫn home đã chuẩn hóa phân xử single-instance. Pipe chỉ trả PID để kiểm tra daemon. Hai slot chạy song song với một lease cho mỗi goal. Các giao dịch sửa state dùng `BEGIN IMMEDIATE`. Unique key cho lần gửi, cùng key với nội dung khác bị từ chối. [CLI](src/cli.ts) · [Store](src/store.ts) · [Daemon](src/daemon.ts)
+Hub không có router bằng LLM, bộ nhớ hội thoại riêng, hệ công cụ riêng, vector DB, knowledge graph hay bước tóm tắt bằng LLM. Chưa có số liệu nào cho thấy chúng cần thiết: agent tự tìm đúng file trong worktree, và báo cáo cuối của chính nó đã là bản bàn giao.
 
-`projects` lưu root và chính sách. `goals` lưu snapshot, revision, deadlines và lease. `events` là log tuần tự gồm các brief bất biến, preflight, quyết định và can thiệp. `runs` liên kết lượt inference, role, session, usage, evidence và SHA-256. `approvals` và `jobs` có vòng đời riêng. `meta` chứa snapshot quota gần nhất và trạng thái daemon. Vòng và ledger nằm trong snapshot có giới hạn cùng các file evidence từng lượt. Cách này tránh ghi lại toàn bộ transcript và môi trường tiến trình như PoC.
+Hub giữ bốn việc mà runtime không tự làm thay được: sống qua lúc ChatGPT ngắt kết nối, chặn chi phí ngoài gói, xác nhận kết quả độc lập với lời agent, và nối các lượt chạy thành một goal.
 
-Runner giữ lease xuyên nhiều bước của một goal. Heartbeat 750 ms. Chỉ owner đúng revision được checkpoint. Daemon chết thì runner vẫn ghi kết quả, daemon kế tiếp nhận lại qua DB. Nếu mất runner trước dispatch, retry một lần. Nếu đã đánh dấu inference hoặc publish, trạng thái bất định chuyển BLOCKED. Người điều phối xem lịch sử trước khi resume inference hoặc kiểm tra nhánh và amend sau sự cố Git. Lỗi giữa các lần ghi có thể để lại worktree dở dang. Hub không tự lặp commit. PID cũ chỉ dùng để kiểm tra tồn tại. Khi pause/cancel/amend, runner nhận thay đổi qua heartbeat, ngắt child đang giữ và bỏ kết quả trễ. Khi runner bị kill cưỡng bức, tiến trình con có thể sống đến khi runtime tự thoát. [Runner](src/runner.ts)
+## 3. Đánh giá thành phần hiện có
 
-`WAITING_EXTERNAL` sử dụng checkpoint theo (goal, revision, job id). Daemon kiểm tra với backoff 1 đến 60 giây và timeout. Trạng thái ngoài do một nguồn đáng tin báo `RUNNING`, `FAILED` hoặc `COMPLETE`. Hub chưa có adapter truy vấn trực tiếp Kaggle, chưa submit hoặc deploy. `WAITING_QUOTA` kiểm tra lại sau mốc reset, vẫn chịu deadline. Không gọi inference lúc chờ. Không cài startup task. Sau reboot cần một lệnh khởi động scheduler.
+| Thành phần MVP | Kết luận | Lý do |
+| --- | --- | --- |
+| Daemon, lease, heartbeat, khôi phục runner (`daemon.ts`, `runner.ts`) | **Giữ** | Là lý do tồn tại của Hub. 50/50 bài offline chạy lại đạt ngày 2026-12-16 |
+| SQLite, idempotency, events, approvals, jobs (`store.ts`) | **Giữ**, sửa bảng `runs` | Bền và gọn. `session UNIQUE` chặn mọi lần resume |
+| CLI qua Desktop Commander (`cli.ts`) | **Giữ** | Payload nhỏ: guide 1,7 KB, report 1,5 KB, status 0,2 KB |
+| Cổng auth và quota Codex (`quota`, `preflight`) | **Giữ** | Không tốn inference, chặn đúng khi thiếu dữ liệu |
+| `cleanEnv` | **Giữ**, thêm PATH | Chặn API key là cần thiết. PATH chỉ có System32 khiến agent không gọi được git, python, node |
+| Worktree và nhánh riêng, Hub là bên commit (`workspace.ts`) | **Giữ** | Không đụng cây làm việc của người dùng. Hook Git vẫn tắt |
+| skip-worktree, chỉ đưa file được liệt kê | **Bỏ** | Agent thiếu ngữ cảnh, test của project không chạy được. File chưa track, như `.env`, vốn không có trong worktree |
+| Cờ `locked`, `project_doc_max_bytes=0`, tắt web, read-only | **Thay bằng sandbox native** | Mất AGENTS.md của project, shell, test, tìm kiếm và cả cache |
+| `--ephemeral` | **Bỏ** với lượt của goal | Không resume được. Giữ cho lượt review một lần |
+| Effort cố định `low` | **Thay** | Là tham số theo việc, mặc định theo runtime |
+| Nội dung file trong prompt và trong output có cấu trúc | **Bỏ** | Chi phí tăng theo cỡ file nhân số lượt, output tính gấp 5 input |
+| Schema A, B, citation nguyên văn, verdict bắt buộc | **Đơn giản hóa** | Văn bản thường trong trường `blockers` làm hỏng 3/3 goal ở route mặc định |
+| Verifier QuickJS và `equals`, `contains` (`verify.ts`) | **Tùy chọn** | Rẻ và đủ cho hàm thuần hoặc text. Không còn là điều kiện bắt buộc |
+| `fetchSources`, danh sách 8 tên miền | **Bỏ khỏi đường chính** | Cắt 12.000 ký tự làm goal nghiên cứu đạt 0/5, web search native đạt 5/5 |
+| So trùng từ vựng, `assessRound`, `REVISE_PLAN` (`gate.ts`) | **Bỏ khỏi đường chính** | Chi phí vòng lặp tăng, chưa có bằng chứng live là có ích |
+| Trạng thái kết thúc phân biệt, trần ngân sách, dừng khi không tiến triển | **Giữ** | Chống chạy vô hạn và chống báo thành công giả |
+| Completion review | **Giữ theo rủi ro** | Từng bắt được lời giải lách benchmark (RESEARCH mục 7). Không chạy mặc định |
+| Khóa Claude | **Bỏ**, thay bằng cổng mới | Mục 6 |
+| Theo dõi job ngoài qua checkpoint | **Giữ** | 0 inference trong lúc chờ |
+| PoC cũ trong `poc/` | **Lưu trữ** | Chỉ là evidence. `poc/thin/` là mã tham chiếu của thiết kế này |
 
-## 2. Quyền và billing
+Phần an toàn thật sự cần: cổng billing, sandbox, worktree riêng, Hub tự kiểm tra, trần ngân sách, idempotency, approval cho hành động ra ngoài. Phần tạm của MVP: cấm công cụ, truyền file qua JSON, verifier riêng làm đường duy nhất.
 
-Quyền cứng của binary, giao của các giới hạn home, project và goal cùng phạm vi file cụ thể trong brief quyết định thao tác được phép. Các policy nhận schema strict, không nhận lệnh hay tùy chọn runtime. Mọi lượt gồm review, sửa lỗi, retry và resume đều đi qua cùng hàm `infer`. [Policy](src/policy.ts) · [Contracts](src/contracts.ts) · [Adapters](src/adapters.ts)
+## 4. Định tuyến và session
 
-1. Chọn extension native theo phiên bản thư mục, xác nhận bằng `--version`. Không nhận executable tùy ý từ model, PATH hoặc biến override. Môi trường con được tạo từ allowlist hệ điều hành. Các biến API, endpoint tùy biến và cấu hình Node của shell cha bị loại.
-2. App Server stdio trong thư mục riêng, chỉ gọi `initialize`, `account/read`, `account/rateLimits/read`. Kiểm tra ChatGPT và plan nhận diện được, bucket, ordinary usage, spend control, cả hai cửa sổ, giới hạn project, `hasCredits=false`, `unlimited=false`, balance rỗng theo schema hoặc đúng số 0. Dữ liệu thiếu, xung đột hoặc có credit đều chặn. Quota cao làm goal chờ. App Server không nhận request mua/nạp/tiêu reset credit từ Hub. [Auth](https://developers.openai.com/codex/auth) · [App Server](https://developers.openai.com/codex/app-server)
-3. Sau preflight đạt, kiểm tra lại lease, quyền và thời gian. Chạy `codex exec --json` với `--ignore-user-config`, `--ephemeral`, forced ChatGPT login, provider OpenAI, sandbox Windows elevated read-only, web search tắt, không nâng quyền, tắt công cụ shell, app, plugin, hooks và điều khiển máy. Prompt qua stdin, JSON Schema sinh từ Zod, parse lại cục bộ. Chặn tool event ngoài dự kiến. Runtime không nhận worktree làm cwd. Preflight là snapshot, không có cơ chế khóa quota của các phiên khác hoặc giao dịch nguyên tử với hệ thống billing. Nếu provider báo giới hạn giữa lượt, Hub dừng và quay về gate. [Exec](https://developers.openai.com/codex/noninteractive) · [Config](https://developers.openai.com/codex/config-reference) · [Sandbox](https://developers.openai.com/codex/windows)
-4. Claude chỉ có discovery, profile CLI tinh gọn và parser sự kiện phòng vệ. Preflight luôn chặn vì snapshot sau inference không xác nhận được billing trước lượt. Trên Windows quyền CLI cũng không đủ để cô lập mã. Khi policy cho phép Codex, có thể chuyển sang Codex trước khi truyền dữ liệu. Chưa chạy inference Claude trong MVP. Dùng runtime chính thức, không quản lý credential, không tích hợp Agent SDK hoặc ACP. [Điều khoản](https://code.claude.com/docs/en/legal-and-compliance) · [Xác thực](https://code.claude.com/docs/en/authentication) · [Headless](https://code.claude.com/docs/en/headless) · [Sandboxing](https://code.claude.com/docs/en/sandboxing) · [Quyền](https://code.claude.com/docs/en/permissions) · [SDK](https://code.claude.com/docs/en/agent-sdk/overview)
+ChatGPT chọn cách chạy khi viết brief, Hub chỉ kiểm tra và thực thi. Brief tối thiểu gồm mục tiêu và điều kiện nghiệm thu. Các trường `runtime`, `model`, `effort`, `session`, `steps`, `review` là tùy chọn.
 
-Tin cậy tài khoản Windows, Desktop Commander, runtime đã cài, Hub home, người cấp scope, Git metadata của repo đăng ký và publisher của checkpoint. Model, nội dung file, câu trả lời và nguồn nghiên cứu là dữ liệu chưa tin cậy. DC có quyền riêng ngoài Hub, có thể ghi log tham số. Hash giúp phát hiện thay đổi, không chống được người có toàn quyền ghi DB và sửa Hub. Chọn từng file nhỏ, không chứa credential. Bộ lọc secret theo mẫu có giới hạn. Chủ máy vẫn phải kiểm soát dữ liệu đưa vào. [Desktop Commander](https://github.com/wonderwhy-er/DesktopCommanderMCP)
+**Mặc định: một bước.** Tách thành nhiều bước khi:
 
-## 3. Thay đổi và bằng chứng
+- cần phản biện độc lập, ví dụ tối ưu hiệu năng, ML, bảo mật, tức là chỗ số đo có thể bị lách. Bước review luôn dùng session mới và chỉ đọc.
+- muốn runtime hoặc model khác cho từng bước.
+- phần nghiên cứu rộng, phần lớn ngữ cảnh không còn cần khi viết code.
+- có thể làm song song trên các worktree riêng.
+- bước sau cần người dùng quyết định trước.
 
-PoC từng cho phép Git commit ngay trong sandbox mà không hiện approval. MVP dùng phiên read-only cho mọi role. B đề xuất nội dung thay thế qua schema. Hub giới hạn đường dẫn trước khi đưa phương án vào verifier. Agent không có thao tác ghi file trực tiếp, lệnh shell, Git hay HTTP tùy ý. Action hỗ trợ gồm yêu cầu làm rõ và phê duyệt commit nhánh goal. Approval chỉ dùng một lần, gắn revision. Các action bên ngoài khác bị từ chối.
+| Tình huống | Session |
+| --- | --- |
+| Kiểm tra của Hub thất bại, yêu cầu bổ sung cùng goal, chuyển từ nghiên cứu sang làm | Resume, chỉ gửi phần mới |
+| Goal khác, đổi runtime, nền Git đã đổi nhiều | Mới, kèm brief và tham chiếu |
+| Review | Mới, chỉ đọc |
+| Người dùng cho phép dùng session có sẵn của project | `codex exec fork <id>` để không sửa session gốc |
+| Hai lần resume liên tiếp vẫn hỏng cùng một kiểm tra | Mới, kèm danh sách đã thử và kết quả Hub đo |
 
-`git worktree add --no-checkout` tạo nhánh độc lập từ HEAD lúc nộp. Hub đọc blob thường trong phạm vi qua Git, giữ các file ngoài phạm vi trong index và đánh dấu skip-worktree. Dữ liệu dirty, filter checkout và code khởi động của project không được nạp. Từ chối symlink, junction, hardlink, path escape, tệp bảo vệ. Trước khi công bố, kiểm tra HEAD, file snapshot, hash policy và evidence, tạo tree từ index riêng, cập nhật ref có so sánh SHA cũ. Thay đổi chỉ có mặt trên nhánh goal sau khi được chấp nhận. [Workspace](src/workspace.ts)
+Session dài không tự động rẻ hơn. Mỗi request gửi lại toàn bộ ngữ cảnh với giá 1/20 nếu cache còn ấm, còn phiên mới trả khoảng 10 nghìn token input chưa cache để đọc lại dự án nhỏ. Ước lượng điểm hòa vốn: resume có lợi khi `ngữ cảnh × số request × 0,05` nhỏ hơn chi phí đọc lại. Cache còn nguyên sau 8 đến 15 phút nghỉ, lâu hơn chưa đo. Khi cache nguội, resume một session 30 nghìn token đắt hơn phiên mới. Vì vậy nếu session nghỉ lâu hoặc đã vượt khoảng 60 nghìn token ngữ cảnh, Hub nên mở phiên mới. Hai ngưỡng này là giá trị khởi đầu suy ra từ phép tính, để trong cấu hình và chỉnh theo số đo thật. Compaction giao cho runtime.
 
-Nguồn web lấy từ URL HTTPS khớp chính xác policy và danh sách host công khai cố định. Chặn query, redirect và URL động do model gợi ý. Giới hạn 2 MB, 12.000 ký tự trích xuất mỗi nguồn, tối đa 4 nguồn. A nhận trích đoạn cùng file được cấp, phải dẫn đúng ref và trích nguyên văn. Hub kiểm tra quote và reviewer kiểm tra ý nghĩa. Sau 30 phút, nguồn hết hạn cho bước chạy tiếp. Research chỉ dùng dữ liệu đã cấp và chưa hỗ trợ tìm kiếm web mở.
+**Vòng lặp tự động.** Chạy, Hub kiểm tra, nếu đạt thì commit nhánh goal. Nếu chưa đạt thì resume kèm kết quả kiểm tra. Hai lượt liên tiếp không cải thiện chỉ số nào thì mở một session mới để đổi hướng. Vẫn không cải thiện thì `STAGNATED`. Hết lượt, thời gian hoặc ngưỡng quota thì `EXHAUSTED`. Agent tự báo `needs_user` hoặc `blocked` bằng một trường trạng thái riêng, phần diễn giải là văn bản tự do và không bao giờ được dùng để ra quyết định.
 
-`equals` và `contains` so văn bản. `function` chạy biểu thức JavaScript trong QuickJS/WASM, không có host function, import, file, network hoặc package của repo. Oracle nằm trong Hub, so sánh từng kết quả kiểu nguyên thủy. Mỗi input có context mới, đo cold gồm nạp biểu thức và lần gọi đầu, đo ba lần warm lấy giá trị lớn nhất. Giới hạn heap 16 MiB, stack 512 KiB và deadline 1,5 giây cho một check. Đây là số đo của QuickJS trên máy chạy, chịu nhiễu và không tương đương runtime triển khai. Chưa đo RSS hoặc hỗ trợ mã native, Python, suite test tùy biến. [Verifier](src/verify.ts) · [QuickJS](https://github.com/justjake/quickjs-emscripten)
+## 5. Ngữ cảnh và bàn giao
 
-## 4. Điều phối và tiêu chí dừng
+Lưu đủ, truyền vừa đủ, truy xuất thêm khi cần. Không thêm hệ thống dữ liệu mới.
 
-`research` chỉ gọi A và reviewer. `execute` bắt đầu bằng B. `research_execute` và `iterate` bắt đầu bằng A, có thể kết thúc sớm khi baseline đạt và reviewer chấp nhận. Nếu cần tiếp tục, research_execute chuyển sang iterate. Mọi bước dùng phiên mới và digest ledger. Mỗi lần amend tạo revision với worktree riêng, bỏ phiên và dữ liệu suy luận cũ. Resume kiểm tra source, policy, evidence và worktree trước khi xử lý tiếp. [Workflow](src/workflow.ts) · [Gate](src/gate.ts)
+| Mức | Hub lưu bền | Chỉ tham chiếu | Agent tự đọc khi cần | Hết hiệu lực khi |
+| --- | --- | --- | --- | --- |
+| Project | repo, policy, lệnh kiểm tra, thư mục công cụ | AGENTS.md, CLAUDE.md, README, skill | mã nguồn, lịch sử Git | người dùng đổi đăng ký |
+| Goal | brief, quyết định của người dùng, các lần thử kèm số Hub đo, danh sách session | commit nền, nhánh kết quả, đường dẫn artifact | diff, log kiểm tra | commit nền, hash dữ liệu hoặc brief đổi |
+| Run | session id, kiểu (mới, resume, fork), usage của lượt, commit, báo cáo cuối, kết quả kiểm tra | rollout của runtime | không cần | đã là lịch sử, không sửa |
 
-- Một batch tối đa bốn phương án độc lập, mỗi phương án có metric chính và decision rule. Lỗi nghiêm trọng chặn cả batch. Gợi ý gom việc rẻ là warning. So sánh Jaccard chỉ phát hiện trùng từ vựng. Mức từ 0,4 cần giải thích khác biệt, từ 0,75 cần chỉ rõ lần tái lập, trích dẫn và lý do. So cùng batch và ledger. A đưa verdict cho kết quả batch trước.
-- Hub xác minh từng ứng viên. Giữ phương án đạt hoặc cải thiện mà không làm xấu điều kiện khác. Phân biệt maximize, minimize và boolean. Số tự báo cáo không được tính. Phản chứng mới có số đo liên quan vẫn là thông tin. Với timing, hạn chế tính dao động nhỏ là tiến bộ. Hash nội dung, phiên bản brief, nguồn, policy và SHA gốc gắn với kết quả. Khi đổi phương án nền, gắn nhãn stale cho thử nghiệm cũ.
-- Sau hai vòng không tiến triển, A xem lại chiến lược một lần. Tiếp tục đình trệ, hai plan không hợp lệ hoặc hai review từ chối sẽ STAGNATED. Execute có tối đa hai lần tự sửa theo brief. Trần mặc định 12 inference và 6 vòng, chừa lượt cho review. Lần cuối đã được cấp có thể đạt. Khi không còn ngân sách cho bước bắt buộc tiếp theo, kết thúc EXHAUSTED.
-- Review độc lập cho research, thí nghiệm, thay đổi nhiều file, kiểm tra hàm, contains và mọi goal phức tạp. Có thể bỏ review với execute routine một file kiểm tra bằng equals. Reviewer thấy bản gốc, phương án, brief và kết quả đo. Trần 90 giây, 65.000 ký tự prompt và hai lần dispatch. Verdict, intent, concerns, evidence và verificationId phải nhất quán. Chỉ accept hoặc accept_with_caveats kèm intent đúng mới qua. Cơ chế này vẫn có thể bỏ sót sai lệch ngoài bộ case.
-- Evidence lưu ở `runs/<attempt>/evidence.json`. Digest tính từ JSON đã parse và serialize lại. `goal verify` đối chiếu registry, kiểm tra snapshot đã publish và đo lại. Với research, lệnh xác nhận bản nguồn lưu trữ. Kết quả đo lại không ghi đè lịch sử.
+Tri thức bền về project thuộc về tài liệu của chính repo và đi qua commit bình thường, để cả phiên làm tay cũng dùng được. Mỗi số đo lưu kèm commit và hash dữ liệu. Nếu không khớp nền hiện tại thì ghi là cũ, không đưa vào prompt như sự thật.
+
+**Nội dung bàn giao giữa hai session**, khi thật sự cần: từng phát hiện với `file:dòng` và bằng chứng, hành vi bắt buộc sau khi sửa, điều không được đổi, câu hỏi còn mở. Không chép mã nguồn, không chép transcript. Dưới khoảng 6.000 ký tự thì gửi nguyên văn, dài hơn thì ghi file trong thư mục run và gửi đường dẫn. Hub không cắt hay tóm tắt lại. Trong pilot, bản bàn giao ngắn chỉ bớt khoảng 300 token so với bản thủ công. Phần tiết kiệm lớn đến từ việc bỏ lượt đọc lại dự án và lượt A xác nhận.
+
+**Điều kiện nghiệm thu phải đi kèm mọi brief**, đúng lệnh và đúng định dạng Hub sẽ chạy. Một lượt pilot native trượt chỉ vì brief không nói file được nạp dưới dạng `( <nội dung> )`.
+
+## 6. Runtime và ranh giới tin cậy
+
+### Codex
+
+`codex exec --ignore-user-config --json -s workspace-write`, tắt `apps`, `plugins`, `remote_control`, `hooks`, `service_tier="default"`, `approval_policy="never"`, sandbox Windows `elevated`. Mã tham chiếu: profile `thin` trong [poc/thin/codex.mjs](poc/thin/codex.mjs).
+
+- `--ignore-user-config` vẫn nạp AGENTS.md cá nhân, AGENTS.md của repo và skill. Pilot thấy agent tự dùng `vmax-workflow`.
+- `service_tier` phải ghim `default`. Config cá nhân đang để `priority`, theo bảng giá tốn gấp đôi với model hiện tại.
+- Không tắt `web_search`, `image_generation` hay `shell_tool` để tiết kiệm: các công cụ này nằm trong phần prompt dùng chung.
+- `exec` là đủ. App-server chỉ cần khi muốn chen chỉ dẫn giữa lượt, để sau.
+
+| Trong sandbox trên máy này | Quan sát |
+| --- | --- |
+| Ghi trong worktree | được |
+| Ghi home, ghi metadata Git của worktree, mở kết nối mạng | bị chặn |
+| Ghi `%TEMP%` | được, nên Hub home không được đặt trong TEMP |
+| **Đọc file của người dùng, gồm file đăng nhập Codex và Claude** | **không bị chặn** |
+
+Dòng cuối là rủi ro còn lại, giống khi dùng Codex bằng tay. Giảm thiểu bằng cách giữ mạng của shell luôn tắt, để web search ở chế độ mặc định có cache, và kiểm tra báo cáo, diff bằng bộ lọc secret hiện có trước khi lưu hoặc commit. **Không dùng luật `deny` trên Windows**: Codex ghi nó thành ACL lâu dài trên thư mục thật, và phiên Codex khác không có luật đó sẽ gỡ đi.
+
+### Claude
+
+Cổng trước mỗi lượt, dùng đúng profile sắp chạy: `apiKeySource` là `none`, `/usage` có `extra_usage.is_enabled` đúng bằng `false`, có đủ cửa sổ phiên và tuần, dưới ngưỡng. Thiếu trường nào thì chặn. Trong lúc chạy, dừng ngay nếu `isUsingOverage` là `true` hoặc nguồn xác thực đổi. Không dùng Fable, vì tài liệu nói `-p` có thể tính credit mà không hỏi. Mã và test: [poc/thin/claude.mjs](poc/thin/claude.mjs), [claude-gate.test.mjs](poc/thin/claude-gate.test.mjs).
+
+Profile: `--strict-mcp-config` và tắt connector claude.ai. Giữ CLAUDE.md, skill, plugin. Profile cực gọn không đáng: khi cache ấm, mọi profile chỉ đọc lại 21 đến 31 nghìn token với giá cached. MCP mà task cần thì truyền qua `--mcp-config`.
+
+Windows native không có OS sandbox cho Claude, và luật quyền không phải ranh giới bảo mật. Vì vậy Claude chạy **không có Bash**: đọc, tìm, sửa file, skill, web. Luật cho phép phải giới hạn theo thư mục, dạng `Read(./**)`, `Edit(./**)`: với `Read` không giới hạn, pilot đọc được file ngoài worktree. Với luật giới hạn thì bị từ chối. Ghi ra ngoài worktree và ghi vào `.git` cũng bị từ chối. Hub chạy kiểm tra trong `codex sandbox` rồi resume Claude với lỗi. Cách này hợp với nghiên cứu, review, sửa code vừa phải. Việc cần debug bằng cách chạy nhiều lệnh nên giao cho Codex.
+
+### Kiểm tra của Hub
+
+Lệnh lấy từ đăng ký project hoặc brief do ChatGPT viết, không lấy từ agent. Mã do agent viết luôn chạy trong `codex sandbox -P :workspace`. Nếu sandbox không khởi động được thì `BLOCKED`, không chạy ngoài sandbox. Cần truyền đường dẫn tuyệt đối tới executable. Trước khi chạy, so khớp file được bảo vệ, như test và dữ liệu, với commit nền. Sau khi đạt, Hub commit đúng diff đã kiểm tra.
+
+## 7. Đo lường
+
+Chỉ số chính: `input chưa cache + 0,05 × input cached + 5 × output`, theo bảng giá công bố của `gpt-6.2-sol`. Hệ số để trong cấu hình theo model. Luôn ghi kèm số thô, số lượt, thời gian, kết quả kiểm tra và quota trước, sau.
+
+`codex exec resume` và `fork` báo usage **cộng dồn của cả session**. Hub phải trừ tổng trước đó, nếu không sẽ đếm trùng. Lượt hỏng giữa chừng hiện không có usage, cần ghi `unknown` thay vì 0.
+
+Token phía ChatGPT không đo được. Hub chỉ kiểm soát được số lần gọi và cỡ payload, nên không được công bố mức tiết kiệm cho toàn bộ workflow.
+
+## 8. Chưa có căn cứ để làm
+
+Dashboard, chatbot, cloud, RAG, knowledge graph, tóm tắt bằng LLM, router bằng LLM, native goal của Codex, ACP. Chỉ xem lại khi có số đo cho thấy thiết kế trên thiếu chúng.

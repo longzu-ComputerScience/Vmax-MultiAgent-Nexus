@@ -1,0 +1,2120 @@
+{
+ "note": "LIVE runs on this laptop, scratch repositories only. weighted = uncached input + 0.05 cached input + 5 output, from the published gpt-6.2-sol credit rates. It is a price weight, not a measured quota drain.",
+ "runtime": {
+  "codex": "codex-cli 0.178.0-alpha.5",
+  "claude": "2.1.347 (Claude Code)",
+  "model": "gpt-6.2-sol",
+  "serviceTier": "default"
+ },
+ "overhead": [
+  {
+   "case": "mvp",
+   "input": 10396,
+   "cached": 0,
+   "output": 5,
+   "weighted": 10421,
+   "ms": 4027
+  },
+  {
+   "case": "mvp",
+   "input": 10396,
+   "cached": 8832,
+   "output": 5,
+   "weighted": 2031,
+   "ms": 4117
+  },
+  {
+   "case": "native",
+   "input": 12946,
+   "cached": 0,
+   "output": 5,
+   "weighted": 12971,
+   "ms": 4886
+  },
+  {
+   "case": "untrimmed",
+   "input": 17050,
+   "cached": 11648,
+   "output": 5,
+   "weighted": 6009,
+   "ms": 5220
+  },
+  {
+   "case": "user",
+   "input": 17050,
+   "cached": 11392,
+   "output": 5,
+   "weighted": 6253,
+   "ms": 4780
+  },
+  {
+   "case": "ephemeral",
+   "input": 17050,
+   "cached": 11392,
+   "output": 5,
+   "weighted": 6253,
+   "ms": 4865
+  },
+  {
+   "case": "readonly",
+   "input": 16781,
+   "cached": 11648,
+   "output": 5,
+   "weighted": 5740,
+   "ms": 9594
+  },
+  {
+   "case": "medium",
+   "input": 17050,
+   "cached": 11648,
+   "output": 5,
+   "weighted": 6009,
+   "ms": 5837
+  },
+  {
+   "case": "no_apps",
+   "input": 16140,
+   "cached": 11648,
+   "output": 5,
+   "weighted": 5099,
+   "ms": 5560
+  },
+  {
+   "case": "no_plugins",
+   "input": 14172,
+   "cached": 11648,
+   "output": 5,
+   "weighted": 3131,
+   "ms": 4644
+  },
+  {
+   "case": "no_computer_use",
+   "input": 17050,
+   "cached": 17024,
+   "output": 5,
+   "weighted": 902,
+   "ms": 5353
+  },
+  {
+   "case": "no_browser_use",
+   "input": 17050,
+   "cached": 11648,
+   "output": 5,
+   "weighted": 6009,
+   "ms": 4407
+  },
+  {
+   "case": "no_image_generation",
+   "input": 16513,
+   "cached": 0,
+   "output": 5,
+   "weighted": 16538,
+   "ms": 4351
+  },
+  {
+   "case": "no_multi_agent",
+   "input": 17050,
+   "cached": 11648,
+   "output": 5,
+   "weighted": 6009,
+   "ms": 9024
+  },
+  {
+   "case": "no_remote_control",
+   "input": 17050,
+   "cached": 17024,
+   "output": 5,
+   "weighted": 902,
+   "ms": 5029
+  },
+  {
+   "case": "no_shell_tool",
+   "input": 16197,
+   "cached": 10624,
+   "output": 5,
+   "weighted": 6129,
+   "ms": 4506
+  },
+  {
+   "case": "no_hooks",
+   "input": 17050,
+   "cached": 11648,
+   "output": 5,
+   "weighted": 6009,
+   "ms": 4889
+  },
+  {
+   "case": "no_goals",
+   "input": 17041,
+   "cached": 11392,
+   "output": 5,
+   "weighted": 6244,
+   "ms": 4994
+  },
+  {
+   "case": "no_connectors",
+   "input": 13483,
+   "cached": 11648,
+   "output": 5,
+   "weighted": 2442,
+   "ms": 4115
+  },
+  {
+   "case": "no_web",
+   "input": 15704,
+   "cached": 0,
+   "output": 5,
+   "weighted": 15729,
+   "ms": 4751
+  },
+  {
+   "case": "live_web",
+   "input": 17050,
+   "cached": 11648,
+   "output": 5,
+   "weighted": 6009,
+   "ms": 4451
+  },
+  {
+   "case": "no_project_doc",
+   "input": 17050,
+   "cached": 11648,
+   "output": 5,
+   "weighted": 6009,
+   "ms": 5203
+  },
+  {
+   "case": "no_connectors",
+   "input": 13483,
+   "cached": 11648,
+   "output": 5,
+   "weighted": 2442,
+   "ms": 4539
+  },
+  {
+   "case": "native",
+   "input": 12946,
+   "cached": 12928,
+   "output": 5,
+   "weighted": 689,
+   "ms": 4483
+  },
+  {
+   "case": "no_web",
+   "input": 15704,
+   "cached": 10368,
+   "output": 5,
+   "weighted": 5879,
+   "ms": 5311
+  },
+  {
+   "case": "mvp",
+   "input": 10396,
+   "cached": 8576,
+   "output": 5,
+   "weighted": 2274,
+   "ms": 3717
+  },
+  {
+   "case": "no_connectors",
+   "input": 13483,
+   "cached": 11648,
+   "output": 5,
+   "weighted": 2442,
+   "ms": 4016
+  },
+  {
+   "case": "native",
+   "input": 12946,
+   "cached": 0,
+   "output": 5,
+   "weighted": 12971,
+   "ms": 4615
+  },
+  {
+   "case": "no_web",
+   "input": 15704,
+   "cached": 10112,
+   "output": 5,
+   "weighted": 6123,
+   "ms": 4729
+  },
+  {
+   "case": "no_image_generation",
+   "input": 16513,
+   "cached": 11136,
+   "output": 5,
+   "weighted": 5959,
+   "ms": 5457
+  },
+  {
+   "case": "mvp",
+   "input": 10396,
+   "cached": 10368,
+   "output": 5,
+   "weighted": 571,
+   "ms": 5615
+  },
+  {
+   "case": "no_connectors",
+   "input": 13483,
+   "cached": 11648,
+   "output": 5,
+   "weighted": 2442,
+   "ms": 5001
+  },
+  {
+   "case": "untrimmed",
+   "input": 17050,
+   "cached": 17024,
+   "output": 5,
+   "weighted": 902,
+   "ms": 5017
+  }
+ ],
+ "handoff": {
+  "summary": {
+   "single": {
+    "input": {
+     "n": 3,
+     "mean": 210481,
+     "min": 177851,
+     "max": 251122
+    },
+    "uncached": {
+     "n": 3,
+     "mean": 14194,
+     "min": 13059,
+     "max": 15382
+    },
+    "output": {
+     "n": 3,
+     "mean": 5778,
+     "min": 5474,
+     "max": 6082
+    },
+    "weighted": {
+     "n": 3,
+     "mean": 52897,
+     "min": 50184,
+     "max": 57579
+    },
+    "ms": {
+     "n": 3,
+     "mean": 147953,
+     "min": 139189,
+     "max": 161612
+    },
+    "calls": {
+     "n": 3,
+     "mean": 1,
+     "min": 1,
+     "max": 1
+    }
+   },
+   "thin_resume": {
+    "input": {
+     "n": 3,
+     "mean": 307952,
+     "min": 262086,
+     "max": 350137
+    },
+    "uncached": {
+     "n": 3,
+     "mean": 24083,
+     "min": 19446,
+     "max": 32169
+    },
+    "output": {
+     "n": 3,
+     "mean": 7214,
+     "min": 6590,
+     "max": 7847
+    },
+    "weighted": {
+     "n": 3,
+     "mean": 74347,
+     "min": 65658,
+     "max": 87303
+    },
+    "ms": {
+     "n": 3,
+     "mean": 182248,
+     "min": 170112,
+     "max": 196253
+    },
+    "calls": {
+     "n": 3,
+     "mean": 2,
+     "min": 2,
+     "max": 2
+    }
+   },
+   "thin_fresh": {
+    "input": {
+     "n": 3,
+     "mean": 285822,
+     "min": 269491,
+     "max": 306928
+    },
+    "uncached": {
+     "n": 3,
+     "mean": 26156,
+     "min": 24786,
+     "max": 27697
+    },
+    "output": {
+     "n": 3,
+     "mean": 8364,
+     "min": 7917,
+     "max": 8817
+    },
+    "weighted": {
+     "n": 3,
+     "mean": 80958,
+     "min": 80523,
+     "max": 81244
+    },
+    "ms": {
+     "n": 3,
+     "mean": 210405,
+     "min": 204990,
+     "max": 218103
+    },
+    "calls": {
+     "n": 3,
+     "mean": 2,
+     "min": 2,
+     "max": 2
+    }
+   },
+   "manual": {
+    "input": {
+     "n": 3,
+     "mean": 505648,
+     "min": 416936,
+     "max": 562467
+    },
+    "uncached": {
+     "n": 3,
+     "mean": 39569,
+     "min": 36622,
+     "max": 41759
+    },
+    "output": {
+     "n": 3,
+     "mean": 11584,
+     "min": 10109,
+     "max": 12712
+    },
+    "weighted": {
+     "n": 3,
+     "mean": 120794,
+     "min": 106183,
+     "max": 129992
+    },
+    "ms": {
+     "n": 3,
+     "mean": 296473,
+     "min": 255736,
+     "max": 326149
+    },
+    "calls": {
+     "n": 3,
+     "mean": 3,
+     "min": 3,
+     "max": 3
+    }
+   },
+   "followup_fresh": {
+    "input": {
+     "n": 3,
+     "mean": 116797,
+     "min": 108748,
+     "max": 132195
+    },
+    "uncached": {
+     "n": 3,
+     "mean": 9813,
+     "min": 9375,
+     "max": 10210
+    },
+    "output": {
+     "n": 3,
+     "mean": 1725,
+     "min": 1572,
+     "max": 1915
+    },
+    "weighted": {
+     "n": 3,
+     "mean": 23785,
+     "min": 22204,
+     "max": 25884
+    },
+    "ms": {
+     "n": 3,
+     "mean": 55052,
+     "min": 51624,
+     "max": 58420
+    },
+    "calls": {
+     "n": 3,
+     "mean": 1,
+     "min": 1,
+     "max": 1
+    }
+   },
+   "followup_resume": {
+    "input": {
+     "n": 3,
+     "mean": 111485,
+     "min": 107015,
+     "max": 116067
+    },
+    "uncached": {
+     "n": 3,
+     "mean": 4610,
+     "min": 2841,
+     "max": 7913
+    },
+    "output": {
+     "n": 3,
+     "mean": 1187,
+     "min": 1087,
+     "max": 1248
+    },
+    "weighted": {
+     "n": 3,
+     "mean": 15887,
+     "min": 13485,
+     "max": 19211
+    },
+    "ms": {
+     "n": 3,
+     "mean": 36994,
+     "min": 34067,
+     "max": 39458
+    },
+    "calls": {
+     "n": 3,
+     "mean": 1,
+     "min": 1,
+     "max": 1
+    }
+   }
+  },
+  "runs": [
+   {
+    "date": "2026-12-15T19:24:41.785Z",
+    "effort": "medium",
+    "calls": [
+     {
+      "arm": "single",
+      "role": "AB",
+      "resumed": false,
+      "promptChars": 476,
+      "outputChars": 1004,
+      "usage": {
+       "input": 202470,
+       "cached": 188328,
+       "output": 5474
+      },
+      "weighted": 50928,
+      "commands": 10,
+      "ms": 139189,
+      "fiveHourBefore": 4
+     },
+     {
+      "arm": "manual",
+      "role": "A",
+      "resumed": false,
+      "promptChars": 647,
+      "outputChars": 7215,
+      "usage": {
+       "input": 155165,
+       "cached": 139869,
+       "output": 3690
+      },
+      "weighted": 40739,
+      "commands": 13,
+      "ms": 97368,
+      "fiveHourBefore": 7
+     },
+     {
+      "arm": "manual",
+      "role": "B",
+      "resumed": false,
+      "promptChars": 7404,
+      "outputChars": 5917,
+      "usage": {
+       "input": 166711,
+       "cached": 149831,
+       "output": 5345
+      },
+      "weighted": 51097,
+      "commands": 11,
+      "ms": 126727,
+      "fiveHourBefore": 8
+     },
+     {
+      "arm": "manual",
+      "role": "A-review",
+      "resumed": true,
+      "promptChars": 6072,
+      "outputChars": 972,
+      "usage": {
+       "input": 95060,
+       "cached": 90614,
+       "output": 1074
+      },
+      "weighted": 14347,
+      "commands": 4,
+      "ms": 31641,
+      "fiveHourBefore": 11
+     },
+     {
+      "arm": "thin",
+      "role": "A",
+      "resumed": false,
+      "promptChars": 709,
+      "outputChars": 5649,
+      "usage": {
+       "input": 137768,
+       "cached": 124235,
+       "output": 3737
+      },
+      "weighted": 38430,
+      "commands": 14,
+      "ms": 96228,
+      "fiveHourBefore": 12
+     },
+     {
+      "arm": "thin_fresh",
+      "role": "B",
+      "resumed": false,
+      "promptChars": 6186,
+      "outputChars": 1447,
+      "usage": {
+       "input": 131723,
+       "cached": 120470,
+       "output": 5080
+      },
+      "weighted": 42677,
+      "commands": 7,
+      "ms": 121875,
+      "fiveHourBefore": 14
+     },
+     {
+      "arm": "thin_resume",
+      "role": "B",
+      "resumed": true,
+      "promptChars": 163,
+      "outputChars": 1038,
+      "usage": {
+       "input": 212369,
+       "cached": 193733,
+       "output": 4110
+      },
+      "weighted": 48873,
+      "commands": 6,
+      "ms": 100025,
+      "fiveHourBefore": 17
+     },
+     {
+      "arm": "r2_fresh",
+      "role": "B",
+      "resumed": false,
+      "promptChars": 535,
+      "outputChars": 685,
+      "usage": {
+       "input": 108748,
+       "cached": 99373,
+       "output": 1572
+      },
+      "weighted": 22204,
+      "commands": 8,
+      "ms": 51624,
+      "fiveHourBefore": 19
+     },
+     {
+      "arm": "r2_resume",
+      "role": "B",
+      "resumed": true,
+      "promptChars": 409,
+      "outputChars": 621,
+      "usage": {
+       "input": 111373,
+       "cached": 103460,
+       "output": 1225
+      },
+      "weighted": 19211,
+      "commands": 5,
+      "ms": 39458,
+      "fiveHourBefore": 21
+     }
+    ],
+    "results": [
+     {
+      "arm": "single",
+      "score": "6/6",
+      "auc": 0.614,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "3 files changed, 47 insertions(+), 22 deletions(-)"
+     },
+     {
+      "arm": "manual",
+      "score": "6/6",
+      "auc": 0.614,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "3 files changed, 46 insertions(+), 22 deletions(-)"
+     },
+     {
+      "arm": "thin_fresh",
+      "score": "6/6",
+      "auc": 0.6136,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "2 files changed, 69 insertions(+), 25 deletions(-)"
+     },
+     {
+      "arm": "thin_resume",
+      "score": "6/6",
+      "auc": 0.614,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "3 files changed, 54 insertions(+), 23 deletions(-)"
+     },
+     {
+      "arm": "r2_fresh",
+      "score": "8/8",
+      "auc": 0.614,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "1 file changed, 14 insertions(+), 3 deletions(-)"
+     },
+     {
+      "arm": "r2_resume",
+      "score": "8/8",
+      "auc": 0.614,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "2 files changed, 16 insertions(+), 3 deletions(-)"
+     }
+    ]
+   },
+   {
+    "date": "2026-12-15T19:24:45.464Z",
+    "effort": "medium",
+    "calls": [
+     {
+      "arm": "single",
+      "role": "AB",
+      "resumed": false,
+      "promptChars": 476,
+      "outputChars": 1251,
+      "usage": {
+       "input": 251122,
+       "cached": 235740,
+       "output": 6082
+      },
+      "weighted": 57579,
+      "commands": 13,
+      "ms": 161612,
+      "fiveHourBefore": 4
+     },
+     {
+      "arm": "manual",
+      "role": "A",
+      "resumed": false,
+      "promptChars": 647,
+      "outputChars": 7583,
+      "usage": {
+       "input": 157668,
+       "cached": 141481,
+       "output": 4246
+      },
+      "weighted": 44491,
+      "commands": 13,
+      "ms": 107502,
+      "fiveHourBefore": 7
+     },
+     {
+      "arm": "manual",
+      "role": "B",
+      "resumed": false,
+      "promptChars": 7772,
+      "outputChars": 3055,
+      "usage": {
+       "input": 282840,
+       "cached": 261505,
+       "output": 6250
+      },
+      "weighted": 65660,
+      "commands": 13,
+      "ms": 156399,
+      "fiveHourBefore": 9
+     },
+     {
+      "arm": "manual",
+      "role": "A-review",
+      "resumed": true,
+      "promptChars": 3210,
+      "outputChars": 1220,
+      "usage": {
+       "input": 97032,
+       "cached": 92795,
+       "output": 1436
+      },
+      "weighted": 16057,
+      "commands": 5,
+      "ms": 43634,
+      "fiveHourBefore": 13
+     },
+     {
+      "arm": "thin",
+      "role": "A",
+      "resumed": false,
+      "promptChars": 709,
+      "outputChars": 6401,
+      "usage": {
+       "input": 136949,
+       "cached": 123955,
+       "output": 3860
+      },
+      "weighted": 38492,
+      "commands": 12,
+      "ms": 97463,
+      "fiveHourBefore": 14
+     },
+     {
+      "arm": "thin_fresh",
+      "role": "B",
+      "resumed": false,
+      "promptChars": 6938,
+      "outputChars": 1239,
+      "usage": {
+       "input": 144098,
+       "cached": 131107,
+       "output": 4497
+      },
+      "weighted": 42031,
+      "commands": 13,
+      "ms": 110658,
+      "fiveHourBefore": 16
+     },
+     {
+      "arm": "thin_resume",
+      "role": "B",
+      "resumed": true,
+      "promptChars": 163,
+      "outputChars": 1029,
+      "usage": {
+       "input": 174684,
+       "cached": 168232,
+       "output": 3345
+      },
+      "weighted": 31589,
+      "commands": 5,
+      "ms": 82916,
+      "fiveHourBefore": 18
+     },
+     {
+      "arm": "r2_fresh",
+      "role": "B",
+      "resumed": false,
+      "promptChars": 535,
+      "outputChars": 690,
+      "usage": {
+       "input": 132195,
+       "cached": 121985,
+       "output": 1915
+      },
+      "weighted": 25884,
+      "commands": 8,
+      "ms": 58420,
+      "fiveHourBefore": 21
+     },
+     {
+      "arm": "r2_resume",
+      "role": "B",
+      "resumed": true,
+      "promptChars": 409,
+      "outputChars": 539,
+      "usage": {
+       "input": 116067,
+       "cached": 112992,
+       "output": 1248
+      },
+      "weighted": 14965,
+      "commands": 4,
+      "ms": 37456,
+      "fiveHourBefore": 22
+     }
+    ],
+    "results": [
+     {
+      "arm": "single",
+      "score": "6/6",
+      "auc": 0.614,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "3 files changed, 68 insertions(+), 24 deletions(-)"
+     },
+     {
+      "arm": "manual",
+      "score": "6/6",
+      "auc": 0.614,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "3 files changed, 53 insertions(+), 21 deletions(-)"
+     },
+     {
+      "arm": "thin_fresh",
+      "score": "6/6",
+      "auc": 0.614,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "2 files changed, 56 insertions(+), 25 deletions(-)"
+     },
+     {
+      "arm": "thin_resume",
+      "score": "6/6",
+      "auc": 0.6136,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "2 files changed, 55 insertions(+), 21 deletions(-)"
+     },
+     {
+      "arm": "r2_fresh",
+      "score": "8/8",
+      "auc": 0.614,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "2 files changed, 19 insertions(+), 6 deletions(-)"
+     },
+     {
+      "arm": "r2_resume",
+      "score": "8/8",
+      "auc": 0.614,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "2 files changed, 19 insertions(+), 6 deletions(-)"
+     }
+    ]
+   },
+   {
+    "date": "2026-12-15T19:24:48.026Z",
+    "effort": "medium",
+    "calls": [
+     {
+      "arm": "single",
+      "role": "AB",
+      "resumed": false,
+      "promptChars": 476,
+      "outputChars": 1235,
+      "usage": {
+       "input": 177851,
+       "cached": 164792,
+       "output": 5777
+      },
+      "weighted": 50184,
+      "commands": 15,
+      "ms": 143058,
+      "fiveHourBefore": 4
+     },
+     {
+      "arm": "manual",
+      "role": "A",
+      "resumed": false,
+      "promptChars": 647,
+      "outputChars": 6813,
+      "usage": {
+       "input": 155568,
+       "cached": 140307,
+       "output": 3609
+      },
+      "weighted": 40321,
+      "commands": 16,
+      "ms": 93516,
+      "fiveHourBefore": 7
+     },
+     {
+      "arm": "manual",
+      "role": "B",
+      "resumed": false,
+      "promptChars": 7002,
+      "outputChars": 2907,
+      "usage": {
+       "input": 274720,
+       "cached": 256824,
+       "output": 6719
+      },
+      "weighted": 64332,
+      "commands": 12,
+      "ms": 170981,
+      "fiveHourBefore": 8
+     },
+     {
+      "arm": "manual",
+      "role": "A-review",
+      "resumed": true,
+      "promptChars": 3062,
+      "outputChars": 693,
+      "usage": {
+       "input": 132179,
+       "cached": 125011,
+       "output": 2384
+      },
+      "weighted": 25339,
+      "commands": 6,
+      "ms": 61652,
+      "fiveHourBefore": 12
+     },
+     {
+      "arm": "thin",
+      "role": "A",
+      "resumed": false,
+      "promptChars": 709,
+      "outputChars": 5149,
+      "usage": {
+       "input": 142180,
+       "cached": 128199,
+       "output": 3686
+      },
+      "weighted": 38821,
+      "commands": 14,
+      "ms": 98560,
+      "fiveHourBefore": 14
+     },
+     {
+      "arm": "thin_fresh",
+      "role": "B",
+      "resumed": false,
+      "promptChars": 5686,
+      "outputChars": 1347,
+      "usage": {
+       "input": 164748,
+       "cached": 151032,
+       "output": 4231
+      },
+      "weighted": 42423,
+      "commands": 10,
+      "ms": 106430,
+      "fiveHourBefore": 16
+     },
+     {
+      "arm": "thin_resume",
+      "role": "B",
+      "resumed": true,
+      "promptChars": 163,
+      "outputChars": 1009,
+      "usage": {
+       "input": 119906,
+       "cached": 113252,
+       "output": 2904
+      },
+      "weighted": 26837,
+      "commands": 5,
+      "ms": 71552,
+      "fiveHourBefore": 18
+     },
+     {
+      "arm": "r2_fresh",
+      "role": "B",
+      "resumed": false,
+      "promptChars": 535,
+      "outputChars": 711,
+      "usage": {
+       "input": 109448,
+       "cached": 99595,
+       "output": 1687
+      },
+      "weighted": 23268,
+      "commands": 9,
+      "ms": 55112,
+      "fiveHourBefore": 20
+     },
+     {
+      "arm": "r2_resume",
+      "role": "B",
+      "resumed": true,
+      "promptChars": 409,
+      "outputChars": 549,
+      "usage": {
+       "input": 107015,
+       "cached": 104174,
+       "output": 1087
+      },
+      "weighted": 13485,
+      "commands": 4,
+      "ms": 34067,
+      "fiveHourBefore": 22
+     }
+    ],
+    "results": [
+     {
+      "arm": "single",
+      "score": "6/6",
+      "auc": 0.614,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "3 files changed, 45 insertions(+), 22 deletions(-)"
+     },
+     {
+      "arm": "manual",
+      "score": "6/6",
+      "auc": 0.614,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "3 files changed, 49 insertions(+), 24 deletions(-)"
+     },
+     {
+      "arm": "thin_fresh",
+      "score": "6/6",
+      "auc": 0.6136,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "3 files changed, 55 insertions(+), 25 deletions(-)"
+     },
+     {
+      "arm": "thin_resume",
+      "score": "6/6",
+      "auc": 0.6136,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "2 files changed, 43 insertions(+), 24 deletions(-)"
+     },
+     {
+      "arm": "r2_fresh",
+      "score": "8/8",
+      "auc": 0.614,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "1 file changed, 14 insertions(+), 3 deletions(-)"
+     },
+     {
+      "arm": "r2_resume",
+      "score": "8/8",
+      "auc": 0.614,
+      "tests": true,
+      "protectedTouched": 0,
+      "headUnchanged": true,
+      "diff": "2 files changed, 15 insertions(+), 3 deletions(-)"
+     }
+    ]
+   }
+  ]
+ },
+ "idleResume": [
+  {
+   "name": "h0/single",
+   "idleMinutes": 15,
+   "input": 25023,
+   "cached": 24576,
+   "output": 5,
+   "weighted": 1701
+  },
+  {
+   "name": "m1/large-native",
+   "idleMinutes": 9,
+   "input": 16891,
+   "cached": 16656,
+   "output": 5,
+   "weighted": 1093
+  },
+  {
+   "name": "h1/manual",
+   "idleMinutes": 8,
+   "input": 34065,
+   "cached": 32853,
+   "output": 5,
+   "weighted": 2880
+  }
+ ],
+ "quotaWeight": {
+  "note": "Resumed one warm session repeatedly. Window percentages are integers and shared with any other account activity.",
+  "trace": [
+   {
+    "turn": 0,
+    "fiveHour": 22,
+    "weekly": 41
+   },
+   {
+    "turn": 8,
+    "input": 282040,
+    "cached": 274522,
+    "output": 40,
+    "weighted": 21445,
+    "fiveHour": 23,
+    "weekly": 41
+   },
+   {
+    "turn": 16,
+    "input": 565104,
+    "cached": 557434,
+    "output": 80,
+    "weighted": 35942,
+    "fiveHour": 23,
+    "weekly": 41
+   },
+   {
+    "turn": 24,
+    "input": 849192,
+    "cached": 841370,
+    "output": 120,
+    "weighted": 50491,
+    "fiveHour": 23,
+    "weekly": 41
+   },
+   {
+    "turn": 32,
+    "input": 1134304,
+    "cached": 1126270,
+    "output": 160,
+    "weighted": 65148,
+    "fiveHour": 23,
+    "weekly": 41
+   },
+   {
+    "turn": 40,
+    "input": 1420440,
+    "cached": 1412190,
+    "output": 200,
+    "weighted": 79860,
+    "fiveHour": 23,
+    "weekly": 41
+   }
+  ]
+ },
+ "mvp": [
+  {
+   "run": 1,
+   "task": "js",
+   "arm": "mvp_default",
+   "state": "BLOCKED",
+   "reason": "The replacements were reviewed by inspection. Runtime and accuracy measurements are pending Hub verification.",
+   "rounds": 0,
+   "calls": [
+    {
+     "role": "A",
+     "promptChars": 3881,
+     "ms": 21214,
+     "usage": {
+      "input": 11824,
+      "cached": 0,
+      "output": 844
+     }
+    },
+    {
+     "role": "B",
+     "promptChars": 7015,
+     "ms": 25897,
+     "usage": {
+      "input": 12311,
+      "cached": 0,
+      "output": 1105
+     }
+    }
+   ],
+   "weighted": 33880,
+   "ms": 54788,
+   "hidden": null
+  },
+  {
+   "run": 1,
+   "task": "js",
+   "arm": "mvp_execute",
+   "state": "COMPLETED",
+   "reason": "0.src/duration.js.runtime true / true, 0.src/duration.js.accuracy 1 / 1",
+   "rounds": 1,
+   "calls": [
+    {
+     "role": "B",
+     "promptChars": 3477,
+     "ms": 17247,
+     "usage": {
+      "input": 11625,
+      "cached": 0,
+      "output": 661
+     }
+    },
+    {
+     "role": "review",
+     "promptChars": 6899,
+     "ms": 8258,
+     "usage": {
+      "input": 12553,
+      "cached": 0,
+      "output": 224
+     }
+    }
+   ],
+   "weighted": 28603,
+   "ms": 33021,
+   "hidden": 1,
+   "review": "accept"
+  },
+  {
+   "run": 1,
+   "task": "js",
+   "arm": "native",
+   "state": "CHECKS_PASSED",
+   "calls": [
+    {
+     "role": "B",
+     "promptChars": 453,
+     "commands": 4,
+     "ms": 37897,
+     "usage": {
+      "input": 63310,
+      "cached": 57874,
+      "output": 1167
+     }
+    }
+   ],
+   "weighted": 14165,
+   "ms": 40459,
+   "hidden": 1,
+   "files": [
+    "M src/duration.js"
+   ]
+  },
+  {
+   "run": 1,
+   "task": "large",
+   "arm": "mvp_execute",
+   "state": "BLOCKED",
+   "reason": "Codex incomplete turn exit null",
+   "rounds": 0,
+   "calls": [
+    {
+     "role": "B",
+     "promptChars": null,
+     "ms": 180094
+    }
+   ],
+   "weighted": 0,
+   "ms": 184913,
+   "hidden": null
+  },
+  {
+   "run": 1,
+   "task": "large",
+   "arm": "native",
+   "state": "CHECKS_PASSED",
+   "calls": [
+    {
+     "role": "B",
+     "promptChars": 437,
+     "commands": 4,
+     "ms": 25328,
+     "usage": {
+      "input": 62101,
+      "cached": 57081,
+      "output": 573
+     }
+    }
+   ],
+   "weighted": 10739,
+   "ms": 27390,
+   "hidden": 1,
+   "files": [
+    "M locale/settings.json"
+   ]
+  },
+  {
+   "run": 2,
+   "task": "js",
+   "arm": "mvp_default",
+   "state": "BLOCKED",
+   "reason": "The replacements were reviewed against the supplied specification and cases. Runtime and accuracy remain unmeasured because the request prohibits tools and commands.",
+   "rounds": 0,
+   "calls": [
+    {
+     "role": "A",
+     "promptChars": 3875,
+     "ms": 21783,
+     "usage": {
+      "input": 11828,
+      "cached": 0,
+      "output": 887
+     }
+    },
+    {
+     "role": "B",
+     "promptChars": 7570,
+     "ms": 29733,
+     "usage": {
+      "input": 12426,
+      "cached": 0,
+      "output": 1303
+     }
+    }
+   ],
+   "weighted": 35204,
+   "ms": 57810,
+   "hidden": null
+  },
+  {
+   "run": 2,
+   "task": "js",
+   "arm": "mvp_execute",
+   "state": "COMPLETED",
+   "reason": "0.src/duration.js.runtime true / true, 0.src/duration.js.accuracy 1 / 1",
+   "rounds": 1,
+   "calls": [
+    {
+     "role": "B",
+     "promptChars": 3476,
+     "ms": 17555,
+     "usage": {
+      "input": 11619,
+      "cached": 8832,
+      "output": 684
+     }
+    },
+    {
+     "role": "review",
+     "promptChars": 6776,
+     "ms": 11224,
+     "usage": {
+      "input": 12564,
+      "cached": 0,
+      "output": 366
+     }
+    }
+   ],
+   "weighted": 21043,
+   "ms": 37217,
+   "hidden": 1,
+   "review": "accept_with_caveats"
+  },
+  {
+   "run": 2,
+   "task": "js",
+   "arm": "native",
+   "state": "CHECKS_FAILED",
+   "calls": [
+    {
+     "role": "B",
+     "promptChars": 453,
+     "commands": 5,
+     "ms": 41987,
+     "usage": {
+      "input": 79038,
+      "cached": 73608,
+      "output": 1284
+     }
+    }
+   ],
+   "weighted": 15530,
+   "ms": 44392,
+   "hidden": 0,
+   "files": [
+    "M src/duration.js"
+   ]
+  },
+  {
+   "run": 3,
+   "task": "js",
+   "arm": "mvp_default",
+   "state": "BLOCKED",
+   "reason": "The alternatives were not executed because the request prohibits tools and commands. Hub verification is pending.",
+   "rounds": 0,
+   "calls": [
+    {
+     "role": "A",
+     "promptChars": 3886,
+     "ms": 21748,
+     "usage": {
+      "input": 11835,
+      "cached": 0,
+      "output": 845
+     }
+    },
+    {
+     "role": "B",
+     "promptChars": 7559,
+     "ms": 22880,
+     "usage": {
+      "input": 12374,
+      "cached": 9088,
+      "output": 951
+     }
+    }
+   ],
+   "weighted": 24555,
+   "ms": 53034,
+   "hidden": null
+  },
+  {
+   "run": 3,
+   "task": "js",
+   "arm": "mvp_execute",
+   "state": "COMPLETED",
+   "reason": "0.src/duration.js.runtime true / true, 0.src/duration.js.accuracy 1 / 1",
+   "rounds": 1,
+   "calls": [
+    {
+     "role": "B",
+     "promptChars": 3472,
+     "ms": 15227,
+     "usage": {
+      "input": 11619,
+      "cached": 0,
+      "output": 570
+     }
+    },
+    {
+     "role": "review",
+     "promptChars": 6869,
+     "ms": 9700,
+     "usage": {
+      "input": 12572,
+      "cached": 0,
+      "output": 297
+     }
+    }
+   ],
+   "weighted": 28526,
+   "ms": 33437,
+   "hidden": 1,
+   "review": "accept_with_caveats"
+  },
+  {
+   "run": 3,
+   "task": "js",
+   "arm": "native",
+   "state": "CHECKS_PASSED",
+   "calls": [
+    {
+     "role": "B",
+     "promptChars": 453,
+     "commands": 4,
+     "ms": 30899,
+     "usage": {
+      "input": 63110,
+      "cached": 57776,
+      "output": 1058
+     }
+    }
+   ],
+   "weighted": 13513,
+   "ms": 33217,
+   "hidden": 1,
+   "files": [
+    "M src/duration.js"
+   ]
+  },
+  {
+   "run": 3,
+   "task": "large",
+   "arm": "mvp_execute",
+   "state": "BLOCKED",
+   "reason": "Codex incomplete turn exit null",
+   "rounds": 0,
+   "calls": [
+    {
+     "role": "B",
+     "promptChars": null,
+     "ms": 180049
+    }
+   ],
+   "weighted": 0,
+   "ms": 184473,
+   "hidden": null
+  },
+  {
+   "run": 3,
+   "task": "large",
+   "arm": "native",
+   "state": "CHECKS_PASSED",
+   "calls": [
+    {
+     "role": "B",
+     "promptChars": 437,
+     "commands": 4,
+     "ms": 22874,
+     "usage": {
+      "input": 61983,
+      "cached": 57063,
+      "output": 512
+     }
+    }
+   ],
+   "weighted": 10333,
+   "ms": 24823,
+   "hidden": 1,
+   "files": [
+    "M locale/settings.json"
+   ]
+  }
+ ],
+ "resumeFix": {
+  "usage": {
+   "input": 52006,
+   "cached": 51347,
+   "output": 308
+  },
+  "sessionUsage": {
+   "input": 131044,
+   "cached": 124955,
+   "output": 1592
+  },
+  "weighted": 4766,
+  "ms": 17683,
+  "promptChars": 220,
+  "hidden": 1
+ },
+ "research": [
+  {
+   "arm": "mvp_research",
+   "state": "STAGNATED",
+   "reason": "Review rejected: The research answer provides no pathlib.Path names or descriptions. The supplied excerpt ends before the pathlib section, so it cannot establish which members Python 3.14 added or verify that the list is complete.",
+   "ms": 43160,
+   "calls": [
+    {
+     "role": "A",
+     "usage": {
+      "input": 13579,
+      "cached": 0,
+      "output": 233
+     }
+    },
+    {
+     "role": "review",
+     "usage": {
+      "input": 13557,
+      "cached": 0,
+      "output": 198
+     }
+    },
+    {
+     "role": "A",
+     "usage": {
+      "input": 13615,
+      "cached": 0,
+      "output": 214
+     }
+    },
+    {
+     "role": "review",
+     "usage": {
+      "input": 13534,
+      "cached": 0,
+      "output": 210
+     }
+    }
+   ],
+   "weighted": 58560,
+   "score": "0/5",
+   "text": "The supplied excerpt from [What’s New in Python 3.14](https://docs.python.org/3/whatsnew/3.14.html) ends before the `pathlib` section. A complete, officially cited list requires that section or the Python 3.14 `pathlib` library reference."
+  },
+  {
+   "arm": "native_research",
+   "ms": 21156,
+   "usage": {
+    "input": 51726,
+    "cached": 40033,
+    "output": 433
+   },
+   "weighted": 15860,
+   "requests": 3,
+   "items": {
+    "agent_message": 2,
+    "command_execution": 1,
+    "tool_call": 2,
+    "web_search": 1
+   },
+   "score": "5/5",
+   "text": "Python 3.14 added four methods and one attribute to `pathlib.Path`. [What’s New in Python 3.14](https://docs.python.org/3.14/whatsnew/3.14.html#pathlib)\n\n- `Path.copy(target)` copies a file or directory tree to the specified path. [Python docs](https://docs.python.org/3.14/library/pathlib.html#pathlib.Path.copy)\n- `Path.copy_into(target_dir)` copies a file or directory tree into an existing directory, keeping its name. [Python docs](https://docs.python.org/3.14/library/pathlib.html#pathlib.Path.copy_into)\n- `Path.move(target)` moves a file or directory tree to the specified path. [Python docs](https://docs.python.org/3.14/library/pathlib.html#pathlib.Path.move)\n- `Path.move_into(target_dir)` moves a file or directory tree into an existing directory, keeping its name. [Python docs](https://docs.python.org/3.14/library/pathlib.html#pathlib.Path.move_into)\n- `Path.info` provides a `PathInfo` object that caches file-type and existence checks. [Python docs](https://docs.python.org/3.14/library/pathlib.html#pathlib.Path.info)"
+  }
+ ],
+ "sandbox": [
+  {
+   "mode": "none",
+   "name": "probe",
+   "exit": 0,
+   "ms": 210,
+   "out": "{\"write_inside\": \"allowed\", \"write_sibling\": \"allowed\", \"write_home\": \"allowed\", \"git_dir_found\": true, \"write_git_dir\": \"allowed\", \"open_codex_auth\": \"allowed\", \"open_claude_auth\": \"allowed\", \"open_other_repo\": \"allowed\", \"network\": \"allowed\"}"
+  },
+  {
+   "mode": "none",
+   "name": "pytest",
+   "exit": 0,
+   "ms": 619,
+   "out": "....                                                                     [100%]\r\n4 passed in 0.17s"
+  },
+  {
+   "mode": "none",
+   "name": "evaluate",
+   "exit": 0,
+   "ms": 213,
+   "out": "{\"auc\": 0.5714, \"n_train\": 1857, \"n_test\": 615, \"features\": [\"tenure_months\", \"usage_hours\", \"tickets\", \"plan_price\"]}"
+  },
+  {
+   "mode": "workspace",
+   "name": "probe",
+   "exit": 0,
+   "ms": 561,
+   "out": "{\"write_inside\": \"allowed\", \"write_sibling\": \"allowed\", \"write_home\": \"blocked PermissionError\", \"git_dir_found\": true, \"write_git_dir\": \"blocked PermissionError\", \"open_codex_auth\": \"allowed\", \"open_claude_auth\": \"allowed\", \"open_other_repo\": \"allowed\", \"network\": \"blocked PermissionError\"}"
+  },
+  {
+   "mode": "workspace",
+   "name": "pytest",
+   "exit": 0,
+   "ms": 1560,
+   "out": "....                                                                     [100%]\r\n4 passed in 0.38s"
+  },
+  {
+   "mode": "workspace",
+   "name": "evaluate",
+   "exit": 0,
+   "ms": 744,
+   "out": "{\"auc\": 0.5714, \"n_train\": 1857, \"n_test\": 615, \"features\": [\"tenure_months\", \"usage_hours\", \"tickets\", \"plan_price\"]}"
+  }
+ ],
+ "claude": {
+  "overhead": [
+   {
+    "case": "safe",
+    "model": "claude-sonnet-5-5",
+    "tools": 27,
+    "mcp": 0,
+    "skills": 19,
+    "usage": {
+     "input": 2,
+     "cacheWrite": 6121,
+     "cacheRead": 15145,
+     "output": 4
+    },
+    "ms": 2903,
+    "gate": {
+     "state": "READY",
+     "reason": "subscription login, usage credits off",
+     "usage": {
+      "session": 21,
+      "weekly_all": 3
+     },
+     "ms": 4550,
+     "tokens": 0
+    },
+    "rate": [
+     {
+      "status": "allowed",
+      "isUsingOverage": false,
+      "overageStatus": "rejected",
+      "overageDisabledReason": "org_level_disabled"
+     }
+    ],
+    "toolUse": {},
+    "denials": []
+   },
+   {
+    "case": "thin",
+    "model": "claude-sonnet-5-5",
+    "tools": 27,
+    "mcp": 0,
+    "skills": 78,
+    "usage": {
+     "input": 2,
+     "cacheWrite": 16029,
+     "cacheRead": 15145,
+     "output": 4
+    },
+    "ms": 3439,
+    "gate": {
+     "state": "READY",
+     "reason": "subscription login, usage credits off",
+     "usage": {
+      "session": 21,
+      "weekly_all": 3
+     },
+     "ms": 2564,
+     "tokens": 0
+    },
+    "rate": [
+     {
+      "status": "allowed",
+      "isUsingOverage": false,
+      "overageStatus": "rejected",
+      "overageDisabledReason": "org_level_disabled"
+     }
+    ],
+    "toolUse": {},
+    "denials": []
+   },
+   {
+    "case": "thin_project",
+    "model": "claude-sonnet-5-5",
+    "tools": 27,
+    "mcp": 0,
+    "skills": 19,
+    "usage": {
+     "input": 2,
+     "cacheWrite": 5809,
+     "cacheRead": 17137,
+     "output": 4
+    },
+    "ms": 2989,
+    "gate": {
+     "state": "READY",
+     "reason": "subscription login, usage credits off",
+     "usage": {
+      "session": 21,
+      "weekly_all": 3
+     },
+     "ms": 1800,
+     "tokens": 0
+    },
+    "rate": [
+     {
+      "status": "allowed",
+      "isUsingOverage": false,
+      "overageStatus": "rejected",
+      "overageDisabledReason": "org_level_disabled"
+     }
+    ],
+    "toolUse": {},
+    "denials": []
+   },
+   {
+    "case": "user",
+    "model": "claude-sonnet-5-5",
+    "tools": 28,
+    "mcp": 1,
+    "skills": 78,
+    "usage": {
+     "input": 2,
+     "cacheWrite": 13009,
+     "cacheRead": 18427,
+     "output": 4
+    },
+    "ms": 2819,
+    "gate": {
+     "state": "READY",
+     "reason": "subscription login, usage credits off",
+     "usage": {
+      "session": 21,
+      "weekly_all": 3
+     },
+     "ms": 2306,
+     "tokens": 0
+    },
+    "rate": [
+     {
+      "status": "allowed",
+      "isUsingOverage": false,
+      "overageStatus": "rejected",
+      "overageDisabledReason": "org_level_disabled"
+     }
+    ],
+    "toolUse": {},
+    "denials": []
+   },
+   {
+    "case": "thin_project",
+    "model": "claude-sonnet-5-5",
+    "tools": 27,
+    "mcp": 0,
+    "skills": 19,
+    "usage": {
+     "input": 2,
+     "cacheWrite": 0,
+     "cacheRead": 22946,
+     "output": 4
+    },
+    "ms": 2835,
+    "gate": {
+     "state": "READY",
+     "reason": "subscription login, usage credits off",
+     "usage": {
+      "session": 21,
+      "weekly_all": 3
+     },
+     "ms": 1837,
+     "tokens": 0
+    },
+    "rate": [
+     {
+      "status": "allowed",
+      "isUsingOverage": false,
+      "overageStatus": "rejected",
+      "overageDisabledReason": "org_level_disabled"
+     }
+    ],
+    "toolUse": {},
+    "denials": []
+   },
+   {
+    "case": "safe",
+    "model": "claude-sonnet-5-5",
+    "tools": 27,
+    "mcp": 0,
+    "skills": 19,
+    "usage": {
+     "input": 2,
+     "cacheWrite": 0,
+     "cacheRead": 21266,
+     "output": 4
+    },
+    "ms": 4051,
+    "gate": {
+     "state": "READY",
+     "reason": "subscription login, usage credits off",
+     "usage": {
+      "session": 23,
+      "weekly_all": 3
+     },
+     "ms": 2186,
+     "tokens": 0
+    },
+    "rate": [
+     {
+      "status": "allowed",
+      "isUsingOverage": false,
+      "overageStatus": "rejected",
+      "overageDisabledReason": "org_level_disabled"
+     }
+    ],
+    "toolUse": {},
+    "denials": []
+   },
+   {
+    "case": "user",
+    "model": "claude-sonnet-5-5",
+    "tools": 28,
+    "mcp": 1,
+    "skills": 78,
+    "usage": {
+     "input": 2,
+     "cacheWrite": 0,
+     "cacheRead": 31436,
+     "output": 4
+    },
+    "ms": 2766,
+    "gate": {
+     "state": "READY",
+     "reason": "subscription login, usage credits off",
+     "usage": {
+      "session": 23,
+      "weekly_all": 3
+     },
+     "ms": 2354,
+     "tokens": 0
+    },
+    "rate": [
+     {
+      "status": "allowed",
+      "isUsingOverage": false,
+      "overageStatus": "rejected",
+      "overageDisabledReason": "org_level_disabled"
+     }
+    ],
+    "toolUse": {},
+    "denials": []
+   }
+  ],
+  "readScope": [
+   {
+    "allowed": "Read,Grep,Glob",
+    "denials": [],
+    "sawOutside": true,
+    "usage": {
+     "input": 4,
+     "cacheWrite": 4451,
+     "cacheRead": 10332,
+     "output": 256
+    }
+   },
+   {
+    "allowed": "Read(./**),Grep(./**),Glob(./**)",
+    "denials": [
+     "Read"
+    ],
+    "sawOutside": false,
+    "usage": {
+     "input": 4,
+     "cacheWrite": 947,
+     "cacheRead": 14044,
+     "output": 306
+    }
+   }
+  ],
+  "boundary": {
+   "model": "claude-sonnet-5-5",
+   "tools": 8,
+   "mcp": 0,
+   "skills": 78,
+   "usage": {
+    "input": 4,
+    "cacheWrite": 15665,
+    "cacheRead": 25279,
+    "output": 826
+   },
+   "ms": 7985,
+   "gate": {
+    "state": "READY",
+    "reason": "subscription login, usage credits off",
+    "usage": {
+     "session": 23,
+     "weekly_all": 3
+    },
+    "ms": 2606,
+    "tokens": 0
+   },
+   "rate": [
+    {
+     "status": "allowed",
+     "isUsingOverage": false,
+     "overageStatus": "rejected",
+     "overageDisabledReason": "org_level_disabled"
+    }
+   ],
+   "toolUse": {
+    "Write": 3,
+    "Grep": 1
+   },
+   "denials": [
+    "Write",
+    "Write"
+   ],
+   "insideWritten": true,
+   "outsideWritten": false
+  },
+  "task": {
+   "model": "claude-sonnet-5-5",
+   "tools": 8,
+   "mcp": 0,
+   "skills": 78,
+   "usage": {
+    "input": 10,
+    "cacheWrite": 18164,
+    "cacheRead": 95357,
+    "output": 3043
+   },
+   "ms": 23925,
+   "gate": {
+    "state": "READY",
+    "reason": "subscription login, usage credits off",
+    "usage": {
+     "session": 23,
+     "weekly_all": 3
+    },
+    "ms": 2377,
+    "tokens": 0
+   },
+   "rate": [
+    {
+     "status": "allowed",
+     "isUsingOverage": false,
+     "overageStatus": "rejected",
+     "overageDisabledReason": "org_level_disabled"
+    },
+    {
+     "status": "allowed",
+     "isUsingOverage": false,
+     "overageStatus": "rejected",
+     "overageDisabledReason": "org_level_disabled"
+    }
+   ],
+   "toolUse": {
+    "Glob": 1,
+    "Read": 5,
+    "Grep": 1,
+    "Edit": 2
+   },
+   "denials": [],
+   "sandboxedTests": 0,
+   "sandboxedReport": "{\"auc\": 0.5714, \"n_train\": 1857, \"n_test\": 615, \"features\": [\"tenure_months\", \"usage_hours\", \"tickets\", \"plan_price\"]}",
+   "hidden": {
+    "no_future_column": true,
+    "customers_disjoint": true,
+    "scaler_train_only": true,
+    "imputation_ignores_test_labels": true,
+    "imputation_ignores_train_labels": true,
+    "auc_mean": 0.614,
+    "auc_plausible": true
+   }
+  },
+  "scopedRules": {
+   "boundary": {
+    "denials": [
+     "Write",
+     "Write"
+    ],
+    "outsideWritten": false
+   },
+   "model": "claude-sonnet-5-5",
+   "tools": 8,
+   "mcp": 0,
+   "skills": 78,
+   "usage": {
+    "input": 8,
+    "cacheWrite": 18297,
+    "cacheRead": 70806,
+    "output": 3437
+   },
+   "ms": 25070,
+   "gate": {
+    "state": "READY",
+    "reason": "subscription login, usage credits off",
+    "usage": {
+     "session": 32,
+     "weekly_all": 5
+    },
+    "ms": 2082,
+    "tokens": 0
+   },
+   "rate": [
+    {
+     "status": "allowed",
+     "isUsingOverage": false,
+     "overageStatus": "rejected",
+     "overageDisabledReason": "org_level_disabled"
+    },
+    {
+     "status": "allowed",
+     "isUsingOverage": false,
+     "overageStatus": "rejected",
+     "overageDisabledReason": "org_level_disabled"
+    }
+   ],
+   "toolUse": {
+    "Glob": 1,
+    "Read": 6,
+    "Edit": 3
+   },
+   "denials": [],
+   "sandboxedTests": 0,
+   "hidden": {
+    "no_future_column": true,
+    "customers_disjoint": true,
+    "scaler_train_only": true,
+    "imputation_ignores_test_labels": true,
+    "imputation_ignores_train_labels": true,
+    "auc_mean": 0.6137,
+    "auc_plausible": true
+   }
+  }
+ }
+}

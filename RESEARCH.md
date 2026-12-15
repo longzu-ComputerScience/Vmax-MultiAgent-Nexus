@@ -1,6 +1,8 @@
 # VMax Agent Hub - Research và Feasibility
 
-Agent A, 2026-12-13. Máy `lzu`, Windows 11, Node 24.13.0, Python 3.12.9.
+Agent A, 2026-12-13, bổ sung vòng 2 ngày 2026-12-16. Windows 11, Node 24.13.0, Python 3.12.9.
+
+**Mục 10 là kết quả mới nhất** và thay thế các kết luận cũ khi mâu thuẫn. Những chỗ đã sửa được ghi chú ngay tại dòng.
 
 Ký hiệu độ tin cậy dùng trong tài liệu:
 - **[LIVE]** đã chạy thật trên máy này với subscription thật. Có file evidence.
@@ -13,8 +15,8 @@ Ký hiệu độ tin cậy dùng trong tài liệu:
 1. **Cả hai runtime chạy programmatic được bằng subscription.** Codex qua ChatGPT login (`codex exec --json`, `codex app-server`) và Claude qua claude.ai OAuth (`claude -p --output-format stream-json`). [LIVE]
 2. **Hub tự kiểm tra được auth và quota trước và trong khi chạy**, không cần đoán:
    - Codex: `account/read` trả `type: "chatgpt" | "apiKey"`. `account/rateLimits/read` trả `ordinaryUsageAllowed`, cửa sổ 5h và 7 ngày, `credits`. Không tốn inference. [LIVE]
-   - Claude: event `system/init` có `apiKeySource` (`"none"` = OAuth subscription). Event `rate_limit_event` có utilization 5h và 7 ngày, `isUsingOverage`, `overageStatus`. Chỉ xuất hiện khi có inference. [LIVE]
-3. **Claude có rủi ro chi phí ẩn lớn nhất về hạn mức:** profile mặc định nạp 410 tool từ các connector claude.ai (Gmail, Drive, Vercel...) và hooks. Một câu trả lời một từ tốn **332,107** token cache-write. Profile tinh gọn (`--safe-mode --strict-mcp-config`, `ENABLE_CLAUDEAI_MCP_SERVERS=false`) giảm còn **6,142**, tức khoảng 54 lần. [LIVE]
+   - Claude: event `system/init` có `apiKeySource` (`"none"` = OAuth subscription). Event `rate_limit_event` có utilization 5h và 7 ngày, `isUsingOverage`, `overageStatus`. Chỉ xuất hiện khi có inference. [LIVE] **Sửa 2026-12-16:** lệnh `/usage` trả quota và trạng thái credits trước inference, xem mục 10.2.
+3. **Claude có rủi ro chi phí ẩn lớn nhất về hạn mức:** profile mặc định nạp 410 tool từ các connector claude.ai (Gmail, Drive, Vercel...) và hooks. Một câu trả lời một từ tốn **332,107** token cache-write. Profile tinh gọn (`--safe-mode --strict-mcp-config`, `ENABLE_CLAUDEAI_MCP_SERVERS=false`) giảm còn **6,142**, tức khoảng 54 lần. [LIVE] **Sửa 2026-12-16:** hai lượt đó khác session và cấu hình. Đo lại có kiểm soát, chênh lệch chỉ còn khoảng 31 so với 21 nghìn token. Không dùng con số 54 lần.
 4. **Approval của Codex không phải ranh giới quyền đáng tin cho thao tác trong workspace.** Với `approvalPolicy: untrusted` + `workspace-write`, `git commit` chạy luôn không hỏi. Lệnh mạng (`curl`) thì được chuyển thành `item/commandExecution/requestApproval` tới Hub, Hub decline và lệnh không chạy. Ranh giới thật là sandbox, approval chỉ là escalation vượt sandbox. [LIVE]
 5. **Claude Code không có OS sandbox trên Windows native** và tài liệu nói rõ permission rule "isn't a security boundary". Deny-by-default (`--permission-prompts none` + allowlist) chặn được lệnh ngoài allowlist trong test. [LIVE cho deny, DOC cho giới hạn]
 6. **Daemon local độc lập với client là khả thi với Desktop Commander.** Daemon sống sót khi shell DC kết thúc và khi DC `force_terminate` shell đã khởi động nó. Run đang chạy được daemon thế hệ sau nhận lại, không chạy trùng. [LIVE]
@@ -83,7 +85,7 @@ Tất cả script nằm trong `poc/`, evidence nằm trong `poc/evidence/`. Khô
 |---|---|---|
 | Inference bằng ChatGPT login | `codex exec --json` trả `thread.started`, `turn.started`, `item.completed`, `turn.completed` + usage | `cli-probes.json` |
 | Resume | `codex exec resume <id>` giữ ngữ cảnh, cùng thread id | `cli-probes.json` |
-| Overhead ngữ cảnh | ~16.5k input token cho một câu trả lời ngắn, phần lớn cached (11.4k) | `cli-probes.json` |
+| Overhead ngữ cảnh | ~16.5k input token cho một câu trả lời ngắn, phần lớn cached (11.4k). Usage của lượt resume là số cộng dồn cả session, không phải của riêng lượt đó | `cli-probes.json` |
 | App-server stdio | `initialize`, `account/read`, `account/rateLimits/read`, `thread/start`, `turn/start`, `thread/read` | `codex-appserver-probe.json` |
 | Steering giữa turn | `turn/steer` với `expectedTurnId`: turn kết thúc bằng "STEERED" | như trên |
 | Cancel | `turn/interrupt`: turn `interrupted` | như trên |
@@ -102,7 +104,7 @@ Config Codex của người dùng có `[projects."C:\\"] trust_level = "trusted"
 |---|---|---|
 | Inference bằng subscription | `apiKeySource: none`, kết quả đúng | `cli-probes.json` |
 | Quota event | `rate_limit_event` mỗi run | như trên |
-| Profile tinh gọn | 332,107 → 6,142 token cache-write cho cùng một câu hỏi | như trên |
+| Profile tinh gọn | 332,107 → 6,142 token cache-write, không phải so sánh có kiểm soát, xem mục 10.2 | như trên |
 | Deny-by-default | `--tools Bash,Read --allowedTools Read --permission-prompts none`: Bash bị từ chối, `permission_denials` liệt kê tool + input chính xác, không có commit | `claude-probe.json` |
 | Structured output | `--json-schema` → trường `structured_output` đã parse | như trên |
 | Kill giữa turn + resume | Session vẫn nguyên. Model nhớ task đầu và biết turn bị ngắt chưa hoàn thành | như trên |
@@ -226,8 +228,107 @@ Quy tắc dừng tự động hóa: nếu Hub tăng lượt model hơn 30% mà k
 
 ## 9. Nguồn đã đọc
 
+- Bổ sung 2026-12-16: [bảng giá và hệ số tốc độ Codex](https://learn.chatgpt.com/docs/pricing), [tốc độ](https://learn.chatgpt.com/docs/agent-configuration/speed), [quyền và đường dẫn được bảo vệ](https://learn.chatgpt.com/docs/agent-approvals-security), [chạy không tương tác](https://learn.chatgpt.com/docs/non-interactive-mode), [permission profile](https://learn.chatgpt.com/docs/permissions), [Claude usage credits](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans), [Agent SDK với gói Claude](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan), [kiểu dữ liệu SDK, gồm `SDKUsageReport`](https://code.claude.com/docs/en/agent-sdk/typescript), [model và credits](https://code.claude.com/docs/en/model-config).
+
 - Claude: https://code.claude.com/docs/en/legal-and-compliance, https://code.claude.com/docs/en/agent-sdk/overview, https://code.claude.com/docs/en/headless, https://code.claude.com/docs/en/authentication, https://code.claude.com/docs/en/sandboxing, https://code.claude.com/docs/en/permissions
 - Codex (developers.openai.com redirect sang learn.chatgpt.com): /docs/auth, /docs/app-server, /docs/non-interactive-mode, /docs/codex-sdk, /docs/windows/windows-sandbox. Protocol thực tế: `codex app-server generate-json-schema` của 0.177.4.
 - ACP: https://github.com/agentclientprotocol/agent-client-protocol, https://github.com/agentclientprotocol/codex-acp, https://github.com/agentclientprotocol/claude-agent-acp, https://agentclientprotocol.com/protocol/overview; npm metadata ngày 2026-12-13.
 - Khác: https://github.com/ystepanoff/awo, https://github.com/OrchestratorInc/agent-orchestrator, https://github.com/coder/agentapi, https://github.com/wonderwhy-er/DesktopCommanderMCP.
 - Nguồn thứ cấp chỉ dùng để định hướng tìm kiếm, không làm căn cứ: thenewstack.io về tranh cãi Agent SDK, GitHub issue anthropics/claude-agent-sdk-typescript#11.
+
+## 10. Vòng 2: điều phối mỏng và hiệu quả token (2026-12-16)
+
+Codex 0.178.0-alpha.5, `gpt-6.2-sol`, tốc độ chuẩn. Claude Code 2.1.347, `claude-sonnet-5-5`. Chỉ dùng repo tạm. Dữ liệu: [evidence/thin-pilot.json](evidence/thin-pilot.json). Mã: [poc/thin/](poc/thin/). Các lượt đều qua cổng quota trước khi chạy.
+
+### 10.1 Đo token thế nào cho đúng
+
+**Token quy đổi = input chưa cache + 0,05 × input cached + 5 × output.** Hệ số lấy từ bảng giá chính thức của `gpt-6.2-sol`: 50, 2,5 và 250 credit cho mỗi triệu token [DOC].
+
+Bảng giá nói về credit, không nói rõ về quota của gói, nên đã thử trực tiếp [LIVE]: resume một session ấm 40 lần, tổng 1.420.440 input với 99,4% cached. Cửa sổ 5 giờ tăng từ 22% lên 23%. Toàn bộ phần pilot trước đó dùng 5,62 triệu input thô, khoảng 1,57 triệu quy đổi, và tăng 22 điểm. Nếu cached tính như input thường thì 40 lượt này phải tăng 5 đến 6 điểm. Nếu theo hệ số trên thì khoảng 1 điểm. Giới hạn: một lần đo, quota báo theo số nguyên.
+
+Hệ quả: tổng input thô có thể dẫn tới kết luận ngược. Ở bài hàm JavaScript, bản native dùng 63 đến 79 nghìn input thô so với 24 nghìn của MVP, nhưng rẻ hơn khi quy đổi.
+
+**Chi phí cố định của một request trống** [LIVE]:
+
+| Cấu hình | Input | Cached mỗi lượt | Quy đổi khi nguội |
+| --- | --- | --- | --- |
+| Mặc định, cũng là config cá nhân | 17.050 | luôn từ 11.392 | khoảng 6.000 |
+| Tắt connector (`apps`, `plugins`, `remote_control`) | 13.483 | 11.648 (4/4 lượt) | 2.442 |
+| Cắt nhiều công cụ, gồm `image_generation` | 12.946 | 0 ở 2/3 lượt | 12.971 |
+| Cờ của MVP | 10.396 | 0 ở lượt đầu, sau đó 8.576 đến 10.368 | 10.421 |
+
+Phần đầu prompt mặc định có vẻ được cache chung giữa các phiên. Khi bỏ một công cụ nằm ở đó, prefix trở thành riêng và chỉ trúng cache nếu vừa dùng gần đây. Đây là suy luận từ 33 lượt đo, không có tài liệu xác nhận cơ chế. Các lượt của pilot MVP ngày 2026-12-13 và nghiệm thu của ChatGPT đều báo 0 cached, phù hợp với suy luận này.
+
+### 10.2 Claude: subscription-only và profile
+
+**Kết luận: có thể mở lại Claude**, với cổng kiểm tra trước từng lượt.
+
+- [DOC] Khi tắt usage credits: "you'll only have access to your plan's included usage". `claude -p` vẫn tính vào hạn mức gói: thay đổi dự kiến từ ngày 15 tháng 6 đã tạm dừng.
+- [DOC] `SDKUsageReport.rate_limits.extra_usage`: "`is_enabled` is `false` while usage credits can't pay for requests", do server báo. Kiểu này được ghi là thử nghiệm và có thể đổi.
+- [LIVE] Gửi `/usage` trong chế độ `-p` trả `extra_usage.is_enabled: false`, gói Pro, phần trăm của phiên và tuần, 0 token, `duration_api_ms` 0, mất khoảng 1,8 đến 4,6 giây.
+- [LIVE] Mọi lượt inference sau đó: `apiKeySource: none`, `isUsingOverage: false`, `overageStatus: rejected`. Lý do đổi từ `out_of_credits` ngày 13 sang `org_level_disabled`, khớp với việc người dùng tắt credits.
+- Rủi ro còn lại: cài đặt có thể bị bật lại giữa lúc kiểm tra và lúc chạy, [một báo cáo của người dùng](https://github.com/anthropics/claude-code/issues/25647) nói từng gặp, chưa được Anthropic xác nhận. Vì vậy phải kiểm tra mỗi lượt và dừng khi thấy `isUsingOverage`. Tài liệu cũng nói yêu cầu Fable trong `-p` có thể tính credit mà không hỏi, nên Hub không dùng Fable. Chưa đối soát hóa đơn.
+
+**Profile, cùng model, effort, thư mục, câu hỏi** [LIVE]:
+
+| Profile | Công cụ / MCP / skill | Tổng ngữ cảnh | Lượt đầu ghi cache | Lượt sau |
+| --- | --- | --- | --- | --- |
+| Người dùng, đầy đủ | 28 / 1 / 78 | 31,4 nghìn | 13,0 nghìn | 0 |
+| `thin`: bỏ MCP không chỉ định | 27 / 0 / 78 | 31,2 nghìn | 16,0 nghìn | 0 |
+| `thin_project`: bỏ cài đặt cá nhân | 27 / 0 / 19 | 22,9 nghìn | 5,8 nghìn | 0 |
+| `safe`: profile MVP | 27 / 0 / 19 | 21,3 nghìn | 6,1 nghìn | 0 |
+
+Profile cực gọn bỏ CLAUDE.md và skill cá nhân để bớt khoảng 10 nghìn token vốn được cache. Không đáng đánh đổi. Con số 410 tool trước đây đến từ các connector claude.ai, nên chỉ cần tắt connector không dùng.
+
+**Năng lực trên Windows, không có Bash** [LIVE, n=2]: Claude sửa fixture ML trong 24 và 25 giây, đạt toàn bộ tiêu chí ẩn cả hai lần. Lần hai dùng luật `Read(./**)` như đề xuất. Hub chạy pytest trong sandbox Codex và đạt. Ghi ra ngoài worktree và ghi vào `.git` bị từ chối. `Read` không giới hạn đọc được file ngoài worktree, `Read(./**)` thì bị từ chối.
+
+### 10.3 Bàn giao: thủ công và điều phối mỏng
+
+Bài toán: pipeline churn bằng Python, AUC báo cáo 0,93 nhưng thực tế kém. Có bốn lỗi cài sẵn: cột từ tương lai, khách hàng nằm ở cả hai tập, chuẩn hóa trên toàn bộ dữ liệu, điền khuyết theo nhãn. Test công khai xanh cả trước lẫn sau khi sửa, chấm bằng bộ kiểm tra ẩn. Cùng model, effort `medium`, dữ liệu và commit nền. Mỗi cách chạy 3 lần [LIVE].
+
+| Cách làm | Lượt gọi | Token quy đổi, trung bình (khoảng) | Input thô | Output | Giây | Chất lượng |
+| --- | --- | --- | --- | --- | --- | --- |
+| Một session | 1 | **52.897** (50.184 đến 57.579) | 210.481 | 5.778 | 148 | 6/6 cả 3 lần |
+| A rồi B, resume cùng session | 2 | 74.347 (65.658 đến 87.303) | 307.952 | 7.214 | 182 | 6/6 cả 3 lần |
+| A rồi B, phiên mới với bàn giao ngắn | 2 | 80.958 (80.523 đến 81.244) | 285.822 | 8.364 | 210 | 6/6 cả 3 lần |
+| Thủ công: A, B, A xác nhận | 3 | 120.794 (106.183 đến 129.992) | 505.648 | 11.584 | 296 | 6/6 cả 3 lần |
+| Yêu cầu bổ sung, resume | 1 | **15.887** (13.485 đến 19.211) | 111.485 | 1.187 | 37 | 8/8 cả 3 lần |
+| Yêu cầu bổ sung, phiên mới | 1 | 23.785 (22.204 đến 25.884) | 116.797 | 1.725 | 55 | 8/8 cả 3 lần |
+
+- So với thủ công: một session giảm 56% token quy đổi và 50% thời gian, hai session có bàn giao giảm 33%.
+- Người dùng phải chuyển tin nhắn 3 lần trong cách thủ công và 1 lần trong cách khác. Đây là số theo thiết kế kịch bản, không phải quan sát người thật.
+- Bản bàn giao thủ công dài 6,8 đến 7,6 nghìn ký tự, bản ngắn 5,1 đến 6,4 nghìn. Rút gọn chữ gần như không tạo khác biệt. Chi phí nằm ở việc agent mới đọc lại dự án và ở lượt xác nhận.
+- Giới hạn: một bài toán nhỏ, n=3, ba lượt lặp chạy song song nên thời gian có nhiễu. Mọi cách đều đạt trần nên kết quả **không chứng minh** chất lượng ngang nhau ở bài khó. Một session không có review độc lập. Kịch bản thủ công là mô phỏng bằng script.
+
+### 10.4 MVP hiện tại và một session native
+
+Chạy MVP qua đúng CLI, daemon và verifier của nó, effort `low` như MVP quy định [LIVE]:
+
+| Bài | MVP | Native |
+| --- | --- | --- |
+| Hàm JS theo spec, route mặc định | **0/3 hoàn thành**, 24.555 đến 35.204 quy đổi | xem dòng dưới |
+| Cùng bài, route `execute` | 3/3 đúng, trung bình 26.057, 33 đến 37 giây | 2/3 đúng ngay, lượt còn lại đúng sau một lần resume. Trung bình 15.991 kể cả lần sửa, 33 đến 62 giây |
+| Sửa 3 dòng trong file 36 nghìn ký tự | **0/2**, hết 180 giây, không có usage | 2/2 đúng, khoảng 10.500, 25 đến 27 giây |
+| Nghiên cứu: API mới của `pathlib` trong Python 3.14 | 0/5 tên, STAGNATED sau 4 lượt, 58.560 | 5/5 tên kèm nguồn, 15.860 (n=1) |
+
+Nguyên nhân: route mặc định coi mọi văn bản trong `blockers` là bị chặn, trong khi B chỉ ghi "chờ Hub kiểm tra". File lớn phải được model viết lại toàn bộ. Trang What's New dài 560 nghìn ký tự HTML bị cắt còn 12.000 ký tự nên mất mục `pathlib`.
+
+Lượt native trượt do brief không nói file được nạp dưới dạng `( <nội dung> )`, nên dấu `;` cuối file gây lỗi. Prompt của MVP có nói. Resume với 220 ký tự mô tả lỗi: 4.766 quy đổi, 18 giây, đúng 100% ca ẩn.
+
+### 10.5 Sandbox và session [LIVE]
+
+- `codex sandbox -P :workspace` chạy pytest và pipeline ML, thêm khoảng 0,4 đến 1 giây, không gọi model. Chặn mạng, ghi home, ghi metadata Git của worktree. Không chặn đọc file đăng nhập và không chặn ghi `%TEMP%`.
+- **Sự cố trong lúc thử:** profile có luật `deny` đã thêm ACL Deny cho nhóm `CodexSandboxUsers` lên `~/.codex` và `~/.claude`. Một lượt Codex khác không có luật này đã gỡ chúng trong vài phút, và kiểm tra lại không còn dòng Deny nào. Vì trạng thái là toàn cục và bị phiên khác ghi đè, `deny` không phải ranh giới đáng tin trên Windows. Đã bỏ khỏi mã thử.
+- `exec resume` và `exec fork` báo usage cộng dồn cả session, đã đối chiếu với từng request trong rollout. `fork` giữ ngữ cảnh và không sửa file session gốc.
+- Resume sau 8 đến 15 phút nghỉ vẫn cached 96 đến 99%. Lâu hơn chưa đo.
+
+### 10.6 Nghiệm thu từ ChatGPT
+
+Đã đối chiếu DB, Git và chạy lại `goal verify` cho goal `55813edfcaf34d7d`: khớp toàn bộ số ChatGPT báo, commit kết quả có cha là commit nền, chỉ đổi `result.txt`, `main` và cây làm việc không đổi. Prompt của Hub dài 1.331 ký tự nhưng lượt gọi tốn 10.890 input, tức gần như toàn bộ là chi phí cố định của runtime. [evidence/chatgpt-acceptance.json](evidence/chatgpt-acceptance.json)
+
+### 10.7 Chưa kiểm chứng
+
+- Token phía ChatGPT, nên không có kết luận tiết kiệm cho toàn workflow.
+- Dự án thật cỡ lớn, bài khó nhiều vòng, native build, GPU, cài gói cần mạng trong sandbox.
+- Tuổi thọ cache quá 15 phút, hành vi khi compaction, so sánh chất lượng mù.
+- Claude resume sau lỗi kiểm tra, Claude với bài dài, cổng Claude khi credits bật thật (mới có test offline).

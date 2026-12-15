@@ -1,5 +1,9 @@
-# Checkpoint Agent B
+# Tiến độ
 
-2026-12-13. MVP local trên main, commit triển khai `c9661e6`. Build từ lockfile đạt, 50/50 bài MVP và 7/7 recovery PoC qua trên Windows. Đã chạy execute, research và iterate qua Desktop Commander với Codex trên scratch. Cả ba hoàn tất sau các lần điều chỉnh ghi trong [HANDOFF.md](HANDOFF.md). Đã kiểm tra lại evidence và thử pause, resume, cancel khi chờ với 0 lượt inference.
+**2026-12-16, Agent A.** Đánh giá lại kiến trúc theo hướng điều phối mỏng, có pilot live với Codex và Claude trên repo tạm. `src/` chưa đổi. Kết luận: chuyển sang chạy native trong sandbox với session resume, và mở lại Claude sau cổng kiểm tra credits. Việc tiếp theo là Agent B làm giai đoạn 1 trong [HANDOFF.md](HANDOFF.md). Số liệu ở [RESEARCH.md](RESEARCH.md) mục 10.
 
-Dùng [hướng dẫn ChatGPT](README_FOR_CHATGPT.md) và [biên bản pilot](evidence/windows-pilot.json). Claude tạm khóa. Phạm vi nghiệm thu gồm text, hàm JS độc lập và trích dẫn nguồn đã cấp. Reboot, ChatGPT mobile, bootstrap hội thoại mới và đánh giá mù trên dự án thật còn mở.
+**2026-12-16, ChatGPT.** Nghiệm thu MVP qua Desktop Commander, goal `55813edfcaf34d7d` COMPLETED trong 11,3 giây. [Evidence](evidence/chatgpt-acceptance.json)
+
+**2026-12-13, Agent B.** MVP 0.1, commit `c9661e6`. 50/50 bài MVP và 7/7 bài recovery đạt. Execute, research và iterate đã chạy qua Desktop Commander. [Biên bản](evidence/windows-pilot.json)
+
+Còn mở: reboot, ChatGPT mobile, hội thoại hoàn toàn mới, chấm mù trên dự án thật.
