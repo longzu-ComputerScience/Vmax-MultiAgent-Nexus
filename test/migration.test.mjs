@@ -43,7 +43,7 @@ function legacy() {
       rights: { digest: hash(policy) },
       files: { 'answer.txt': 'baseline' },
       commit: base,
-      current: { id: 'old-report' },
+      current: { id: 'old-report', passed: true, summary: 'ok' },
       route: 'execute',
       rounds: [],
       feedback: '',
