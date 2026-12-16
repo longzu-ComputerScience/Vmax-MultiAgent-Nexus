@@ -8,7 +8,7 @@ import { tick } from '../dist/daemon.js';
 import { sandbox, verifyNative } from '../dist/checks.js';
 import { reverify } from '../dist/runner.js';
 import { checkedPath, safePath, hash, writable } from '../dist/policy.js';
-import { parseReport } from '../dist/workflow.js';
+import { parseReport, work } from '../dist/workflow.js';
 import { accept, cleanTree, treePath } from '../dist/workspace.js';
 
 const trials = (s) => s.db.prepare('select * from runs order by started').all();
@@ -495,4 +495,72 @@ test('failed inference keeps known counters and never invents tokens when the pr
     assert.equal(row.weighted, missing ? null : 20);
     assert.equal(row.usage === null, missing);
   }
+});
+const unread = () => ({ state: 'WAITING_QUOTA', unread: true, reset: Date.now() + 60000, reason: 'codex account and quota could not be read', at: Date.now() });
+test('a provider that cannot be reached keeps finished work, waits longer each time and can be read again', async () => {
+  const { s, submit } = fixture();
+  const id = submit({ ...direct, review: true });
+  const run = fake(() => claim());
+  const down = async (r, ...args) => {
+    if (r.step.role !== 'review') return run(r, ...args);
+    const wait = unread();
+    args[0](wait);
+    return wait;
+  };
+  await drive(s, null, down);
+  const first = s.goal(id);
+  assert.equal(first.state, 'WAITING_QUOTA');
+  assert.deepEqual(work(first.p), { implemented: true, checks: 'passed', review: 'pending' });
+  assert.ok(first.due > Date.now() + 50000);
+  assert.equal(s.db.prepare('SELECT count(*) AS n FROM runs').get().n, 1, 'no inference while unreadable');
+  for (let i = 0; i < 7; i++) {
+    const g = s.goal(id);
+    g.due = 0;
+    s.save(g);
+    await drive(s, null, down);
+  }
+  assert.equal(s.goal(id).state, 'BLOCKED');
+  assert.match(s.goal(id).reason, /could not be read.*doctor/);
+  s.control(id, 'skip-review');
+  await drive(s, () => assert.fail('no inference to publish checked work'));
+  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.equal(work(s.goal(id).p).review, 'skipped');
+  assert.equal((await reverify(s, s.goal(id), check)).verification.passed, true);
+});
+test('a review cannot be skipped before the checks passed', async () => {
+  const { s, submit } = fixture();
+  const id = submit({ ...direct, review: true });
+  s.control(id, 'pause');
+  assert.throws(() => s.control(id, 'skip-review'), /checks passed/);
+});
+test('waiting for quota or the user does not use the working time of a goal', async () => {
+  const { s, submit } = fixture();
+  const id = submit();
+  const left = s.goal(id).deadline - Date.now();
+  await drive(s, null, async (r, audit) => {
+    const wait = { state: 'WAITING_QUOTA', reset: Date.now() + 5 * 3600000, reason: 'at threshold', at: Date.now() };
+    audit(wait);
+    return wait;
+  });
+  tick(s, () => {}, Date.now() + 4 * 3600000);
+  assert.equal(s.goal(id).state, 'WAITING_QUOTA', 'not expired while waiting');
+  const g = s.goal(id);
+  g.idle -= 5 * 3600000;
+  g.deadline -= 5 * 3600000;
+  s.save(g);
+  s.control(id, 'resume');
+  assert.ok(Math.abs(s.goal(id).deadline - Date.now() - left) < 5000);
+  await drive(s, () => claim());
+  assert.equal(s.goal(id).state, 'COMPLETED');
+});
+test('a project without registered checks still works, and the report does not claim a check', async () => {
+  const { s, submit } = fixture();
+  const id = submit({ ...direct, acceptance: { criteria: 'says verified' } });
+  await drive(s, () => claim());
+  const g = s.goal(id);
+  assert.equal(g.state, 'COMPLETED');
+  assert.ok(g.p.commit);
+  assert.equal(work(g.p).checks, 'none registered');
+  assert.match(g.p.current.summary, /no automated check/);
+  assert.throws(() => submit({ ...direct, route: 'iterate', acceptance: {} }), /iterate needs/);
 });

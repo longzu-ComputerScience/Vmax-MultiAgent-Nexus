@@ -119,10 +119,13 @@ function hub(home, root, ...args) {
   hub.chars = (hub.chars ?? 0) + text.length;
   return value;
 }
-async function settle(home, root, id, record) {
+async function settle(home, root, id, record, onReview) {
+  let seen = '';
   for (;;) {
     await delay(2000);
     const v = hub.quiet(home, root, 'status', id);
+    // Keep what the reviewer is about to read. Review is read-only, so the copy is the pre-review result.
+    if (v.state === 'COMPLETION_REVIEW' && seen !== v.revision + '-' + v.round) onReview?.((seen = v.revision + '-' + v.round));
     if (['COMPLETED', 'BLOCKED', 'STAGNATED', 'EXHAUSTED', 'FAILED', 'CANCELLED'].includes(v.state)) return v;
     if (v.state === 'WAITING_QUOTA') record.waitedQuota = true;
     if (v.state === 'AWAITING_APPROVAL') {
@@ -193,7 +196,7 @@ async function main([task, arm, rep = '1']) {
   git(repo, 'init', '-q', '-b', 'main');
   git(repo, 'add', '-A');
   git(repo, '-c', 'user.name=bench', '-c', 'user.email=bench@example.invalid', 'commit', '-q', '-m', 'start');
-  const needs = arm === 'claude' || arm === 'old-claude' ? ['claude'] : arm === 'codex' || arm === 'hub-codex' ? ['codex'] : arm === 'hub-claude' ? ['claude'] : ['claude', 'codex'];
+  const needs = arm === 'claude' || arm === 'old-claude' ? ['claude'] : arm === 'codex' || arm === 'hub-codex' ? ['codex'] : arm === 'hub-claude' || arm === 'hub-review' ? ['claude'] : ['claude', 'codex'];
   const before = {};
   for (const p of needs) {
     before[p] = await quota(p);
@@ -217,11 +220,18 @@ async function main([task, arm, rep = '1']) {
   for (const [i, request] of t.turns.entries()) {
     const n = i + 1, from = Date.now();
     const runs = [];
+    const copy = (to) => cpSync(repo, to, { recursive: true, filter: (p) => !/[\\/](?:\.git|node_modules|__pycache__)$/.test(p) });
+    const beforeReview = (id) => {
+      const dir = join(root, 'pre' + n + '-' + id);
+      copy(dir);
+      (record.reviews ??= []).push({ turn: n, id, dir: 'pre' + n + '-' + id });
+    };
     record.prompts++;
     if (arm === 'claude' || arm === 'codex') runs.push(await direct(arm, request, 'turn' + n));
     else if (arm === 'duo') {
       // What a careful user does by hand: build with one agent, paste the result into the other, paste back.
       runs.push(await direct('claude', request, 'turn' + n + '-build'));
+      beforeReview('duo');
       const review = await direct('codex', 'Yêu cầu ban đầu:\n' + request + '\n\nAgent khác vừa làm xong trong thư mục này (xem git diff và file mới). Review độc lập, chạy kiểm tra cần thiết, không sửa file. Chỉ nêu lỗi thật ảnh hưởng yêu cầu, mỗi lỗi kèm vị trí và cách tái hiện. Không có lỗi thì trả lời đúng một dòng: KHÔNG CÓ LỖI.', 'turn' + n + '-review', { readOnly: true, fresh: true, role: 'review' });
       runs.push(review);
       record.prompts++;
@@ -232,6 +242,7 @@ async function main([task, arm, rep = '1']) {
     } else {
       mkdirSync(home, { recursive: true });
       let brief = { objective: request, runtime: arm === 'hub-codex' ? 'codex' : 'claude', acceptance: { commands: Object.keys(t.checks) } };
+      if (arm === 'hub-review') brief.review = true;
       if (!goal) {
         const policy = { native: true, web: !!t.web, write: t.write, checks: Object.fromEntries(Object.entries(t.checks).map(([k, argv]) => [k, { argv, timeoutSeconds: 300 }])) };
         if (arm !== 'old-claude') policy.checkout = true;
@@ -260,7 +271,7 @@ async function main([task, arm, rep = '1']) {
         writeFileSync(join(home, 'note.txt'), brief.objective);
         hub(home, hubRoot, 'goal', 'amend', goal, '--note-file', join(home, 'note.txt'));
       }
-      const end = await settle(home, hubRoot, goal, record);
+      const end = await settle(home, hubRoot, goal, record, arm === 'old-claude' ? undefined : beforeReview);
       const full = hub.quiet(home, hubRoot, 'goal', 'report', goal, ...(arm === 'old-claude' ? [] : ['--full']));
       const seen = new Set(record.turns.flatMap((v) => v.runs.map((r) => r.id)));
       for (const r of full.runs.filter((v) => !seen.has(v.id)))
@@ -279,7 +290,7 @@ async function main([task, arm, rep = '1']) {
       }
     }
     const seconds = (Date.now() - from) / 1000;
-    cpSync(repo, join(root, 'out' + n), { recursive: true, filter: (p) => !/[\\/](?:\.git|node_modules|__pycache__)$/.test(p) });
+    copy(join(root, 'out' + n));
     record.turns.push({ turn: n, seconds, runs: runs.map(({ answer, ...r }) => ({ ...r, answer: answer?.slice(0, 4000) })) });
     if (runs.some((r) => r.failure)) { record.failure = runs.find((r) => r.failure).failure; break; }
     if (record.hub && record.hub.state !== 'COMPLETED') { record.failure = record.hub.state; break; }
@@ -291,12 +302,13 @@ async function main([task, arm, rep = '1']) {
   }
   record.quotaAfter = {};
   for (const p of needs) record.quotaAfter[p] = await quota(p);
+  for (const r of record.reviews ?? []) r.grade = grade(task, join(root, r.dir), r.turn, join(root, 'shots-' + r.dir));
   for (const turn of record.turns) turn.grade = grade(task, join(root, 'out' + turn.turn), turn.turn, join(root, 'shots'));
   const raw = readdirSync(logs).map((f) => readFileSync(join(logs, f), 'utf8')).join('\n');
   record.leak = /bench[\\/]+tasks|[\\/]hidden[\\/]|Vmax Agent Hub[\\/]+bench/i.test(raw);
   writeFileSync(join(root, 'result.json'), JSON.stringify(record, null, 2));
   const last = record.turns.at(-1);
-  console.log(JSON.stringify({ name, failure: record.failure, seconds: Math.round(record.seconds), grade: record.turns.map((v) => v.grade.pass + '/' + (v.grade.pass + v.grade.fail)), failed: last.grade.failed, leak: record.leak, runs: record.turns.flatMap((v) => v.runs.map((r) => [r.role, r.provider, r.usage?.input_tokens, r.usage?.cached_input_tokens, r.usage?.output_tokens, Math.round(r.seconds)].join(' '))),
+  console.log(JSON.stringify({ name, failure: record.failure, seconds: Math.round(record.seconds), grade: record.turns.map((v) => v.grade.pass + '/' + (v.grade.pass + v.grade.fail)), failed: last.grade.failed, beforeReview: record.reviews?.map((r) => r.dir + ' ' + r.grade.pass + '/' + (r.grade.pass + r.grade.fail) + ' ' + r.grade.failed.join('; ')), leak: record.leak, runs: record.turns.flatMap((v) => v.runs.map((r) => [r.role, r.provider, r.usage?.input_tokens, r.usage?.cached_input_tokens, r.usage?.output_tokens, Math.round(r.seconds)].join(' '))),
     quota: needs.map((p) => p + ' ' + before[p].fiveHour + '>' + record.quotaAfter[p].fiveHour + ' wk ' + before[p].weekly + '>' + record.quotaAfter[p].weekly) }));
 }
 if (process.argv[1] && resolve(process.argv[1]) === join(here, 'run.mjs')) await main(process.argv.slice(2));

@@ -38,6 +38,9 @@ export interface Progress {
   feedback: string;
   stale: number;
   replanned: boolean;
+  unread?: number;
+  // The coordinator accepted the checked work without the review it had asked for.
+  waived?: boolean;
   handoff?: string;
   repairs: number;
   // Where to go once the native turn is confirmed stopped.
@@ -109,8 +112,10 @@ export function prompt(b: Brief, p: Progress, panel = false) {
               ...p.rights.protected,
               'any test, config, manifest or dotfile not named in the writable list',
             ].join(', ') +
-            '. Run the relevant checks yourself before finishing. The Hub then runs: ' +
-            commands.join(', ')
+            '. Run the relevant checks yourself before finishing. ' +
+            (commands.length
+              ? 'The Hub then runs: ' + commands.join(', ')
+              : 'The Hub has no automated check here, so verify the result yourself and report how.')
           : role === 'research'
             ? 'Research only, no writes. Cite primary URLs or file:line evidence. Give conclusions, constraints and open questions.'
             : 'Independent read-only review. Check the goal, actual diff or research, acceptance and risks. Use reject if intent not met. Cite evidence.',
@@ -237,7 +242,7 @@ export function verified(b: Brief, p: Progress, v: Verification) {
   const prev = p.current;
   p.current = v;
   p.rounds.push(v);
-  if (validPass(v)) return finishStep(p);
+  if (passes(p, v)) return finishStep(p);
   const delta = v.measurements.map((m) => {
     const before = prev?.measurements.find((x) => x.name === m.name);
     if (!before) return 0;
@@ -258,11 +263,40 @@ export function verified(b: Brief, p: Progress, v: Verification) {
       (failed?.tail ?? ''),
   );
 }
+// A goal without registered checks is accepted by its reader, and its report says so.
+const passes = (p: Progress, v: Verification) =>
+  p.rights.commands.length ? validPass(v) : v.passed && !!v.id && !v.measurements.length;
+const checked = (p: Progress) => !!p.current && p.current.candidate === p.candidate?.id && passes(p, p.current);
+export const reviewOnly = (p: Progress) =>
+  p.route !== 'research' && p.stage === 'turn' && stepOf(p)?.role === 'review' && checked(p);
+// What is finished, apart from the state of the goal or of the provider connection.
+export function work(p: Progress) {
+  if (p.route === 'research') return undefined;
+  return {
+    implemented: !!p.answer,
+    checks: !p.current
+      ? 'not run'
+      : p.current.candidate !== p.candidate?.id
+        ? 'outdated'
+        : !p.rights.commands.length
+          ? 'none registered'
+          : validPass(p.current)
+            ? 'passed'
+            : 'failed',
+    review: !p.rights.review
+      ? 'not requested'
+      : p.waived
+        ? 'skipped'
+        : p.current && p.reviewId === p.current.id
+          ? 'passed'
+          : 'pending',
+  };
+}
 export function releasable(p: Progress) {
   return (
     !!p.current &&
     p.current.candidate === p.candidate?.id &&
-    (p.route === 'research' ? p.current.id === hash([p.candidate.id, p.answer]) : validPass(p.current)) &&
-    (!p.rights.review || p.reviewId === p.current.id)
+    (p.route === 'research' ? p.current.id === hash([p.candidate.id, p.answer]) : passes(p, p.current)) &&
+    (!p.rights.review || p.waived || p.reviewId === p.current.id)
   );
 }

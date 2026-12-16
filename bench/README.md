@@ -18,6 +18,7 @@ Dự đoán ghi trước: với đề một lượt và một agent, Hub không 
 | `codex` | Codex trực tiếp, GPT-6.2 Sol medium, sandbox workspace-write |
 | `hub` | Hub với một GPT-6.2 Sol đóng vai ChatGPT: đọc hướng dẫn, viết brief, đọc report, trả lời người dùng. **Đây là mô phỏng, không phải nghiệm thu với ChatGPT thật** |
 | `hub-claude`, `hub-codex` | Hub nhận nguyên văn yêu cầu, không có điều phối. Đo riêng chi phí của Hub khi cùng provider |
+| `hub-review` | Như `hub-claude`, thêm một lượt review độc lập cùng model. Bản trước review được lưu và chấm riêng để biết review bắt được gì |
 | `duo` | Người dùng tự chuyển kết quả: Claude làm, Codex review, Claude sửa |
 | `old-claude` | Hub 0.3 (commit `32af822`) |
 
@@ -61,3 +62,6 @@ Cần Chrome, Python 3.12 có scikit-learn và hai extension đã đăng nhập 
 - 16/12 19:51: ngưỡng bắt đầu của hàng đợi nâng từ 62% lên 79% theo yêu cầu của người dùng. Trần 80% trong Hub giữ nguyên.
 - 16/12 20:18: máy khởi động lại khi `h6-invoices hub 1` đang ở lượt ba. Goal đó được cho chạy tiếp để kiểm tra khôi phục (đạt 18/18) và không tính vào so sánh. Lượt `hub 1` chạy lại từ đầu.
 - 16/12 21:15: Hub thêm bước đọc lại quota khi lần đầu không đọc được (`310becb`), sau khi `h1-orders hub 1` dừng ở `BLOCKED` vì lỗi này. Lượt đó vẫn được giữ và tính là không hoàn tất. Lượt `hub 2` chạy bằng bản đã sửa.
+- 16/12 22:00: thêm nhánh `hub-review` và lưu sản phẩm trước mỗi lượt review (`pre...`) cho `duo`, `hub`, `hub-review`. Kết quả cũ không đổi. Các lượt review trước mốc này không có bản trước review.
+- 16/12 22:00: Hub tách lỗi kết nối khỏi lỗi công việc, chờ quota không còn tính vào trần thời gian, giới hạn đọc quota Codex tăng từ 12 lên 45 giây. `h6-invoices hub 1` dừng ở `BLOCKED` sau khi code đã đạt 18/18 vì lỗi cũ, vẫn giữ và tính là không hoàn tất.
+- `README_FOR_CHATGPT.md` ở commit `b7f6cfb` là chính sách điều phối v1, dùng cho mọi lượt `hub` trên h1 đến h6. Chính sách sửa theo các kết quả này là v2 và chỉ được đánh giá trên đề mới.

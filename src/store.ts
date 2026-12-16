@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { type Brief, type Policy, parseBrief, name, restrictions } from './contracts.ts';
 import { authorize, globalPolicy, hash, localPath, pattern, inside, requireSafeText } from './policy.ts';
-import { initial, next, type Progress, type Outcome } from './workflow.ts';
+import { initial, next, reviewOnly, type Progress, type Outcome } from './workflow.ts';
 import { head, repoRoot } from './workspace.ts';
 
 export interface Goal {
@@ -21,6 +21,8 @@ export interface Goal {
   created: number;
   updated: number;
   deadline: number;
+  // Since when the goal waits for quota, the user or the operator. Not working time.
+  idle?: number;
   due: number;
   owner: string | null;
   pid: number | null;
@@ -251,6 +253,11 @@ export class Store {
   save(g: Goal, out?: Outcome) {
     if (out) {
       g.updated = Date.now();
+      if (['WAITING_QUOTA', 'AWAITING_APPROVAL', 'PAUSED', 'BLOCKED'].includes(out.state)) g.idle ??= g.updated;
+      else if (g.idle) {
+        g.deadline += g.updated - g.idle;
+        delete g.idle;
+      }
       g.state = out.state;
       g.reason = out.reason;
       if (out.approval)
@@ -328,6 +335,7 @@ export class Store {
     g.interval = 1000;
     g.due = 0;
     g.deadline = Date.now() + rights.minutes * 60000;
+    delete g.idle;
     this.record(g, 'brief', { brief, base: g.base, policy: rights.digest });
     if (brief.job) {
       this.db.prepare('INSERT INTO jobs VALUES(?,?,?,?,?)').run(g.id, g.rev, brief.job.id, 'RUNNING', '');
@@ -405,12 +413,18 @@ export class Store {
       ) {
         this.save(g, { state: 'PAUSED', reason: 'paused by operator' });
       } else if (
-        op === 'resume' &&
+        (op === 'resume' || op === 'skip-review') &&
         ['PAUSED', 'BLOCKED', 'WAITING_QUOTA', 'WAITING_SESSION', 'FAILED'].includes(g.state)
       ) {
         if (g.owner) throw Error('runner draining, retry resume shortly');
         if (g.reason.includes('uncertain commit')) throw Error('inspect branch and amend');
         g.due = 0;
+        delete g.p.unread;
+        if (op === 'skip-review') {
+          if (!reviewOnly(g.p)) throw Error('only a goal whose checks passed and that waits for its review can skip it');
+          g.p.waived = true;
+          g.p.stage = 'publish';
+        }
         if (g.p.stage === 'turn' && g.p.candidate && !g.state.startsWith('WAITING_')) {
           g.p.resumed = true;
           if (g.p.calls && !g.p.feedback) g.p.feedback = interrupted;

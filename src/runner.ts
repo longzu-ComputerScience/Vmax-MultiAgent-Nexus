@@ -470,10 +470,19 @@ export async function run(
           return waiting(result.reason);
         }
         g.due = result.reset ?? 0;
-        s.tx(() => persist({ state: result.state, reason: result.reason }));
+        let out: Outcome = { state: result.state, reason: result.reason };
+        if ('unread' in result && result.unread) {
+          // A connection problem, not a verdict on the work. Read again with growing pauses.
+          p.unread = (p.unread ?? 0) + 1;
+          g.due = Date.now() + Math.min(60000 * 2 ** (p.unread - 1), 900000);
+          if (p.unread >= 8)
+            out = { state: 'BLOCKED', reason: result.reason + '. Run doctor --refresh, then goal resume' };
+        }
+        s.tx(() => persist(out));
         attempt = '';
         return;
       }
+      delete p.unread;
       current();
       checkPolicy(s, g);
       if (result.failure || !result.session || (!isPanel && (!result.total || !result.usage)))

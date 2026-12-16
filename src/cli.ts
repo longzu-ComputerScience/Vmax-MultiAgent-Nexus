@@ -7,6 +7,7 @@ import { existsSync, realpathSync, lstatSync, readFileSync, mkdtempSync, readdir
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Store, view, active, type Goal } from './store.ts';
+import { reviewOnly, work } from './workflow.ts';
 import { ensure, ping } from './daemon.ts';
 import { gate, type Snapshot } from './adapters.ts';
 import { message, release, reverify } from './runner.ts';
@@ -54,6 +55,7 @@ function summary(s: Store, g: Goal) {
     place: full.place,
     tree: 'tree' in full ? full.tree : undefined,
     verified: full.verified,
+    work: p.native ? work(p) : undefined,
     attempts: full.attempts && full.attempts.length > 1 ? full.attempts.map((a: any) => a.summary) : undefined,
     changes: full.changes?.map((c: any) => (c.oid ? '' : 'deleted ') + c.path),
     ignored: p.candidate?.ignored,
@@ -75,7 +77,9 @@ function summary(s: Store, g: Goal) {
     next:
       full.state === 'COMPLETED' && full.commit && p.accepted !== full.commit
         ? 'Explain the result. If the user wants it on their branch: goal accept. Follow-up work: goal amend.'
-        : undefined,
+        : p.native && reviewOnly(p) && !active.includes(full.state)
+          ? 'The work is done and checked, only the independent review waits. Judge the evidence: wait, or goal skip-review to finish without it.'
+          : undefined,
   };
 }
 function report(s: Store, g: Goal) {
@@ -363,7 +367,7 @@ async function main() {
   let result;
   if (cmd === 'goal' && ['submit', 'create'].includes(sub))
     result = s.submit(required(v.project), required(v.key), JSON.parse(file(required(v['brief-file']))));
-  else if (cmd === 'goal' && ['amend', 'pause', 'resume', 'cancel'].includes(sub)) {
+  else if (cmd === 'goal' && ['amend', 'pause', 'resume', 'cancel', 'skip-review'].includes(sub)) {
     if (sub === 'amend' && !v['brief-file'] && !note.trim()) throw Error('amend needs new brief or note');
     result = s.control(
       required(target),

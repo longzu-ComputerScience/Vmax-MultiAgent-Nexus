@@ -147,6 +147,8 @@ export type Snapshot = {
   windows?: { kind: string; percent: number; reset: number }[];
   version?: string;
   at: number;
+  // The provider gave no usable answer. Says nothing about the account, so it may be read again.
+  unread?: boolean;
 };
 export function quota(account: unknown, limits: unknown, maxUsage: number): Snapshot {
   const a = z
@@ -243,7 +245,8 @@ export async function preflight(
   const lines = createInterface({ input: child.stdout });
   const failure = new Error('Codex account/quota preflight unavailable');
   const abort = () => child.kill();
-  const timeout = setTimeout(abort, 12000);
+  // The provider's routing and quota calls were seen taking 25 seconds.
+  const timeout = setTimeout(abort, 45000);
   signal?.addEventListener('abort', abort, { once: true });
   child.stdin.on('error', abort);
   const iterator = lines[Symbol.asyncIterator]();
@@ -502,20 +505,23 @@ export async function gate(
 ) {
   try {
     const bin = discover(step.runtime);
-    const snapshot = await readable(
-      async () =>
+    const snapshot = await readable(async () => {
+      const seen =
         step.runtime === 'codex'
-          ? preflight(bin, dir, cap, signal)
-          : (await import('./claude.ts')).preflightClaude(bin, tree, step, web, cap, signal, tools),
-      signal,
-    );
+          ? await preflight(bin, dir, cap, signal)
+          : await (await import('./claude.ts')).preflightClaude(bin, tree, step, web, cap, signal, tools);
+      if ((seen as Snapshot).unread) throw Error(seen.reason);
+      return seen;
+    }, signal);
     return { bin, snapshot };
   } catch {
     return {
       snapshot: {
-        state: 'BLOCKED',
+        state: 'WAITING_QUOTA',
+        unread: true,
         at: Date.now(),
-        reason: step.runtime + ' authentication or quota could not be read. Run doctor --refresh, then goal resume',
+        reset: Date.now() + 60000,
+        reason: step.runtime + ' account and quota could not be read. Nothing was sent',
       } as Snapshot,
     };
   }

@@ -151,10 +151,9 @@ export function authorize(global: Policy, project: Policy, b: Brief) {
     return { id, ...project.checks[id] };
   });
   const files = b.files.length ? b.files : (project.write ?? []);
-  if (research ? b.files.length || commands.length : !files.length || !commands.length)
-    throw Error(
-      'implementation needs write scope and registered acceptance.commands, research accepts neither',
-    );
+  if (research ? b.files.length || commands.length : !files.length)
+    throw Error('implementation needs write scope, research accepts neither files nor acceptance.commands');
+  if (b.route === 'iterate' && !commands.length) throw Error('iterate needs registered acceptance.commands');
   files.forEach(pattern);
   const write = [
     files,

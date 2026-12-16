@@ -75,6 +75,12 @@ export function decideClaude(
     i = init.safeParse(start),
     r = limits.safeParse(report),
     e = result.safeParse(end);
+  if (login && !a.success) return { ...blocked, reason: 'Claude is not signed in with a claude.ai subscription' };
+  if ((report as any)?.rate_limits?.extra_usage?.is_enabled === true)
+    return { ...blocked, reason: 'Claude usage credits are on. Turn them off to stay on the subscription' };
+  if (start && (start as any).apiKeySource !== 'none')
+    return { ...blocked, reason: 'Claude would use an API key' };
+  blocked.unread = true;
   if (
     error ||
     !a.success ||

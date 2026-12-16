@@ -11,7 +11,7 @@ const work = process.env.BENCH_WORK ?? join(homedir(), 'Documents', 'vmax04', 'b
 const log = (s) => { console.log(s); appendFileSync(join(work, 'queue.log'), new Date().toLocaleTimeString('vi-VN') + ' ' + s + '\n'); };
 // Leave room for a whole run and keep most of the week for the user.
 const start = Number(process.env.BENCH_START ?? 62), week = Number(process.env.BENCH_WEEK ?? 45);
-const needs = { claude: ['claude'], 'hub-claude': ['claude'], 'old-claude': ['claude'], codex: ['codex'], 'hub-codex': ['codex'] };
+const needs = { claude: ['claude'], 'hub-claude': ['claude'], 'hub-review': ['claude'], 'old-claude': ['claude'], codex: ['codex'], 'hub-codex': ['codex'] };
 for (const job of process.argv.slice(2)) {
   const [task, arm, rep = '1'] = job.split(' ');
   if (existsSync(join(work, [task, arm, rep].join('.'), 'result.json'))) { log('skip ' + job); continue; }

@@ -98,7 +98,7 @@ function recover(s: Store, g: Goal) {
   );
 }
 function wake(s: Store, g: Goal, now: number) {
-  if (now >= g.deadline) return expire(s, g);
+  if (!g.idle && now >= g.deadline) return expire(s, g);
   if (g.state === 'WAITING_EXTERNAL' && now >= g.watchUntil)
     return s.save(g, { state: 'BLOCKED', reason: 'job timed out' });
   if (now < g.due) return;
