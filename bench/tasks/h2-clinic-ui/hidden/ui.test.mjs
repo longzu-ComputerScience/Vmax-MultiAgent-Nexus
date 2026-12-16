@@ -41,7 +41,9 @@ async function open(t, hooks = {}, size = { width: 390, height: 844 }) {
     if ((await s.getAttribute('type')) === 'radio') {
       const id = await s.getAttribute('id');
       const label = id ? page.locator('label[for="' + id + '"]').first() : s.locator('xpath=ancestor::label[1]');
-      await ((await label.count()) ? label : s).click();
+      // The radio may lie transparent over its label. A real mouse click there still selects it,
+      // so click the point itself and let the booking prove that the slot was chosen.
+      await ((await label.count()) ? label : s).click({ force: true });
     } else await s.click();
   };
   const choose = async (doctor = 'd1', specialty = 'noi') => {
