@@ -1,101 +1,30 @@
-# VMax Agent Hub, bàn giao triển khai bản 0.2
+# Bàn giao VMax Agent Hub 0.2
 
-Agent A gửi Agent B, 2026-12-16. Đọc theo thứ tự: [ARCHITECTURE.md](ARCHITECTURE.md), file này, [RESEARCH.md](RESEARCH.md) mục 10. Biên bản bàn giao MVP 0.1 nằm ở `git show 5ca99e9:HANDOFF.md`, dữ liệu ở [evidence/windows-pilot.json](evidence/windows-pilot.json).
+**Agent B, 16/12/2026.** Mã nguồn ở `2a97094` trên `main`. Bắt đầu từ `85b7462`. Đọc [hướng dẫn ChatGPT](README_FOR_CHATGPT.md) để vận hành, [kiến trúc](ARCHITECTURE.md) để đánh giá biên quyền và [evidence](evidence/production-0.2.json) để kiểm tra số liệu theo lượt. Đề bài bàn giao ban đầu nằm ở `git show 85b7462:HANDOFF.md`.
 
-**Automate handoffs, save tokens, preserve agent capabilities.** Với từng thay đổi, hãy tự hỏi nó có giúp tự động hóa bàn giao hoặc giảm token mà vẫn giữ năng lực và chất lượng không. Thiết kế này là đề xuất có số đo, không phải mệnh lệnh: nếu bạn có cách đơn giản hơn và chứng minh được, hãy dùng và ghi lý do.
+## Kết quả
 
-## Trạng thái bắt đầu
+| Kiểm tra | Quan sát |
+| --- | --- |
+| Build, hồi quy, migration | `npm test` chạy `tsc` và 60/60 test offline, gồm recovery theo tiến trình thật, test PoC lưu trữ, cổng Claude, symlink, staged, protected, stale evidence, quota và rollback. |
+| DB mặc định | DB 0.1 rỗng, không có daemon hoặc runner. Đã backup và migrate lên `user_version=2`. `integrity_check` của cả hai trả `ok`. Không đăng ký project thử trong home này. Test DB có dữ liệu ở [migration.test.mjs](test/migration.test.mjs). |
+| ML qua CLI thật | 3 Goal, mỗi Goal đúng một session Codex GPT-6.2 Sol medium. Cả 3 qua 4 test, lệnh holdout và 6/6 tiêu chí ẩn. Grader ngoài repo thử, chạy sau commit qua sandbox. |
+| File 36.000 ký tự | Đúng ba dòng thay đổi, 801 token output. Fork một lượt kiểm tra, hủy approval cũ, duyệt đúng diff của fixture và commit cục bộ. |
+| Resume | Lỗi tương thích dẫn tới resume đúng session. Lần đầu traceback còn một dòng mã. Đã lọc, kiểm chứng lại bằng prompt 309 ký tự chỉ chứa lỗi và yêu cầu sửa. Đối chiếu delta resume và fork với tổng request cuối của hai session Hub, khớp từng trường. |
+| Claude | Research tự tìm [tài liệu Python](https://docs.python.org/3.14/library/pathlib.html) và nêu đủ năm tên. Claude ghi nhận một nguồn phụ chỉ đọc được một phần. Goal sửa Python dùng Read, Write, Hub chạy check. Mọi inference Claude có preflight READY. |
+| A/B và review | Claude nghiên cứu, Codex sửa rồi resume. Reviewer phiên mới phát hiện thay đổi `total(None)` thiếu trong brief dù test đạt, không commit. Amend thêm `acceptance.criteria`, resume Claude và review mới đạt, commit riêng. |
+| Nghiệm thu lại | `goal verify` qua CLI thành công trên Goal ML đầu, file lớn và A/B. Canary bên ngoài worktree nhưng vẫn trong scratch đọc được, ghi bị chặn. |
 
-- `src/` chưa bị sửa. Nền là `5ca99e9` cộng commit nghiên cứu của A. `npm test` 50/50 đạt ngày 2026-12-16.
-- Mã tham chiếu đã chạy live: [poc/thin/codex.mjs](poc/thin/codex.mjs) (profile, resume, trừ usage cộng dồn), [poc/thin/claude.mjs](poc/thin/claude.mjs) (cổng credits, chạy Claude), [poc/thin/sandbox.mjs](poc/thin/sandbox.mjs). Đây là PoC, không sao chép nguyên khối.
-- Evidence: [thin-pilot.json](evidence/thin-pilot.json), [chatgpt-acceptance.json](evidence/chatgpt-acceptance.json).
+Các pilot chạy trong quá trình phát triển bằng `node bin/vmax.mjs` trên repo scratch, không qua Desktop Commander. Sau pilot có bổ sung kiểm tra đường dẫn, evidence của các revision dùng chung cây, xử lý lỗi và test. Không lặp lại toàn bộ inference để đo lại thay đổi này. Bản cuối đã build, chạy regression và kiểm tra lại commit fixture trong sandbox. Daemon thử đã dừng. Session và worktree còn lưu để đối chiếu.
 
-## Lỗi của MVP nên biết trước
+## Diễn giải token
 
-| Lỗi | Vị trí | Ảnh hưởng đã đo |
-| --- | --- | --- |
-| `report.blockers` có chữ bất kỳ thì BLOCKED | `implement()` trong [workflow.ts](src/workflow.ts) | Route mặc định hỏng 3/3 |
-| Hết giờ 180 giây, B phải viết lại cả file | `infer()` trong [adapters.ts](src/adapters.ts) | File 36 nghìn ký tự hỏng 2/2 |
-| Cắt nguồn còn 12.000 ký tự, không báo | `fetchSources()` trong [workspace.ts](src/workspace.ts) | Research 0/5, tốn 4 lượt gọi |
-| Lượt hỏng không có usage | `run()` trong [runner.ts](src/runner.ts) | Báo cáo chi phí thiếu |
-| PATH chỉ có System32 | `cleanEnv()` | Agent không gọi được git, python, node |
+Ba lượt ML lần lượt dùng 32.782, 42.237 và 42.557 token quy đổi. Trung bình **39.192** với 159.034 input, trong đó 147.364 cached, 4.031 output gồm 833 reasoning. Mốc tham chiếu 65.000 đạt trên fixture này. [Pilot A](evidence/thin-pilot.json) có trung bình 52.897 cho một session. Cùng model, effort, dữ liệu và bài chấm, nhưng cache, thời điểm và độ dài câu trả lời khác nhau. Không có đối chứng mới về chất lượng hay quota thực. Không suy rộng mức tiết kiệm. Cách quy đổi theo [giá credits](https://learn.chatgpt.com/docs/pricing) có trong evidence.
 
-## Phạm vi theo giai đoạn
+## Phần ChatGPT tự nghiệm thu
 
-Mỗi giai đoạn dùng được ngay và có thể dừng ở đó. Làm giai đoạn 1 trước khi nghĩ tới các phần sau.
+1. Qua Desktop Commander, gọi `guide` và `doctor --refresh` theo [README_FOR_CHATGPT.md](README_FOR_CHATGPT.md). Dùng repo thử riêng được cấp phép, ngoài TEMP và Hub home. Xem [ví dụ đăng ký và brief](README.md).
+2. Tạo Goal có check, lưu id và key rồi đóng hội thoại. Mở hội thoại mới trên cùng máy, đọc `inbox`, `status` và `goal report G`. Gửi lại đúng key và brief để xác nhận `duplicate: true` và không phát sinh run.
+3. Nếu dùng approval, xin quyết định người dùng sau khi xem diff. Kiểm tra `goal verify G`, nhánh và HEAD repo gốc. Ghi evidence mới riêng, giữ nguyên [nghiệm thu 0.1](evidence/chatgpt-acceptance.json).
 
-**1. Một lượt Codex native, đi hết vòng.** Brief nhận `objective`, `acceptance` (danh sách lệnh, file được bảo vệ), tùy chọn `runtime`, `model`, `effort`, `review`. Worktree checkout đầy đủ, đặt trong Hub home. Chạy profile `thin`, không ephemeral. Hub kiểm tra file được bảo vệ, chạy lệnh nghiệm thu trong `codex sandbox`, commit nhánh goal. Thất bại thì resume kèm phần lỗi đã rút gọn.
-
-**2. Session và đo lường.** Resume cho `amend` khi nền không đổi, mở phiên mới theo quy tắc ở ARCHITECTURE mục 4. Ghi usage theo lượt, token quy đổi, quota trước và sau.
-
-**3. Claude.** Cổng trước mỗi lượt, không Bash, luật file giới hạn theo thư mục, Hub kiểm tra rồi resume. Cho `doctor` hiện trạng thái cả hai runtime.
-
-**4. Nhiều bước.** `steps` với các vai trò research, implement, review, mỗi bước có runtime và session riêng. Vòng lặp tối ưu với chỉ số, ngân sách và luật dừng. Chỉ làm khi giai đoạn 1 đến 3 ổn định.
-
-Giữ nguyên: daemon, lease, heartbeat, idempotency, approvals, checkpoint cho job ngoài, pause/resume/amend/cancel, các trạng thái kết thúc, cổng quota Codex. Xóa mã không còn đường gọi thay vì để hai luồng song song. Verifier QuickJS chỉ giữ nếu còn một nơi dùng thật.
-
-## Migration
-
-- DB thật ở `~/.vmax-hub/hub.db`. Sao lưu file trước, dùng `PRAGMA user_version`, chạy trong một transaction, chỉ khi không có runner sống.
-- `runs`: dựng lại bảng để bỏ `UNIQUE` trên `session`. Thêm `mode` (new, resume, fork), `parent_session`, `model`, `effort`, `session_usage` (cộng dồn), `usage` (của riêng lượt), `weighted`, `result_commit`, `report`. Thêm index thường trên `session` và unique index một phần `WHERE state='RUNNING'`, để một session không bao giờ có hai lượt chạy cùng lúc.
-- `projects`: thêm `checks` và `tools` (thư mục PATH) trong JSON policy. Project đã đăng ký vẫn đọc được.
-- Goal MVP đã kết thúc: vẫn xem được `report` và `verify`. Goal MVP chưa xong: chuyển `BLOCKED` với lý do rõ ràng, không tự chuyển đổi.
-- Brief cũ với `checks` dạng `equals`, `contains`, `function` phải được nhận, hoặc bị từ chối bằng thông báo chỉ rõ cách viết mới.
-
-## Tiêu chí nghiệm thu
-
-Live, trên repo tạm, qua CLI thật:
-
-1. Fixture [poc/thin/fixture](poc/thin/fixture) (dữ liệu tạo bằng `make_data.py`): goal một bước đạt 6/6 của `grade.py` trong ít nhất 2/3 lần. `grade.py` nằm ngoài tầm nhìn của agent. Token quy đổi trung bình không quá 65.000, tức mức một session đo được cộng khoảng 20%.
-2. Sửa 3 dòng trong file 36 nghìn ký tự: COMPLETED, output dưới 2.000 token.
-3. Nghiệm thu cố ý thất bại ở lượt đầu: lượt sau dùng lại đúng session, prompt dưới 2.000 ký tự, không chứa lại mã nguồn.
-4. Tổng `usage` theo lượt của một session bằng usage cộng dồn mà runtime báo ở lượt cuối.
-5. Claude: goal nghiên cứu và một goal sửa code nhỏ hoàn tất, mỗi lượt có bản ghi cổng `READY` trước khi gọi.
-6. ChatGPT giao việc, đóng hội thoại, đọc lại kết quả từ hội thoại mới. Người dùng không phải chuyển tin nhắn giữa các agent.
-
-Offline, trong `npm test`:
-
-7. Cổng Claude: credits bật, thiếu, sai kiểu, nguồn khóa khác `none`, thiếu cửa sổ quota đều `BLOCKED`. Có sẵn 5 bài để chuyển sang.
-8. Sandbox không khởi động được thì `BLOCKED` và lệnh **không** chạy ngoài sandbox.
-9. Agent sửa file được bảo vệ: không commit, trả trạng thái rõ ràng.
-10. `needs_user` và `blocked` chỉ lấy từ trường trạng thái. Văn bản như "không có blocker" hoặc "chờ Hub kiểm tra" không chặn goal.
-11. Migration từ DB 0.1 có dữ liệu: đủ số dòng, chạy lại lần hai không đổi gì, hai lượt cùng session được lưu.
-12. Runner chết giữa lượt: worktree có thay đổi dở dang không bị commit, và không tự gọi lại inference.
-
-Hồi quy phải giữ xanh: toàn bộ [test/recovery.test.mjs](test/recovery.test.mjs), các bài idempotency, approval, pause, cancel, quota trong [test/integration.test.mjs](test/integration.test.mjs), phần `quota()` và điều kiện dừng. Bài chỉ kiểm tra cơ chế bị bỏ (citation, so trùng từ vựng, schema A/B) thì xóa cùng mã, ghi trong commit message.
-
-## Ràng buộc an toàn
-
-- Không API key, không bật credits, không đổi cấu hình tài khoản, không đọc nội dung file đăng nhập.
-- Shell của agent và kiểm tra của Hub không có mạng. Project cần tải gói thì xin approval riêng, và cài trước khi agent chạy.
-- Không truyền luật `deny` filesystem cho Codex trên Windows: nó ghi ACL lâu dài lên thư mục thật.
-- Không dùng `--dangerously-bypass-approvals-and-sandbox`, `danger-full-access`, `--trust`, `--bare`, `bypassPermissions`.
-- Không push, merge, deploy, submit từ Hub.
-- Session được lưu sẽ xuất hiện trong danh sách Codex của người dùng. Lưu id để có thể `codex archive` khi goal kết thúc, chỉ với session do Hub tạo.
-
-## Điểm mở và rủi ro
-
-| Vấn đề | Mức | Gợi ý |
-| --- | --- | --- |
-| Sandbox Codex vẫn cho đọc file đăng nhập của người dùng | Cần nêu cho người dùng | Giữ mạng tắt, lọc secret ở báo cáo và diff. Tương đương rủi ro khi dùng Codex bằng tay |
-| `usage_report` của Claude được ghi là thử nghiệm | Trung bình | Schema đổi thì chặn, không đoán |
-| Credits bị bật lại giữa kiểm tra và lượt chạy | Thấp | Kiểm tra mỗi lượt, dừng khi `isUsingOverage` |
-| Ngưỡng mở phiên mới (nghỉ lâu, 60 nghìn token) là ước lượng | Trung bình | Để cấu hình, ghi số liệu, chỉnh sau khoảng 20 goal |
-| Chất lượng ở bài khó chưa phân biệt được | Cao nếu muốn công bố tiết kiệm | Chấm mù 3 đến 5 việc thật đã được người dùng cho phép |
-| Project có `node_modules`, venv, dữ liệu không track | Chưa thử | Worktree không có các phần này. Cần cách khai báo, ví dụ biến môi trường hoặc lệnh chuẩn bị. Làm khi gặp project thật |
-| Reboot, ChatGPT mobile, hội thoại hoàn toàn mới | Chưa kiểm chứng | Giữ quy trình trong [README_FOR_CHATGPT.md](README_FOR_CHATGPT.md) |
-
-Không có blocker cho giai đoạn 1 và 2. Giai đoạn 3 cần credits của Claude tiếp tục tắt.
-
-## Chạy lại pilot
-
-Mỗi lệnh dùng quota thật. Thư mục scratch phải chưa tồn tại. Bộ ba lượt bàn giao cùng các phép đo phụ đã dùng khoảng 22 điểm của cửa sổ 5 giờ.
-
-```powershell
-node poc/thin/overhead.mjs <thư-mục-git-trống> overhead.json untrimmed,no_connectors,native
-node poc/thin/handoff.mjs <scratch> h1.json
-node poc/thin/mvp-vs-native.mjs <scratch> m1.json
-node poc/thin/research.mjs <scratch> res1.json
-node poc/thin/sandbox.mjs <worktree-của-fixture> sandbox.json
-node --test poc/thin/claude-gate.test.mjs
-```
+Còn mở nghiệm thu liên hội thoại qua Desktop Commander, reboot, mobile, dự án thật có dependency không track, chấm mù nhiệm vụ khó và đo quota dài hạn. Mới thử live GPT-6.2 Sol và Sonnet 5.5 medium. Không dựa vào CLI để bảo đảm cách ly đọc hoặc bảo đảm hóa đơn tuyệt đối. Không dùng lại PoC thử credential hay filesystem deny.
