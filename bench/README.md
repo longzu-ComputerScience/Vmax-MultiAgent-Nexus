@@ -65,3 +65,5 @@ Cần Chrome, Python 3.12 có scikit-learn và hai extension đã đăng nhập 
 - 16/12 22:00: thêm nhánh `hub-review` và lưu sản phẩm trước mỗi lượt review (`pre...`) cho `duo`, `hub`, `hub-review`. Kết quả cũ không đổi. Các lượt review trước mốc này không có bản trước review.
 - 16/12 22:00: Hub tách lỗi kết nối khỏi lỗi công việc, chờ quota không còn tính vào trần thời gian, giới hạn đọc quota Codex tăng từ 12 lên 45 giây. `h6-invoices hub 1` dừng ở `BLOCKED` sau khi code đã đạt 18/18 vì lỗi cũ, vẫn giữ và tính là không hoàn tất.
 - `README_FOR_CHATGPT.md` ở commit `b7f6cfb` là chính sách điều phối v1, dùng cho mọi lượt `hub` trên h1 đến h6. Chính sách sửa theo các kết quả này là v2 và chỉ được đánh giá trên đề mới.
+- 16/12 22:15: bộ chấm h3 tìm ô "Tiêu đề" trúng ô tìm kiếm "Tìm theo tiêu đề" đang ẩn trong bài của `codex`. Sửa thành chỉ tìm ô đang hiện, chấm lại cả ba nhánh đã có: `codex` từ 19 lên 20/20, `claude` và `hub-claude` giữ 20/20.
+- 16/12 22:15: khóa 14 tình huống trong `routing/cases.json` trước khi sửa hướng dẫn điều phối. `node bench/routing/route.mjs README_FOR_CHATGPT.md v2` đo quyết định của điều phối viên mô phỏng với từng phiên bản hướng dẫn.

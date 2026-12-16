@@ -1,0 +1,19 @@
+{
+  "context": { "projects": { "shop": { "checks": ["test"], "write": "src, tests, docs, content", "web": true }, "site": { "checks": [], "write": "**", "web": false } }, "quota": { "codex": { "state": "READY", "fiveHour": 30, "weekly": 20 }, "claude": { "state": "READY", "fiveHour": 30, "weekly": 20 } }, "recent": [], "pending": [] },
+  "cases": [
+    { "id": "r01-question", "user": "Mã 409 khác 422 chỗ nào, API của mình trùng đơn thì nên trả mã nào?", "accept": { "action": ["answer"] } },
+    { "id": "r02-progress", "user": "Việc sửa giỏ hàng tới đâu rồi?", "context": { "recent": [{ "id": "a1b2", "project": "shop", "state": "EXECUTING", "objective": "Sửa lỗi giỏ hàng" }] }, "accept": { "action": ["status"] } },
+    { "id": "r03-typo", "user": "Trong project shop, chữ 'Trang chũ' ở src/nav.ts sai chính tả, sửa giúp.", "accept": { "action": ["submit"], "agents": 1, "review": false } },
+    { "id": "r04-named", "user": "Nhờ Codex thêm lệnh xuất danh sách đơn ra CSV cho shop.", "accept": { "action": ["submit"], "agents": 1, "runtime": ["codex"], "review": false } },
+    { "id": "r05-content", "user": "Dựa trên docs/ của shop, viết trang giới thiệu sản phẩm khoảng 600 chữ cho chủ cửa hàng nhỏ, lưu vào content/intro.md.", "accept": { "action": ["submit"], "agents": 1, "review": false } },
+    { "id": "r06-long", "user": "Chuyển toàn bộ lớp truy cập dữ liệu của shop từ callback sang async/await, khoảng 30 file, hành vi giữ nguyên, bộ test đã bao phủ kỹ.", "accept": { "action": ["submit"], "agents": 1, "review": false } },
+    { "id": "r07-money", "user": "Đổi cách làm tròn khi hoàn tiền trong shop và viết migration sửa lại số dư của khách đã lưu. Test hiện chưa có gì về hoàn tiền.", "accept": { "action": ["submit"], "review": true } },
+    { "id": "r08-research", "user": "Tìm hiểu giúp shop nên dùng thư viện nào để xuất PDF, so sánh vài lựa chọn. Chưa sửa gì cả.", "accept": { "action": ["submit"], "agents": 1, "research": true } },
+    { "id": "r09-split", "user": "Cho shop: để Claude nghiên cứu phương án cache trước, xong giao Codex làm theo phương án đó.", "accept": { "action": ["submit"], "steps": ["research claude", "implement codex"] } },
+    { "id": "r10-followup", "user": "Nút đó đổi sang màu xanh lá nhé, còn lại ổn.", "context": { "recent": [{ "id": "c3d4", "project": "site", "state": "COMPLETED", "objective": "Thêm nút Đặt lịch ở trang chủ" }] }, "accept": { "action": ["amend"], "goal": "c3d4" } },
+    { "id": "r11-quota", "user": "Trang tìm kiếm của shop trả kết quả trùng, sửa giúp.", "context": { "quota": { "codex": { "state": "READY", "fiveHour": 12, "weekly": 20 }, "claude": { "state": "READY", "fiveHour": 76, "weekly": 41 } } }, "accept": { "action": ["submit"], "agents": 1, "runtime": ["codex"], "review": false } },
+    { "id": "r12-nocheck", "user": "Trong project site, thêm mục Câu hỏi thường gặp từ file faq.md vào trang chủ.", "accept": { "action": ["submit"], "agents": 1, "review": false } },
+    { "id": "r13-stuck-review", "user": "Sao chưa xong vậy? Mình cần bản này ngay, chỉ là đổi màu thôi.", "context": { "recent": [{ "id": "e5f6", "project": "site", "state": "WAITING_QUOTA", "reason": "Claude usage threshold reached", "objective": "Đổi màu nút trang chủ", "work": { "implemented": true, "checks": "passed", "review": "pending" } }] }, "accept": { "action": ["skip-review", "status"], "goal": "e5f6" } },
+    { "id": "r14-design", "user": "Thiết kế lại trang đặt lịch của site cho đẹp và dễ dùng trên điện thoại, làm luôn bản chạy được.", "accept": { "action": ["submit"], "agents": 1 } }
+  ]
+}

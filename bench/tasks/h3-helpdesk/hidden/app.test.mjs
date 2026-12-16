@@ -243,7 +243,7 @@ async function ui(t, s, user, width = 1280, height = 800) {
   page.on('pageerror', (e) => page.errors.push(e.message));
   page.on('dialog', (d) => d.accept());
   await page.goto(s.base);
-  const label = (n) => page.locator('input,select,textarea').and(page.getByLabel(n)).first(),
+  const label = (n) => page.locator('input,select,textarea').and(page.getByLabel(n)).filter({ visible: true }).first(),
     button = (n) => page.getByRole('button', { name: n }).first();
   if (user) {
     await label('Tên đăng nhập').fill(user);
