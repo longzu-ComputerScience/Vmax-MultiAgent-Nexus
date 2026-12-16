@@ -332,3 +332,84 @@ Lượt native trượt do brief không nói file được nạp dưới dạng 
 - Dự án thật cỡ lớn, bài khó nhiều vòng, native build, GPU, cài gói cần mạng trong sandbox.
 - Tuổi thọ cache quá 15 phút, hành vi khi compaction, so sánh chất lượng mù.
 - Claude resume sau lỗi kiểm tra, Claude với bài dài, cổng Claude khi credits bật thật (mới có test offline).
+
+## 11. Vòng 3: phiên native và theo dõi trực tiếp (2026-12-16)
+
+Câu hỏi: Hub có thể giao việc vào đúng phiên Codex hoặc Claude đang mở trong VS Code để người dùng xem trực tiếp hay không. Thử trên VS Code tách riêng (profile, extension, cổng điều khiển riêng), repo tạm và phiên tạo mới. Số liệu, session ID và ảnh ở [native-sessions.json](evidence/native-sessions.json). `[LIVE]` trong mục này nghĩa là đã thấy trên giao diện extension.
+
+### 11.1 Kết luận
+
+| | Codex | Claude Code |
+| --- | --- | --- |
+| Khả thi | Có, bằng cơ chế gốc, không cài thêm gì | Có, cần một mod nhỏ theo API chính thức, người dùng bật một lần |
+| Cách giao việc | `thread/queue/add` vào hàng đợi chung, app-server của VS Code tự chạy | Mod trong phiên đọc hộp thư cục bộ rồi gọi `$.prompt.submit` |
+| Độ trễ đo được | Khoảng 5 giây, tối đa khoảng 10 giây | 0,4 giây ở lượt đo, tối đa khoảng 2 giây |
+| Khóa phiên | Có khóa ghi gốc, tiến trình thứ hai bị từ chối | **Không có khóa**. Hai tiến trình cùng ghi làm tách lịch sử |
+| Làm việc trên worktree mà giữ ngữ cảnh | Fork sang worktree, phiên gốc không đổi | Phiên tự vào worktree bằng `EnterWorktree`, vẫn cùng session ID |
+| Mức ổn định | `queue` là API experimental | Mods là tính năng có tài liệu, mới từ 2.1.287, hỗ trợ panel từ 2.1.299 |
+
+### 11.2 Kết quả theo kịch bản [LIVE]
+
+| Kịch bản | Codex | Claude |
+| --- | --- | --- |
+| 1. Giao việc vào phiên đã có, dùng lại ngữ cảnh | PASS | PASS |
+| 2. Prompt, tool và kết quả hiện ngay, không cần mở lại | PASS ([ảnh](evidence/native/codex-live-tools.png)) | PASS ([ảnh](evidence/native/claude-live-tools.png)) |
+| 3. Phiên Hub tạo có trong lịch sử, mở và chat tiếp được | PASS ([ảnh](evidence/native/codex-history.png)) | PASS ([ảnh](evidence/native/claude-history-continued.png)) |
+| 4. Hai repo hoặc worktree, không nhầm phiên | PASS | PASS, kể cả việc gửi sai địa chỉ bị bỏ qua |
+| 5a. Phiên đang bận, người dùng chen vào hoặc bấm Stop | PASS | PASS |
+| 5b. Đóng VS Code rồi mở lại | PASS, chạy đúng một lần | PASS, chạy đúng một lần |
+| 5c. Hub hủy lượt đang chạy | UNVERIFIED | PARTIAL, lượt dừng nhưng lệnh shell chuyển sang chạy nền |
+| 6. Không inference trùng, không mất lịch sử, không ghi đè checkout | PASS với giao thức ở mục 11.4 | PASS với mod. **FAIL nếu dùng `claude -p --resume`** vào phiên đang mở |
+| 7a. Quyền của phiên được giữ nguyên | PARTIAL, chưa thử hộp hỏi quyền phát sinh từ việc của Hub | PASS, hộp hỏi quyền hiện trong panel, việc không hợp mode bị chặn với 0 request |
+| 7b. Chỉ dùng subscription | PASS ở cổng tài khoản. Lượt trong panel dùng tốc độ người dùng chọn | PARTIAL, xem mục 11.5 |
+| 8. Đo token | PASS | PASS |
+
+### 11.3 So sánh phương án
+
+| Phương án | Live | Trong lịch sử | Nhận xét |
+| --- | --- | --- | --- |
+| Codex: hàng đợi chung, panel chạy | Có | Có | **Chọn** |
+| Codex: Hub tự chạy bằng app-server | Không, panel báo "This is open in another app" ([ảnh](evidence/native/codex-headless-not-live.png)) | Có | Dùng cho việc nền, thay `codex exec` |
+| Codex: `codex exec` như 0.2 | Không | Không, extension ẩn `source=exec` | Bỏ |
+| Codex: daemon dùng chung | Chưa thử | | Không cần. Phải đổi cách extension khởi động runtime |
+| Claude: mod và hộp thư | Có, prompt có nhãn nguồn | Có | **Chọn** |
+| Claude: nhắn giữa hai phiên (`$.session.send`) | Một phần, **không hiện prompt** | Có | Không cần cài gì nhưng thiếu kiểm tra mode, hạn giờ và hủy. Chỉ để dự phòng |
+| Claude: `claude -p` như 0.2 | Không | Không, extension ẩn `sdk-cli` | Giữ cho việc nền và review |
+| Claude: link `vscode://anthropic.claude-code/open?prompt=` | Chỉ điền sẵn, người dùng phải gửi | Có | Chỉ dùng để mở phiên |
+| Claude: Channels | | | Loại, chỉ chạy ở terminal |
+| Extension riêng cho VS Code | | | Không cần |
+
+### 11.4 Bẫy đã gặp
+
+- **Codex, nhìn từ ngoài:** `thread/read` luôn trả `notLoaded`. Lượt đang chạy hiện là `interrupted` với `completedAt: null`. Lượt bị dừng thật có `completedAt`. Muốn biết ai giữ phiên, thử `thread/resume`: lỗi "already has an active writer" nghĩa là một cửa sổ đang giữ.
+- **Codex, việc bị mất:** xếp hàng trên chính app-server vừa tạo thread thì server đó lấy việc ra. Đóng server ngay sau đó làm mất việc, không còn trong hàng đợi và cũng không có lượt nào. Phải đóng trước, rồi xếp hàng từ server mới và đối chiếu `clientUserMessageId`.
+- **Codex, fork:** fork từ phiên có lượt cuối bị dừng thì hàng đợi không chạy. Truyền `lastTurnId` của lượt hoàn tất gần nhất.
+- **Codex, thiết lập:** phiên mới mở lần đầu trong panel nhận effort và tốc độ mặc định của người dùng. Gọi `thread/settings/update` trước khi nhả phiên. Tốc độ `priority` tốn gấp đôi credits.
+- **Codex, config:** `thread/start` với `workspace-write` tự ghi repo vào danh sách tin cậy trong `~/.codex/config.toml`. Pilot đã tạo hai mục như vậy cho repo tạm và đã hoàn nguyên, hash file khớp bản trước pilot. Hub chỉ được gọi khi người dùng đã tin cậy repo.
+- **Claude, tách lịch sử:** `claude -p --resume` vào phiên đang mở tạo nhánh thứ hai trong transcript. Panel không thấy và trả lời không biết nội dung của nhánh kia ([ảnh](evidence/native/claude-headless-resume-splits.png)).
+- **Claude, cổng quyền:** bản mod đầu ghi `refused` nhưng lượt vẫn chạy, do hook `classic.*` trong mod phải trả `{ block }` thay vì `{ decision: 'block' }`. Receipt không thay được việc đếm request thật.
+- **Claude, tin cậy thư mục:** lần đầu mở một repo, panel chờ người dùng trả lời hộp "Trust this folder". Với hộp thoại kiểu Windows, cửa sổ chỉ hiện "Starting Claude Code". Worktree của repo đã tin cậy không hỏi lại.
+- **Link mở phiên:** VS Code hỏi xác nhận lần đầu cho mỗi extension. Link đi vào cửa sổ đang được focus. Với Claude, phiên phải thuộc thư mục đang mở.
+
+### 11.5 Billing trong panel
+
+Cổng của Hub xác nhận tài khoản bằng CLI riêng, còn lượt trong panel dùng môi trường của VS Code. Claude Code cố ý không cho mod đọc kiểu đăng nhập, và PoC không tìm cách vòng qua. Tín hiệu công khai là cửa sổ quota của gói, chỉ có sau phản hồi đầu tiên của tiến trình. Vì vậy mod không nhận việc ở phiên nguội trừ khi Hub đã kiểm tra rằng không có biến như `ANTHROPIC_API_KEY` trong môi trường và cấu hình. Hub chỉ đọc tên biến. Máy này không có biến nào như vậy. Khóa được đặt theo cách khác, ví dụ trong terminal đã mở VS Code, sẽ không bị phát hiện trước lượt đầu. Receipt của lượt đầu phải có cửa sổ quota, nếu không thì dừng.
+
+### 11.6 Token
+
+Tìm phiên, kiểm tra liên kết, xếp hàng, hủy và theo dõi đều không gọi model. Chi phí nằm ở lượt chạy:
+
+| Trường hợp | Codex, input / cached | Claude, đọc cache / ghi cache |
+| --- | --- | --- |
+| Giao vào phiên đang mở | 22.384 / 22.338 | 51.568 / 105 |
+| Sau khi đóng và mở lại VS Code | 20.740 / 20.569 | 53.154 / 112 |
+| Phiên mới, request đầu | 17.966 / 0 | 0 / 50.756 trong panel, 3.894 / 2.591 với `claude -p` tối giản |
+| Giữ ngữ cảnh, đổi sang worktree | Fork: 25.478 / 11.648, mất cache phần hội thoại | `EnterWorktree`: 5 request, ghi thêm 4.186 |
+
+Mỗi ô là một lượt đo trên hội thoại ngắn, không phải trung bình. Phiên Claude mới trong panel nặng vì nạp MCP, skill và hướng dẫn của người dùng. Với Claude, dùng lại phiên phù hợp rẻ hơn nhiều so với mở phiên mới. Với Codex, fork của hội thoại dài sẽ đọc lại toàn bộ lịch sử không có cache.
+
+### 11.7 Chưa kiểm chứng
+
+Phiên thật có lịch sử dài hoặc đã compact. Hộp hỏi quyền của Codex phát sinh từ việc Hub giao. Hub dừng lượt Codex đang chạy trong panel. Khởi động lại máy giữa lượt. Tổ chức Team hoặc Enterprise, nơi chính sách có thể chặn mod. VS Code bản Insiders, Remote và WSL. Toàn bộ luồng ChatGPT, Hub, panel, kiểm tra, commit: PoC chứng minh từng mắt xích, chưa ghép vào Hub.
+
+Nguồn: mã `openai/codex` tag `rust-v0.178.0-alpha.5` (`ext/queue/src/service.rs`, `thread_processor.rs`), [VS Code](https://code.claude.com/docs/en/vs-code), [Mods API](https://code.claude.com/docs/en/plugins/mods/api), [kiểu dữ liệu của mod](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts), [nhắn giữa các phiên](https://code.claude.com/docs/en/cross-session-messaging).

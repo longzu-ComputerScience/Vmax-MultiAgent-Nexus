@@ -1,0 +1,151 @@
+{
+  "date": "2026-12-16",
+  "platform": "Windows 11 x64, Node 24.13.0, VS Code driven through its own debugging port in a separate profile and extensions folder",
+  "runtime": {
+    "codex": "CLI 0.178.0-alpha.5, openai.chatgpt 26.1212.32238",
+    "claude": "2.1.347 CLI and extension"
+  },
+  "setup": "Two scratch Git repositories (alpha, beta) and four worktrees of alpha. The same login as the user's. No user session, window or extension was touched. UI results were read from screenshots and DOM text of the isolated windows.",
+  "labels": "PASS = seen live in the extension panel. PARTIAL = works with a stated gap. UNVERIFIED = not run.",
+  "codex": {
+    "contextSession": "01a27d1f-521a-7330-8486-e13b7803428f",
+    "sameSession": {
+      "result": "PASS",
+      "queuedAt": "04:33:04.766Z",
+      "shownAfterSeconds": 5,
+      "turnSeconds": 17,
+      "contextUsed": [
+        "codeword from the panel chat",
+        "naming prefix from the panel chat"
+      ],
+      "image": "native/codex-live-tools.png"
+    },
+    "pollingInterval": "each app-server reads the shared queue every 10 s",
+    "busy": "PASS, Hub item ran only after the user's running turn ended",
+    "followUp": "PASS, order Hub, user, Hub, no duplicates",
+    "userStop": "PASS, turn interrupted, queued item stayed and the Hub deleted it",
+    "newSession": {
+      "result": "PASS",
+      "sessions": [
+        "01a27d25-ac5b-7581-9020-cfabd74917b9",
+        "01a27d27-a2ff-7df1-baaf-8ab4f3873601"
+      ],
+      "history": "native/codex-history.png",
+      "continuedByUser": "01a27d28-2e1e-7f61-93ea-5ba5c23916f4 clicked in history, follow-up answered with context"
+    },
+    "headlessAppServer": {
+      "result": "not live",
+      "observed": "panel shows a snapshot and 'This is open in another app' until the Hub releases the thread",
+      "image": "native/codex-headless-not-live.png"
+    },
+    "closedWindow": "PASS, item stayed queued with VS Code closed and after reopening without the thread; ran exactly once when the thread was opened",
+    "twoRepositories": {
+      "result": "PASS",
+      "sessions": [
+        "01a27d30-075e-7de0-b2aa-c49b94b52bf0 in beta",
+        "01a27d25-ac5b-7581-9020-cfabd74917b9 in alpha-wt1"
+      ],
+      "note": "queued 1 s apart, each changed only its own tree"
+    },
+    "forkToWorktree": {
+      "result": "PASS",
+      "session": "01a27d2a-8818-70a0-8865-be265ed538a3",
+      "sourceRolloutHashUnchanged": true,
+      "userCheckoutHashUnchanged": true
+    },
+    "writerLock": "thread/resume from a second process refused for 3 of 3 threads held by the panel",
+    "lostItem": "an item queued on the same app-server that had just created the thread was taken off the queue and left no turn after that server closed",
+    "configSideEffect": "thread/start with workspace-write added [projects] trust entries for alpha and beta to ~/.codex/config.toml. Removed after the pilot, file hash equals the hash taken before it",
+    "notRun": [
+      "approval prompt raised by a queued prompt",
+      "interrupting a running panel turn from the Hub"
+    ]
+  },
+  "claude": {
+    "contextSession": "a10a8f73-8ef1-454e-a2c7-f8dd93a4c7f3",
+    "sameSession": {
+      "result": "PASS",
+      "startedAfterMs": 444,
+      "turnMs": 5679,
+      "contextUsed": [
+        "codeword",
+        "naming prefix"
+      ],
+      "image": "native/claude-live-tools.png"
+    },
+    "busy": "PASS, ran after the user's turn",
+    "followUp": "PASS, joined the running Hub turn, next Hub task ran once",
+    "userStop": "PASS, receipt 'aborted', next task 'held' and not retried by itself",
+    "duplicateId": "PASS, second send returned the first receipt",
+    "cancel": "PARTIAL. Before claim: removed. Running: turn aborted, but the foreground shell command moved to the background and kept running",
+    "newSession": {
+      "result": "PASS",
+      "session": "e2b8fd90-75d4-450a-9d7a-cd011969457e",
+      "where": "window opened on worktree alpha-wt2, no second trust question",
+      "note": "two eligible panels, one claimed it",
+      "history": "native/claude-history-continued.png"
+    },
+    "closedWindow": "PASS, task waited with VS Code closed, ran once when the tab was restored",
+    "twoRepositories": {
+      "result": "PASS",
+      "sessions": [
+        "a10a8f73 in alpha",
+        "3f51eba2-198b-4380-adcb-e4b78c43c83e in beta"
+      ],
+      "misaddressed": "task for alpha's session with beta's folder was never claimed",
+      "wrongWindowLink": "panel said the session belongs to another folder and opened a blank one"
+    },
+    "permissionPrompt": "PASS, shown in the panel, `claude agents --json` reported waiting / permission prompt, turn went on after the answer",
+    "permissionMode": "first version recorded 'refused' but the turn still ran (wrong return shape). Fixed, then: blocked with 0 requests and the reason shown in the panel",
+    "enterWorktree": {
+      "result": "PASS",
+      "session": "a10a8f73",
+      "worktree": "alpha-wt3",
+      "userCheckoutHashUnchanged": true,
+      "nativePrompt": "asked once because the worktree is outside .claude/worktrees"
+    },
+    "billingInPanel": "PARTIAL. plan windows appear only after the first response of a process. Cold session, not vouched: 0 requests, and the task ran once the windows appeared. Absence of windows proves nothing by itself",
+    "headlessResumeOfOpenSession": {
+      "result": "FAIL, must not be used",
+      "observed": "claude -p --resume wrote a second branch into the transcript, the panel did not show it and answered NONE when asked for the word given there",
+      "image": "native/claude-headless-resume-splits.png"
+    },
+    "headlessNewSession": "7ad5d75e-68e9-4f45-b088-289406e37548 did not appear in the extension history",
+    "peerMessage": {
+      "result": "PARTIAL",
+      "observed": "delivered with no setup and 0 tokens at the sender, tools and answer live, but the prompt text was not shown in the panel. No permission check, expiry or cancel"
+    }
+  },
+  "tokens": {
+    "unit": "input / cached for Codex. cache read / cache write for Claude, per request",
+    "zero": [
+      "session discovery",
+      "binding check",
+      "queue, cancel, delete",
+      "status polling",
+      "refused, held and expired tasks"
+    ],
+    "codex": {
+      "firstPanelTurn": "19245 / 11648",
+      "queueIntoOpenSession": "22384 / 22338",
+      "forkSameFolder": "22612 / 22400",
+      "forkOtherFolder": "25478 / 11648",
+      "newSessionFirstRequest": "17966 / 0"
+    },
+    "claude": {
+      "newPanelSession": "0 / 50756",
+      "secondRequestOfASession": "23079 / 27812, seen once in each of two sessions, also without the bridge acting between the requests",
+      "bridgedTask": "51568 / 105",
+      "afterClosingAndReopening": "53154 / 112",
+      "enterAndExitWorktree": "5 requests, 4186 written, 622 output",
+      "headlessNewSession": "3894 / 2591"
+    }
+  },
+  "quota": {
+    "codexStart": "44% 5h, 7% weekly",
+    "codexEnd": "60% 5h, 9% weekly",
+    "claudeStart": "14% session, 7% weekly",
+    "claudeEnd": "40% session, 10% weekly",
+    "note": "whole pilot, shared accounts, Agent A itself runs on the Claude account. Not a per-task cost. Usage credits stayed disabled."
+  }
+}

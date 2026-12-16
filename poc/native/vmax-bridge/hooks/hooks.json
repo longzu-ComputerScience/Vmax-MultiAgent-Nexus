@@ -1,0 +1,1 @@
+{ "description": "VMax Hub bridge", "modules": ["./register.js"] }

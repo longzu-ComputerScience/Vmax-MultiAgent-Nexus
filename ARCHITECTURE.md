@@ -46,3 +46,37 @@ Mỗi run ghi `quota_before` và khi có thể `quota_after`. Thay đổi ở pr
 Chỉ dùng repo và dependency đã xem xét. Git config, skill, test, công cụ, hướng dẫn và dữ liệu có thể gây side effect hoặc ảnh hưởng kết quả. Việc tắt mạng shell không cô lập mọi kênh truyền. Canary ngoài worktree trong scratch đã đọc được, ghi bị chặn. Không thêm quy tắc filesystem deny hoặc sửa ACL. Lọc secret ở CLI và kiểm tra đường dẫn chỉ giảm rủi ro. Không coi phương pháp này là cách chạy mã thù địch.
 
 Migration lưu toàn bộ run cũ. Goal 0.1 chưa xong chuyển BLOCKED, không tự dispatch. [QuickJS](src/verify.ts) chỉ phục vụ `goal verify` của hồ sơ cũ. Luật so khớp từ vựng, schema kế hoạch và thử nghiệm 0.1 chỉ còn trong PoC lịch sử. Brief kiểu `checks` cũ trả hướng dẫn chuyển sang `acceptance.commands`.
+
+## Phiên native, thiết kế cho 0.3 (chưa có trong `src/`)
+
+Căn cứ ở [RESEARCH.md mục 11](RESEARCH.md). VS Code giữ tiến trình agent, lịch sử và giao diện. Hub chỉ chọn phiên, giao việc, chờ kết quả và kiểm chứng.
+
+```text
+runner → cổng quota → chọn phiên ┬ Codex: thread/queue/add → app-server của cửa sổ chạy lượt
+                                 ├ Claude: hộp thư → mod trong phiên → $.prompt.submit
+                                 └ không có cửa sổ: chạy headless như 0.2
+       ← khóa giao việc, trạng thái lượt ← inspect worktree → checks → commit như 0.2
+```
+
+**Liên kết phiên.** Một bảng mới `bindings(project, provider, session, cwd, place, confirmed, used)`, khóa chính là project và provider. `place` là `worktree` hoặc `checkout`. Không lưu transcript, tiêu đề hay model. Model, effort, quyền và trạng thái bận được đọc lại trước mỗi lượt vì người dùng có thể đổi.
+
+**Chọn phiên**, theo thứ tự:
+
+1. Phiên brief chỉ định, hoặc phiên đã liên kết với project. Phải cùng repo. Không lấy phiên mới nhất chỉ vì nó mới.
+2. Chưa có liên kết: trả danh sách ngắn (ID, tiêu đề, thư mục, thời gian, trạng thái) để người dùng chọn một lần rồi lưu.
+3. Không có phiên phù hợp, ngữ cảnh đã khác việc mới, hoặc người dùng muốn tách: tạo phiên mới trên worktree và mở nó. Goal mới không tự kéo theo phiên mới.
+
+**Nơi ghi.** Mặc định luôn là worktree của Goal.
+
+| Cách | Giữ ngữ cảnh | Checkout của người dùng | Khi nào |
+| --- | --- | --- | --- |
+| Claude vào worktree bằng `EnterWorktree` rồi thoát | Có, cùng phiên | Không đổi | Mặc định khi đã có phiên. Đặt worktree trong `.claude/worktrees/` nếu không muốn bị hỏi mỗi lần |
+| Codex fork sang worktree | Có, phiên mới | Không đổi | Mặc định khi hội thoại ngắn |
+| Phiên mới trên worktree với brief ngắn | Không | Không đổi | Hội thoại dài hoặc đã lạc đề |
+| Làm ngay trong checkout | Có, cùng phiên, rẻ nhất với Codex | **Bị sửa** | Chỉ khi project được cấp quyền riêng `checkout: true`. Ghi lại hash của mọi thay đổi có sẵn. Sau lượt, thay đổi có sẵn phải còn nguyên, kiểm tra và commit vẫn làm ở worktree sạch |
+
+**Một người ghi tại một thời điểm.** Codex có khóa gốc. Với Claude, Hub phải tự giữ luật: không bao giờ `--resume` một phiên có trong `claude agents --json`. Hub không cắt ngang lượt của người dùng. Khi người dùng bấm Stop, việc kế tiếp bị giữ và Goal chờ quyết định.
+
+**Quyền.** Lượt trong panel dùng quyền, model và effort của phiên đó. Hub không đổi chúng. Nếu quyền rộng hơn mức project cho phép (Full access, `bypassPermissions`) hoặc model không nằm trong danh sách, Hub không giao việc và báo lý do.
+
+**Mất kết nối.** Khóa giao việc là `goal-rev-attempt`. Runner chết không làm mất lượt trong panel. Khi khởi động lại, Hub tìm khóa này trong hàng đợi, receipt và thread rồi nối tiếp, không gửi lại.

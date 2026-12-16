@@ -1,0 +1,6 @@
+{
+  "name": "vmax-bridge",
+  "version": "0.1.0",
+  "description": "Delivers VMax Hub tasks to the Claude Code session they are addressed to, and records the result",
+  "author": { "name": "VMax" }
+}
