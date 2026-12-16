@@ -1,92 +1,92 @@
-# VMax Agent Hub 0.3
+# VMax Agent Hub 0.4
 
-ChatGPT giao mục tiêu qua Desktop Commander. Hub điều phối phiên Codex hoặc Claude trong VS Code và cả lượt chạy nền. Mặc định Hub đọc repo hiện tại và chỉ sửa trực tiếp khi project đã cấp quyền. [Nghiệm thu 0.3](HANDOFF.md) còn giới hạn về ngắt lượt từ xa và quyền của panel. Mặc định một Goal dùng một session Codex. Xem [hướng dẫn cho ChatGPT](README_FOR_CHATGPT.md), [kiến trúc](ARCHITECTURE.md) và [bàn giao](HANDOFF.md).
+Bạn nói chuyện với ChatGPT. ChatGPT giao việc cho Claude Code hoặc Codex trên máy bạn qua Hub. Hub giữ phiên làm việc, chạy kiểm tra của project, báo lỗi lại cho agent sửa và lưu kết quả thành commit cục bộ. Bạn không phải chép prompt hay kết quả giữa các agent.
 
-## Cài và kiểm tra
+Đọc thêm: [hướng dẫn cho ChatGPT](README_FOR_CHATGPT.md), [kiến trúc và giới hạn bảo mật](ARCHITECTURE.md), [trạng thái nghiệm thu](HANDOFF.md), [cách đo benchmark](bench/README.md).
 
-Windows x64, Node.js từ 24.13, Git for Windows, bản Codex CLI trong extension OpenAI của VS Code. Cần sandbox Windows đã hoạt động để chạy code và nghiệm thu. Claude Code là tùy chọn qua extension hoặc `~/.local/bin/claude.exe`. Đăng nhập subscription bằng ứng dụng chính thức. Tắt Usage credits của Claude. Dùng PowerShell tại thư mục Hub.
+## Cài đặt
+
+Cần Windows x64, Node.js từ 24.13, Git for Windows và extension Codex, Claude Code của VS Code đã đăng nhập bằng gói subscription. Tắt Usage credits của Claude. Claude dùng sandbox của Codex để chạy lệnh, thiếu Codex thì Claude vẫn đọc và sửa file nhưng không có shell.
 
 ```powershell
 npm ci
 npm test
-node bin/vmax.mjs guide
 node bin/vmax.mjs doctor --refresh
 ```
 
-`npm test` build TypeScript và chạy test offline. Chạy `npm run build` sau khi sửa mã. Mỗi lệnh CLI trả một dòng JSON. `doctor --refresh` truy vấn tài khoản và quota trực tiếp. `doctor` và `quota` dùng snapshot đã lưu, có thể đã cũ. Mỗi inference vẫn kiểm tra lại.
+Mỗi lệnh trả một dòng JSON. `npm test` chạy offline, không gọi model. Chạy `npm run build` sau khi sửa mã.
 
-**Trước khi nâng cấp** chạy `stop` từ bản cũ rồi chờ tất cả runner và lượt đang thực thi kết thúc. Lần mở đầu sẽ sao lưu DB 0.1 hoặc 0.2 bằng `VACUUM INTO` tại `hub-0.1-<id>.db` hoặc `hub-0.2-<id>.db`, sau đó migrate trong transaction lên `user_version=3`. Đường dẫn nằm trong `meta.migrationBackup`. Không dùng CLI cũ trên DB mới. Để rollback, dừng hết tiến trình, giữ riêng cả thư mục hiện tại kể cả WAL và SHM. Dùng bản sao backup đổi tên thành `hub.db` trong home trống với mã cũ. Khôi phục các đường dẫn evidence và worktree tương ứng trước khi tiếp tục. Không mang WAL, SHM của DB mới sang. Dữ liệu sau thời điểm backup chỉ có ở bản mới.
+Để mọi hội thoại ChatGPT đều biết có Hub, dán một lần đoạn cuối của [README_FOR_CHATGPT.md](README_FOR_CHATGPT.md) vào phần hướng dẫn của Project hoặc Custom instructions.
 
-Mặc định dùng `~/.vmax-hub`. Dùng cùng `--home 'C:\HubScratch\home'` ở mọi lệnh để tách môi trường thử. Chọn thư mục riêng ngoài repo, ngoài TEMP, không đồng bộ lên cloud. Không đặt repo đầu vào trong Hub home. Không dùng chung máy hoặc home với tác nhân không tin cậy.
+## Dùng hằng ngày
 
-## Đăng ký repo đã được phép
+1. Mở máy, mở VS Code như bình thường. Hub tự khởi động khi ChatGPT gọi lệnh đầu tiên.
+2. Lần đầu với một repo, nói với ChatGPT đường dẫn repo. Hub đề xuất quyền và các lệnh kiểm tra, ChatGPT hỏi bạn một lần rồi đăng ký.
+3. Nêu việc cần làm. Có thể đóng ChatGPT, việc vẫn chạy.
+4. Hỏi ChatGPT tình trạng, hoặc xem trực tiếp trong panel VS Code nếu đã cấp quyền `panel`. Bạn có thể nhắn thêm ngay trong panel.
+5. Khi xong, commit nằm ở nhánh `vmax/...`. Đồng ý thì ChatGPT chạy `goal accept` để đưa vào nhánh của bạn. Muốn sửa tiếp thì nói tiếp, Hub dùng lại đúng phiên cũ.
 
-Chỉ đăng ký repo Git thông thường, đáng tin, có HEAD, các dependency cần thiết đã cài. Khi dùng checkout, agent thấy cả tài nguyên local. Khi cách ly bằng worktree, chỉ các file thuộc commit gốc được mang sang. Profile hỗ trợ Git, Node, Python 3.12 trong LocalAppData và PowerShell. `tools` nhận thư mục PATH tuyệt đối đã kiểm tra, nằm ngoài repo và Hub. Khai báo trước các lệnh được phép trong policy, ví dụ `C:\briefs\policy.json`.
+Hub không push, merge, deploy, cài gói toàn cục hay đổi cách thanh toán.
+
+## Quyền của project
+
+`project detect --repo ABS` tạo policy gợi ý. Ví dụ:
 
 ```json
 {
   "native": true,
   "web": false,
-  "providers": ["codex", "claude"],
-  "write": ["churn/**"],
-  "protected": ["tests", "data"],
+  "checkout": true,
+  "panel": true,
+  "write": ["**", "package.json", "tests/**"],
+  "protected": ["data/golden"],
   "checks": {
-    "tests": {"argv": ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider"]},
-    "holdout": {"argv": ["python", "-m", "churn.evaluate", "data/snapshots.csv"], "timeoutSeconds": 180}
+    "test": { "argv": ["npm", "run", "--silent", "test"], "timeoutSeconds": 900 }
   },
-  "approval": true,
-  "maxCalls": 6,
-  "minutes": 30,
-  "maxUsage": 70
+  "approval": false
 }
 ```
 
 ```powershell
 node bin/vmax.mjs project add churn --repo 'C:\projects\churn' --policy-file 'C:\briefs\policy.json'
-node bin/vmax.mjs projects
 ```
 
-Mỗi mục `write` là một file, `dir/**` hoặc `**`. Các hạn chế ở `<home>/policy.json`, project và brief cùng có hiệu lực. Kiểm tra thay đổi trên đĩa là điều kiện để commit. Quyền ghi của sandbox trong lúc chạy rộng hơn danh sách này. Mặc định Hub bảo vệ tests, benchmark, file ẩn, cấu hình, hướng dẫn agent và một số script. Cây có đường dẫn nhạy cảm, tên không hỗ trợ, symlink, junction, submodule, hardlink, Git filter hay cấu hình runtime cục bộ không phù hợp sẽ bị chặn. Project 0.1 vẫn đọc được. Đăng ký lại ở home riêng nếu cần cấp quyền native cho repo đã đăng ký với quyền đọc hẹp.
+| Quyền | Ý nghĩa |
+| --- | --- |
+| `write` | Nơi agent được sửa. `**` không gồm test, file cấu hình, `package.json`, script, file ẩn và hướng dẫn cho agent. Muốn cho sửa thì ghi rõ tên |
+| `protected` | Không bao giờ được sửa, dù `write` có cho |
+| `checks` | Lệnh Hub chạy để nghiệm thu, trong sandbox. Trượt thì agent tự sửa, mặc định tối đa hai lần |
+| `checkout` | Sửa ngay trong thư mục đang mở. Cần khi project có `node_modules` hoặc môi trường ảo. Không cấp thì Hub dùng worktree riêng |
+| `panel` | Chạy trong phiên VS Code để bạn xem và can thiệp |
+| `web` | Cho tra cứu công khai |
+| `approval` | Hỏi bạn trước mỗi commit đã kiểm tra |
+| `maxCalls`, `minutes`, `maxUsage` | Hạ trần số lượt, thời gian, phần trăm quota. Trần mặc định 12 lượt, 60 phút, 80% |
 
-Mỗi check dùng mảng argv cố định. Đầu tiên là tên chương trình trên PATH, ví dụ `node` hoặc `python`. Không nội suy shell. Dùng `node` với script cụ thể thay vì wrapper `npm.cmd`. Kiểm tra cả nội dung script, dependency, Git config và hướng dẫn, skill trong repo trước khi cấp quyền. Dùng `web: true` riêng cho project được phép tra cứu công khai. Giới hạn thư mục của Claude không tương đương sandbox hệ điều hành. Codex sandbox vẫn có thể đọc ngoài worktree. Không chạy với mã lạ hoặc dữ liệu bí mật.
+File chứa bí mật như `.env`, khóa và thư mục `.git`, `.claude`, `.codex`, `node_modules` không bao giờ được đưa vào commit của Hub. Khi thư mục đang có thay đổi dở, Hub không đụng vào mà chuyển sang worktree. Giới hạn chung cho mọi project đặt ở `~/.vmax-hub/policy.json`. Đổi `checkout` và `panel` sau này bằng `project access P --policy-file ABS.json`.
 
-## Phiên VS Code và quyền checkout
+Chỉ đăng ký repo bạn tin. Sandbox chặn ghi ra ngoài nhưng agent vẫn có thể đọc file khác trên máy.
 
-Hai quyền tùy chọn `"panel": true` và `"checkout": true` trong project độc lập, mặc định tắt. Với project native cũ đã hết việc, người dùng có thể cấp hoặc rút từng quyền qua `project access P --policy-file ABS.json`. File chỉ chứa các cờ đã xác nhận, chẳng hạn `{"panel":true}`. Thay đổi policy làm thay đổi digest dùng để kiểm chứng hồ sơ cũ.
+## Xem trực tiếp trong VS Code
 
-- Research đọc tại chỗ nếu kiểm tra được repo. Sửa trực tiếp cần checkout sạch, không có Goal xung đột và không có tài nguyên ignored trùng phạm vi ghi. Để giữ cache, nên khai báo `files` cụ thể. Khi không an toàn, chế độ tự động chọn worktree. Ép `"place":"checkout"` sẽ dừng nếu không đáp ứng được. `"place":"worktree"` luôn cách ly.
-- Khi sửa trực tiếp, dành riêng các file cho Goal đến lúc duyệt. Luôn xem `goal report G` và toàn bộ diff so với `base`. Hub yêu cầu duyệt trước khi tạo ref riêng. Git không cho biết ai đã viết từng byte trong lúc agent hoạt động. Không duyệt nếu có can thiệp đồng thời. Hub giữ nguyên HEAD và index. Nội dung đã sửa vẫn nằm trên đĩa, kể cả khi từ chối. Không tự stash, reset, checkout hay merge.
-- Chỉ bật panel cho repo và cấu hình extension đáng tin. Claude dùng một mod chung trong `bridge` của bản Hub đã kiểm tra và hộp thư ở `<home>\bridge`. Không đặt Hub home trong repo. Dùng `bridge paths` để xem đường dẫn, `bridge install` khi được phép và `bridge remove` để gỡ hai biến của Hub. CLI chỉ thêm mục còn thiếu vào `claudeCode.environmentVariables`, từ chối giá trị xung đột và kiểm tra lại sau khi ghi. Chạy khi VS Code rảnh, mở phiên mới sau đó. Hub không reload cửa sổ. Gỡ biến không xóa lịch sử. Với profile thử, truyền `--profile ABS` có hai thư mục con `code` (user data) và `extensions`.
-- Kiểm tra `session list P`. Nếu cần chọn, dùng `session bind P ID --provider claude` hoặc `codex` một lần. `session open P --provider codex` mở lại, `session new P --provider claude` tạo và gắn phiên. `session unbind P --provider claude` bỏ liên kết. Thêm `--goal G` cho workspace cụ thể. Xác nhận URI và thư mục trong VS Code khi được hỏi. Không mở một phiên Claude trong hai cửa sổ.
-- Trong brief, `surface` mặc định `auto`. Có thể đặt `panel` để yêu cầu quan sát hoặc `headless` để chạy độc lập. `panelSession` ghim UUID cụ thể cho provider đầu. Review luôn dùng phiên độc lập. Khi yêu cầu panel mà chưa có ứng viên, Hub thử mở phiên một lần. Nếu có nhiều khả năng, Hub chờ quyết định ở `WAITING_SESSION`. Không gửi suy đoán vào phiên gần nhất. Khi đã gắn, mở đúng phiên để tiếp tục.
-- Các extension dùng cơ chế thử nghiệm. Sau mỗi nâng cấp chạy smoke test trong [HANDOFF](HANDOFF.md). Đặc biệt, `goal cancel` có thể cần người dùng bấm Stop. Kiểm tra cả tiến trình con trước khi giải phóng lượt chưa rõ.
-
-## Giao việc
-
-Ví dụ `C:\briefs\goal.json` cho project trên.
-
-```json
-{
-  "objective": "Sửa sai lệch trong báo cáo holdout, giữ API và CLI.",
-  "effort": "medium",
-  "acceptance": {
-    "criteria": "Không dùng thông tin tương lai, tách khách hàng giữa train và test.",
-    "commands": ["tests", "holdout"],
-    "protected": ["README.md"]
-  }
-}
-```
+Codex dùng được ngay. Claude cần bật cầu nối một lần:
 
 ```powershell
-node bin/vmax.mjs goal submit --project churn --key churn-01 --brief-file 'C:\briefs\goal.json'
-node bin/vmax.mjs status
-node bin/vmax.mjs approvals
+node bin/vmax.mjs bridge paths
+node bin/vmax.mjs bridge install
 ```
 
-Dùng id từ kết quả cho `goal report G`, `goal events G --since 0` và `goal verify G`. `verify` có thể chạy lại lệnh của project trong sandbox. Khi cần duyệt, xem thay đổi và xin quyết định của người dùng trước `approve ID` hoặc `deny ID`. Kết quả là commit cục bộ ở nhánh `vmax/<id>-v<revision>` trong repo. Revision dùng lại cây sẽ giữ nguyên tên nhánh. Hub không merge, push, cài gói, deploy hay submit. Xem [quy trình tiếp tục](README_FOR_CHATGPT.md).
+Lệnh thêm hai biến `CLAUDE_CODE_PLUGIN_DIRS` và `VMAX_BRIDGE_DIR` vào cài đặt VS Code, giữ nguyên mọi mục khác. Mở phiên Claude mới sau khi cài. `bridge remove` gỡ hai biến đó.
 
-## Dữ liệu và chi phí
+- Phiên đang mở giữ nguyên model và effort bạn đã chọn.
+- Chọn phiên: `session list P`, `session bind P ID --provider claude`. Tạo mới: `session new P --provider codex`. Không mở cùng một phiên Claude ở hai cửa sổ.
+- Hủy việc: trạng thái `STOPPING` nghĩa là lượt trong VS Code có thể chưa dừng. Claude thường dừng trong vài giây. Với Codex, bấm Stop trong panel.
 
-Hub lưu DB, worktree, báo cáo và hash evidence ở máy này. Runtime lưu session riêng và có thể hiện trong lịch sử người dùng. Giữ kín thư mục, kể cả bản sao lưu. Chỉ dùng `bin/vmax.mjs` cho công việc thật. `poc/` là mã nghiên cứu lịch sử, có script thử quyền trên đường dẫn thật và script tốn quota. Không chạy lại các script thử biên đó.
+## Nâng cấp và quay lại bản cũ
 
-CLI không nhận API key. Quota, billing và giới hạn bảo mật được giải thích trong [kiến trúc](ARCHITECTURE.md). Xem [kết quả 0.3](evidence/production-0.3.json) và [benchmark 0.2](evidence/production-0.2.json).
+Chạy `node bin/vmax.mjs stop` và chờ việc đang chạy kết thúc. Lần mở đầu tiên sau nâng cấp, Hub sao lưu dữ liệu cũ thành `hub-<phiên bản>-<id>.db` rồi mới chuyển đổi. Bản 0.4 dùng cùng định dạng dữ liệu với 0.3. Để quay lại, dừng Hub, giữ riêng toàn bộ thư mục home, rồi đặt bản sao lưu thành `hub.db` trong home trống với mã cũ. Dữ liệu sau thời điểm sao lưu chỉ có ở bản mới.
+
+Sau khi VS Code cập nhật extension, chạy `doctor --refresh`. Phần panel dựa trên giao diện còn thử nghiệm của hai extension. Khi không xác nhận được, Hub chờ và nêu lý do, không gửi bừa.
+
+## Dữ liệu
+
+Mặc định ở `~/.vmax-hub`, một kho chung cho mọi project. `--home ABS` tách môi trường thử. Không đặt home trong repo, trong TEMP hay thư mục đồng bộ đám mây. `clean` dọn worktree đã xong. `poc/` là mã nghiên cứu cũ, không dùng cho công việc thật.
