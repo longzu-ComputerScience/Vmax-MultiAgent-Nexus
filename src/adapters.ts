@@ -2,6 +2,7 @@ import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_pr
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, dirname, delimiter } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createInterface } from 'node:readline';
 import { z } from 'zod';
 import { inside, redact, type Step } from './policy.ts';
@@ -479,6 +480,17 @@ async function codex(bin: string, r: Request): Promise<Turn> {
     failure ||= 'incomplete Codex turn or inconsistent session counters';
   return { session, usage, total, report, items, failure: error || failure || undefined };
 }
+// The check asks the provider for account state and runs no inference, so reading it again is
+// free. Only an unreadable answer is retried. A clear refusal returns a snapshot and stands.
+export async function readable<T>(read: () => Promise<T>, signal: AbortSignal, waits = [2000, 8000]) {
+  for (let i = 0; ; i++)
+    try {
+      return await read();
+    } catch (e) {
+      if (i >= waits.length || signal.aborted) throw e;
+      await delay(waits[i], undefined, { signal });
+    }
+}
 export async function gate(
   step: Step,
   tree: string,
@@ -490,17 +502,20 @@ export async function gate(
 ) {
   try {
     const bin = discover(step.runtime);
-    const snapshot =
-      step.runtime === 'codex'
-        ? await preflight(bin, dir, cap, signal)
-        : await (await import('./claude.ts')).preflightClaude(bin, tree, step, web, cap, signal, tools);
+    const snapshot = await readable(
+      async () =>
+        step.runtime === 'codex'
+          ? preflight(bin, dir, cap, signal)
+          : (await import('./claude.ts')).preflightClaude(bin, tree, step, web, cap, signal, tools),
+      signal,
+    );
     return { bin, snapshot };
   } catch {
     return {
       snapshot: {
         state: 'BLOCKED',
         at: Date.now(),
-        reason: step.runtime + ' authentication or quota preflight failed',
+        reason: step.runtime + ' authentication or quota could not be read. Run doctor --refresh, then goal resume',
       } as Snapshot,
     };
   }

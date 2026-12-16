@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { quota, cleanEnv, codexArgs, weighted, account } from '../dist/adapters.js';
+import { quota, cleanEnv, codexArgs, weighted, account, readable } from '../dist/adapters.js';
 import { checkRate, decideClaude, profile } from '../dist/claude.js';
 import { rewrite } from '../dist/claude-shell.js';
 import { failures } from '../dist/checks.js';
@@ -254,4 +254,23 @@ test('provider stream rejects malformed events, bad exits and timeout', async ()
   assert.match(await run('console.log("not an event")'), /invalid/);
   assert.match(await run('process.exit(4)'), /exit 4/);
   assert.match(await run('setTimeout(()=>{},30000)', 200), /timeout/);
+});
+test('an unreadable account check is read again, then blocks, and stops at once when cancelled', async () => {
+  const live = new AbortController().signal;
+  let n = 0;
+  const flaky = (bad) => async () => {
+    if (++n <= bad) throw Error('timeout');
+    return { state: 'BLOCKED', reason: 'credits' };
+  };
+  assert.equal((await readable(flaky(2), live, [1, 1])).reason, 'credits');
+  assert.equal(n, 3);
+  n = 0;
+  await assert.rejects(readable(flaky(9), live, [1, 1]), /timeout/);
+  assert.equal(n, 3);
+  n = 0;
+  const stop = new AbortController();
+  const pending = readable(flaky(9), stop.signal, [60000]);
+  setTimeout(() => stop.abort(), 20);
+  await assert.rejects(pending);
+  assert.equal(n, 1);
 });
