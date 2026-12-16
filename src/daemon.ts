@@ -55,7 +55,7 @@ function recover(s: Store, g: Goal) {
       state: 'BLOCKED',
       reason:
         'uncertain ' +
-        (effect === 'publish' ? 'commit, inspect branch and amend' : 'inference, inspect before resume'),
+        (effect === 'publish' ? 'commit, inspect branch and amend' : effect + ', inspect before resume'),
     });
     return;
   }

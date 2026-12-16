@@ -1,38 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, existsSync, symlinkSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, symlinkSync, mkdirSync, linkSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { fixture, direct, claim, drive, review, fake } from './fixture.mjs';
+import { fixture, direct, claim, drive, fake, check, research } from './fixture.mjs';
 import { tick } from '../dist/daemon.js';
+import { sandbox } from '../dist/checks.js';
 import { reverify } from '../dist/runner.js';
-import { checkedPath, safePath, publicUrl, hash } from '../dist/policy.js';
+import { checkedPath, safePath, hash } from '../dist/policy.js';
 import { treePath } from '../dist/workspace.js';
 
 const trials = (s) => s.db.prepare('select * from runs order by started').all();
 const roles = (s) => trials(s).map((r) => r.role);
-const plan = (id = 'one', extra = {}) => ({
-  decision: 'continue',
-  rationale: 'test candidate',
-  uncertainty: 'outcome',
-  b_autonomy: 'edit authorized files',
-  evidence_used: [{ ref: 'answer.txt', claim: 'initial answer', quote: 'baseline' }],
-  batch: [
-    {
-      id,
-      hypothesis: 'initial experiment',
-      change: 'replace literal',
-      metric: '0.answer.txt',
-      decision_rule: 'keep when true',
-      est_cost: 'low',
-      info_value: 'test content',
-      repeatOf: '',
-      reason: '',
-    },
-  ],
-  verdicts: [],
-  ...extra,
-});
-
 test('direct workflow commits only to isolated goal branch, with verifiable evidence and duplicate detection', async () => {
   const { s, submit, git, repo } = fixture();
   const before = git('status', '--short'),
@@ -43,7 +22,7 @@ test('direct workflow commits only to isolated goal branch, with verifiable evid
   await drive(s, () => claim());
   const g = s.goal(id);
   assert.equal(g.state, 'COMPLETED', g.reason);
-  assert.deepEqual(roles(s), ['B']);
+  assert.deepEqual(roles(s), ['implement']);
   assert.equal(git('status', '--short'), before);
   assert.equal(git('rev-parse', 'HEAD'), base);
   assert.equal(readFileSync(join(repo, 'answer.txt'), 'utf8'), 'baseline');
@@ -51,9 +30,9 @@ test('direct workflow commits only to isolated goal branch, with verifiable evid
   assert.equal(git('show', g.p.commit + ':example.txt'), 'public reference text');
   const r = trials(s)[0];
   assert.equal(hash(JSON.parse(readFileSync(r.evidence))), r.digest);
-  assert.equal((await reverify(s, g)).verification.passed, true);
+  assert.equal((await reverify(s, g, check)).verification.passed, true);
   writeFileSync(join(treePath(s.home, id + '-v1'), 'answer.txt'), 'changed after completion');
-  await assert.rejects(reverify(s, g), /stale/);
+  await assert.rejects(reverify(s, g), /dirty/);
 });
 test('false success receives bounded fixes then stagnates with no commit', async () => {
   const { s, submit } = fixture();
@@ -61,96 +40,7 @@ test('false success receives bounded fixes then stagnates with no commit', async
   await drive(s, () => claim('wrong'));
   assert.equal(s.goal(id).state, 'STAGNATED');
   assert.equal(s.goal(id).p.commit, undefined);
-  assert.deepEqual(roles(s), ['B', 'B']);
-});
-test('research-only cites snapshot, independent review, never B', async () => {
-  const { s, submit } = fixture();
-  const id = submit({ objective: 'what is in example?', route: 'research', context: ['example.txt'] });
-  await drive(s, (role, input) => {
-    assert.ok(!input.includes('dirty operator'));
-    return role === 'A'
-      ? plan('none', {
-          decision: 'complete',
-          b_autonomy: '',
-          batch: [],
-          evidence_used: [{ ref: 'example.txt', quote: 'public reference', claim: 'reference' }],
-        })
-      : review(s.goal(id).p.current.id);
-  });
-  assert.deepEqual(roles(s), ['A', 'review']);
-  assert.equal(s.goal(id).state, 'COMPLETED', s.goal(id).reason);
-});
-test('research_execute verifies every candidate and publishes passing alternative', async () => {
-  const { s, submit } = fixture();
-  const id = submit({ ...direct, route: 'research_execute' });
-  const a = plan();
-  a.batch.push({ ...a.batch[0], id: 'two', hypothesis: 'alternative method', change: 'direct copy' });
-  const b = claim('wrong', 'one');
-  b.experiments.push(...claim('verified', 'two').experiments);
-  await drive(s, (role) => (role === 'A' ? a : role === 'B' ? b : review(s.goal(id).p.current.id)));
-  const g = s.goal(id);
-  assert.equal(g.state, 'COMPLETED', g.reason);
-  assert.deepEqual(roles(s), ['A', 'B', 'review']);
-  assert.deepEqual(
-    g.p.experiments.map((e) => e.verification.passed),
-    [false, true],
-  );
-});
-test('iteration uses actual prior checks, changes strategy once, then stops on stagnation', async () => {
-  const { s, submit } = fixture();
-  const id = submit({ ...direct, route: 'iterate' });
-  const strategies = [];
-  await drive(s, (role, input) => {
-    const g = s.goal(id),
-      prior = g.p.experiments.at(-1);
-    if (role === 'B') return claim('still wrong', g.p.plan.batch[0].id);
-    strategies.push(input.includes('Strategy review:'));
-    const a = plan('e' + g.p.rounds.length);
-    if (prior) {
-      a.evidence_used.push({ ref: prior.id, quote: prior.verification.summary, claim: 'negative' });
-      a.verdicts.push({ experiment_id: prior.id, verdict: 'refuted', reason: 'still failed' });
-      a.batch[0].hypothesis = ['', 'another idea', 'third option'][g.p.rounds.length];
-      a.batch[0].change = ['', 'alternate approach', 'switch completely'][g.p.rounds.length];
-    }
-    return a;
-  });
-  assert.deepEqual(roles(s), ['A', 'B', 'A', 'B', 'A', 'B']);
-  assert.deepEqual(strategies, [false, false, true]);
-  assert.equal(s.goal(id).state, 'STAGNATED');
-});
-test('review rejects benchmark gaming twice and prevents branch publication', async () => {
-  const { s, submit } = fixture();
-  const id = submit({ ...direct, risk: 'performance' });
-  await drive(s, (role) => (role === 'B' ? claim() : review(s.goal(id).p.current.id, false)));
-  assert.deepEqual(roles(s), ['B', 'review', 'B', 'review']);
-  assert.equal(s.goal(id).state, 'STAGNATED');
-  assert.ok(s.goal(id).p.rounds.every((r) => !r.productive));
-  assert.equal(s.goal(id).p.commit, undefined);
-});
-test('a required review obeys quota, resume rechecks provider before dispatch', async () => {
-  const { s, submit } = fixture();
-  const id = submit({ ...direct, risk: 'ml' });
-  const pending = async (...args) =>
-    args[1] === 'review'
-      ? { state: 'WAITING_QUOTA', reason: 'quota', reset: Date.now() + 10000 }
-      : fake(() => claim())(...args);
-  await drive(s, null, pending);
-  assert.equal(s.goal(id).state, 'WAITING_QUOTA');
-  assert.deepEqual(roles(s), ['B']);
-  tick(s, () => assert.fail('no work expected'));
-  s.control(id, 'resume');
-  await drive(s, null, async () => ({ state: 'BLOCKED', reason: 'authentication' }));
-  assert.equal(s.goal(id).state, 'BLOCKED');
-  assert.deepEqual(roles(s), ['B']);
-});
-test('reserve mandatory review budget, Claude-only policy blocks before spawn', async () => {
-  const { s, submit } = fixture();
-  const one = submit({ ...direct, risk: 'complex', policy: { maxCalls: 1 } });
-  const two = submit({ ...direct, policy: { providers: ['claude'] } });
-  await drive(s, () => claim());
-  assert.equal(s.goal(one).state, 'EXHAUSTED');
-  assert.equal(s.goal(two).state, 'BLOCKED');
-  assert.deepEqual(roles(s), []);
+  assert.deepEqual(roles(s), ['implement', 'implement']);
 });
 test('10 virtual minutes waiting for external checkpoint create zero runs, terminal status cannot reverse', async () => {
   const { s, submit } = fixture();
@@ -197,44 +87,6 @@ test('amend invalidates pending approval and sessions, pause/resume uses new bri
   assert.equal(s.goal(id).state, 'COMPLETED');
   assert.equal(new Set(trials(s).map((r) => r.session)).size, 2);
 });
-test('malicious file output, command injection, traversal, protected files, links and SSRF blocked', async () => {
-  const { s, submit, root } = fixture();
-  for (const f of [
-    '.git/config',
-    '../secret',
-    'X:/x',
-    'sub\\x',
-    'answer.txt:stream',
-    'auth.json',
-    'a/ .',
-    'CON.txt',
-    'aux',
-    'bad;echo',
-  ])
-    assert.throws(() => safePath(f));
-  for (const url of [
-    'https://localhost/',
-    'file:///C:/',
-    'https://nodejs.org@127.0.0.1/',
-    'https://nodejs.org/x?data=abc',
-  ])
-    assert.throws(() => publicUrl(url));
-  assert.throws(() => submit({ ...direct, command: 'echo injected' }));
-  assert.throws(() => submit({ ...direct, policy: { protected: ['answer.txt'] } }));
-  assert.throws(() => submit({ ...direct, policy: { providers: ['unknown'] } }));
-  const folder = join(root, 'inside');
-  mkdirSync(folder);
-  symlinkSync(s.home, join(folder, 'escape'), 'junction');
-  assert.throws(() => checkedPath(folder, 'escape/hub.db.txt'));
-  for (const path of ['../policy.json', 'example.txt', 'registry.json', '../hub.db', 'tests/suite.js']) {
-    const id = submit();
-    await drive(s, () => claim('bad', 'direct', path));
-    assert.equal(s.goal(id).state, 'BLOCKED');
-    assert.equal(s.goal(id).p.rounds.length, 0);
-    assert.equal(readFileSync(join(treePath(s.home, id + '-v1'), 'answer.txt'), 'utf8'), 'baseline');
-  }
-  assert.equal(existsSync(join(s.home, 'policy.json')), false);
-});
 test('changed global policy invalidates work before review', async () => {
   const { s, submit } = fixture();
   const id = submit({ ...direct, risk: 'complex' });
@@ -243,7 +95,7 @@ test('changed global policy invalidates work before review', async () => {
     return claim();
   });
   assert.equal(s.goal(id).state, 'BLOCKED');
-  assert.deepEqual(roles(s), ['B']);
+  assert.deepEqual(roles(s), ['implement']);
 });
 
 test('tampered evidence invalidates pending publication after approval', async () => {
@@ -261,7 +113,7 @@ test('unapproved action request cannot escape the schema, even with a passing ca
   const id = submit();
   await drive(s, () => ({ ...claim(), action_requests: [{ name: 'kaggle.competition.submit' }] }));
   assert.equal(s.goal(id).state, 'BLOCKED');
-  assert.match(s.goal(id).reason, /unsupported agent action/);
+  assert.match(s.goal(id).reason, /schema error/);
   assert.equal(s.goal(id).p.commit, undefined);
 });
 test('stale working tree is blocked before resume; changed revision gets clean context', async () => {
@@ -284,15 +136,6 @@ test('approval denial cancels; outdated decision cannot release another goal', a
   assert.equal(s.goal(id).state, 'CANCELLED');
   assert.throws(() => s.resolve(approval, true, ''));
 });
-test('research proposal with unknown source is revised once then stagnates', async () => {
-  const { s, submit } = fixture();
-  const id = submit({ ...direct, route: 'iterate' });
-  await drive(s, () =>
-    plan('idea', { evidence_used: [{ ref: 'absent', quote: 'fabricated', claim: 'source' }] }),
-  );
-  assert.deepEqual(roles(s), ['A', 'A']);
-  assert.equal(s.goal(id).state, 'STAGNATED');
-});
 test('failed or expired external job blocks before any inference', () => {
   const { s, submit } = fixture();
   const a = submit({ ...direct, job: { id: 'a', timeoutSeconds: 1 } });
@@ -303,22 +146,249 @@ test('failed or expired external job blocks before any inference', () => {
   assert.equal(s.goal(b).state, 'BLOCKED');
   assert.deepEqual(roles(s), []);
 });
-test('empty B discretion grants only the exact plan, mixed metrics need revision', async () => {
+
+test('default single session, status only, measured repair and no replay of the objective', async () => {
+  const { s, submit } = fixture();
+  const id = submit();
+  await drive(s, (_role, input, _signal, r) => {
+    if (r.mode === 'new') return claim('wrong');
+    assert.equal(r.mode, 'resume');
+    assert.ok(input.length < 2000 && !input.includes(direct.objective));
+    assert.match(input, /expected verified/);
+    return { ...claim(), report: 'no blockers, waiting for Hub verification' };
+  });
+  assert.equal(s.goal(id).state, 'COMPLETED');
+  const [a, b] = trials(s);
+  assert.equal(a.session, b.session);
+  assert.equal(
+    JSON.parse(b.session_usage).input_tokens,
+    JSON.parse(a.usage).input_tokens + JSON.parse(b.usage).input_tokens,
+  );
+});
+test('needs_user clarification is a one-use approval, amendment resumes compatible work only', async () => {
+  const { s, submit } = fixture();
+  const id = submit();
+  await drive(s, () => ({ status: 'needs_user', report: 'which value?' }));
+  assert.equal(s.goal(id).state, 'AWAITING_APPROVAL');
+  const key = s.db.prepare('SELECT id FROM approvals').get().id;
+  assert.throws(() => s.resolve(key, true, ''), /note/);
+  s.resolve(key, true, 'use verified');
+  await drive(s, (_, input) => {
+    assert.match(input, /use verified/);
+    return { status: 'blocked', report: 'external input' };
+  });
+  assert.equal(s.goal(id).state, 'BLOCKED');
+  s.control(id, 'amend', 'continue');
+  await drive(s, () => claim());
+  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.deepEqual(
+    trials(s).map((r) => r.mode),
+    ['new', 'resume', 'resume'],
+  );
+});
+test('research stays read-only, web sources can be found without copying a page into the prompt', async () => {
+  const { s, submit } = fixture();
+  const id = submit(research);
+  await drive(s, () => ({ status: 'done', report: 'See example.txt:1' }));
+  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.equal(s.goal(id).p.commit, undefined);
+  assert.deepEqual(roles(s), ['research']);
+  assert.ok((await reverify(s, s.goal(id))).archived);
+});
+test('A/B across providers, first rejection routes back to B then new independent review', async () => {
+  const { s, submit } = fixture();
+  const id = submit({
+    ...direct,
+    acceptance: { ...direct.acceptance, criteria: 'exact-match rule' },
+    steps: [{ role: 'research', runtime: 'claude' }, { role: 'implement' }, { role: 'review' }],
+  });
+  await drive(s, (role, input) => {
+    assert.match(input, /exact-match rule|unchecked edge/);
+    if (role === 'research') return { status: 'done', report: 'example.txt:1 constraints, open question' };
+    if (role === 'review') return { status: 'reject', report: 'unchecked edge case' };
+    assert.match(input, /constraints|unchecked edge/);
+    return claim();
+  });
+  assert.equal(s.goal(id).state, 'STAGNATED');
+  assert.deepEqual(roles(s), ['research', 'implement', 'review', 'implement', 'review']);
+  assert.equal(trials(s)[0].provider, 'claude');
+  assert.notEqual(trials(s)[2].session, trials(s)[4].session);
+  assert.equal(s.goal(id).p.commit, undefined);
+});
+test('required review pauses for quota and requires fresh preflight, reserved call budget stops early', async () => {
+  const { s, submit } = fixture();
+  const a = submit({ ...direct, risk: 'high', policy: { maxCalls: 1 } });
+  await drive(s, () => assert.fail('no budget'));
+  assert.equal(s.goal(a).state, 'EXHAUSTED');
+  const id = submit({ ...direct, review: true });
+  const run = fake(() => claim());
+  await drive(s, null, async (r, ...args) => {
+    if (r.step.role !== 'review') return run(r, ...args);
+    const wait = {
+      state: 'WAITING_QUOTA',
+      reset: Date.now() + 60000,
+      reason: 'at threshold',
+      at: Date.now(),
+    };
+    args[0](wait);
+    return wait;
+  });
+  assert.equal(s.goal(id).state, 'WAITING_QUOTA');
+  s.control(id, 'resume');
+  await drive(s, (role) => {
+    assert.equal(role, 'review');
+    return { status: 'done', report: 'checked diff and intent' };
+  });
+  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.equal(s.db.prepare("SELECT count(*) AS n FROM events WHERE kind='preflight'").get().n, 3);
+});
+test('iterate resets strategy once on repeated failed measurements then stops', async () => {
   const { s, submit } = fixture();
   const id = submit({ ...direct, route: 'iterate' });
-  let calls = 0;
-  await drive(s, (role, input) => {
-    if (role === 'A') {
-      const a = plan('one', { b_autonomy: '' });
-      if (!calls++) a.batch[0].metric = '0.answer.txt,unknown';
-      return a;
-    }
-    if (role === 'B') {
-      assert.match(input, /Implement the plan exactly/);
-      return claim('verified', 'one');
-    }
-    return review(s.goal(id).p.current.id);
+  await drive(s, (role) =>
+    role === 'research' ? { status: 'done', report: 'try a different approach' } : claim('wrong'),
+  );
+  assert.equal(s.goal(id).state, 'STAGNATED');
+  assert.deepEqual(roles(s), ['research', 'implement', 'implement', 'research', 'implement', 'implement']);
+  assert.equal(s.goal(id).p.commit, undefined);
+});
+test('register commands in project only, reject old checks, paths, links and unauthorized provider settings', () => {
+  const { submit, home } = fixture();
+  for (const path of [
+    '../file',
+    'c:/outside',
+    'x\\..\\y',
+    '.env',
+    'auth.json',
+    'NUL.txt',
+    '.git/config',
+    'x/../a',
+    'private.pem',
+    'a:b',
+  ])
+    assert.throws(() => safePath(path));
+  assert.throws(() => submit({ ...direct, checks: [] }), /acceptance.commands/);
+  assert.throws(() => submit({ ...direct, acceptance: { commands: ['python -c evil'] } }));
+  assert.throws(() => submit({ ...direct, acceptance: { commands: ['unregistered'] } }), /unregistered/);
+  assert.throws(() => submit({ ...direct, policy: { checks: {} } }));
+  assert.throws(() => submit({ ...direct, files: ['tests/answer.txt'] }));
+  assert.throws(() => submit({ ...direct, runtime: 'claude', model: 'claude-fable-5' }));
+  assert.throws(() => submit({ ...direct, runtime: 'claude', policy: { providers: ['codex'] } }));
+  const target = join(home, 'testdir');
+  mkdirSync(target);
+  symlinkSync(target, join(home, 'alias'), 'junction');
+  assert.throws(() => checkedPath(home, 'alias/test'), /link/);
+});
+test('protected, staged, ignored, linked and injected files cannot reach publication', async () => {
+  const { s, submit, repo } = fixture();
+  const git = (tree, ...args) =>
+    execFileSync('git', ['-c', 'core.hooksPath=NUL', ...args], { cwd: tree, stdio: 'pipe' });
+  for (const action of [
+    (tree) => writeFileSync(join(tree, 'example.txt'), 'replaced'),
+    (tree) => {
+      writeFileSync(join(tree, 'answer.txt'), 'staged');
+      git(tree, 'add', 'answer.txt');
+    },
+    (tree) => {
+      git(tree, 'update-index', '--skip-worktree', 'example.txt');
+      writeFileSync(join(tree, 'example.txt'), 'changed');
+    },
+    (tree) => {
+      writeFileSync(join(tree, '.gitignore'), 'hidden');
+      writeFileSync(join(tree, 'hidden'), 'shadow');
+    },
+    (tree) => symlinkSync(repo, join(tree, 'link'), 'junction'),
+    (tree) => linkSync(join(repo, 'answer.txt'), join(tree, 'alias.txt')),
+    (tree) => writeFileSync(join(tree, '.git'), 'gitdir: ../untrusted', { flag: 'r+' }),
+  ]) {
+    const id = submit();
+    await drive(s, (_role, _p, _signal, r) => {
+      action(r.tree);
+      return claim();
+    });
+    assert.equal(s.goal(id).state, 'BLOCKED', s.goal(id).reason);
+    assert.equal(s.goal(id).p.commit, undefined);
+    assert.ok(trials(s).at(-1).usage, String(action) + ' ' + s.goal(id).reason);
+  }
+});
+test('sandbox failure blocks with no fallback and no host side effects', async () => {
+  const { s, submit, root } = fixture();
+  const canary = join(root, 'canary.txt');
+  const id = submit();
+  await drive(
+    s,
+    () => claim(),
+    undefined,
+    async (tree) =>
+      sandbox(
+        tree,
+        ['node', '-e', 'require("fs").writeFileSync(' + JSON.stringify(canary) + ',"oops")'],
+        [],
+        1000,
+        new AbortController().signal,
+        join(root, 'missing-sandbox.exe'),
+      ),
+  );
+  assert.equal(s.goal(id).state, 'BLOCKED');
+  assert.match(s.goal(id).reason, /sandbox failed/);
+  assert.equal(existsSync(canary), false);
+});
+test('lost dispatch with partial edits never replays or publishes changes', async () => {
+  const { s, submit, git } = fixture();
+  const id = submit();
+  await drive(s, null, async (r, audit, dispatch) => {
+    audit({ state: 'READY', at: Date.now(), reason: 'test' });
+    dispatch();
+    writeFileSync(join(r.tree, 'answer.txt'), 'partial');
+    const g = s.goal(id);
+    g.pid = 0;
+    g.owner = 'crashed';
+    g.heartbeat = 1;
+    s.save(g);
+    throw Error('runner crashed');
   });
-  assert.equal(s.goal(id).state, 'COMPLETED', s.goal(id).reason);
-  assert.deepEqual(roles(s), ['A', 'A', 'B', 'review']);
+  tick(s, () => assert.fail('no replay'));
+  assert.equal(s.goal(id).state, 'BLOCKED');
+  assert.equal(s.goal(id).p.commit, undefined);
+  assert.equal(git('rev-parse', 'vmax/' + id + '-v1'), s.goal(id).base);
+});
+test('verification or approval cannot replace the inspected file', async () => {
+  const { s, submit } = fixture();
+  const id = submit();
+  await drive(
+    s,
+    () => claim(),
+    undefined,
+    async (...args) => {
+      const result = await check(...args);
+      writeFileSync(join(args[0], 'answer.txt'), 'different');
+      return result;
+    },
+  );
+  assert.equal(s.goal(id).state, 'BLOCKED');
+  assert.equal(s.goal(id).p.commit, undefined);
+});
+test('failed inference keeps known counters and never invents tokens when the provider omits usage', async () => {
+  const { s, submit } = fixture();
+  for (const missing of [false, true]) {
+    const id = submit();
+    await drive(s, null, async (r, audit, dispatch, record) => {
+      audit({ state: 'READY', at: Date.now(), reason: 'simulation' });
+      dispatch();
+      const usage = missing ? null : { input_tokens: 10, cached_input_tokens: 0, output_tokens: 2 };
+      const result = {
+        report: 'invalid response',
+        failure: 'provider error',
+        items: {},
+        total: usage,
+        usage,
+      };
+      record(result);
+      return result;
+    });
+    assert.equal(s.goal(id).state, 'BLOCKED');
+    const row = trials(s).at(-1);
+    assert.equal(row.weighted, missing ? null : 20);
+    assert.equal(row.usage === null, missing);
+  }
 });

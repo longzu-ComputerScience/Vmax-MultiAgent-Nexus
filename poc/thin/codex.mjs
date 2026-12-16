@@ -5,7 +5,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { cleanEnv, codexArgs, discover, preflight } from '../../src/adapters.ts';
+import { cleanEnv, discover, preflight } from '../../src/adapters.ts';
 
 export const MODEL = 'gpt-6.2-sol';
 // Published credit rates for gpt-6.2-sol (input 50, cached 2.5, output 250 per 1M). Expressed as uncached-input equivalents.
@@ -18,8 +18,12 @@ const off = (...names) => names.flatMap((n) => ['--disable', n]);
 const headless = off('apps', 'plugins', 'computer_use', 'browser_use', 'image_generation', 'multi_agent', 'remote_control');
 
 export const profiles = {
-  // Flags used by the current MVP (src/adapters.ts), without its output schema.
-  mvp: () => codexArgs('SCHEMA').filter((a, i, all) => !['--output-schema', 'SCHEMA', '-', 'exec', '--skip-git-repo-check'].includes(a)).concat(['-m', MODEL, ...c('service_tier="default"')]),
+  // Freeze the 0.1 control arm here. Production no longer exports a tool-less MVP profile.
+  mvp: () => ['--ignore-user-config', '--ephemeral', '--json', '-s', 'read-only',
+    ...c('model_provider="openai"'), ...c('web_search="disabled"'), ...c('chatgpt_base_url="https://chatgpt.com/backend-api"'),
+    ...off('apps', 'plugins', 'hooks', 'shell_tool', 'unified_exec', 'computer_use', 'browser_use', 'image_generation',
+      'multi_agent', 'multi_agent_v2', 'memories', 'view_image', 'js_repl', 'code_mode', 'remote_control'),
+    ...c('windows.sandbox="elevated"'), ...c('project_doc_max_bytes=0'), ...pinned('low')],
   // Proposed: native tools inside the sandbox, user config ignored, unrelated desktop features off.
   native: ({ effort = 'low', sandbox = 'workspace-write' } = {}) => ['--ignore-user-config', '--json', '-s', sandbox, ...pinned(effort), ...c('windows.sandbox="elevated"'), ...headless],
   // Outcome of overhead.mjs: drop connectors and hooks, keep every switch that sits in the shared prompt prefix.

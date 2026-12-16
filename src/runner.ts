@@ -2,11 +2,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ZodError } from 'zod';
-import { infer, type Snapshot } from './adapters.ts';
+import { infer, weighted, type Turn, type Snapshot, type Request } from './adapters.ts';
 import { active, randomId, Store, type Goal } from './store.ts';
-import { authorize, checkedPath, chooseProvider, globalPolicy, hash, redact } from './policy.ts';
-import { applyTurn, next, prompt, releasable, type Outcome } from './workflow.ts';
-import { assertSnapshot, fetchSources, publish, setup, treePath } from './workspace.ts';
+import { authorize, checkedPath, globalPolicy, hash, redact } from './policy.ts';
+import { applyTurn, next, prompt, releasable, stepOf, verified, type Outcome } from './workflow.ts';
+import { assertSnapshot, inspect, publish, setup, treePath } from './workspace.ts';
+import { verifyNative } from './checks.ts';
 import { verify } from './verify.ts';
 
 export function message(e: unknown) {
@@ -26,18 +27,16 @@ function checkPolicy(s: Store, g: Goal) {
   if (project.repo !== g.repo || hash(rights) !== hash(g.p.rights))
     throw Error('policy changed, amend required');
   if (Date.now() >= g.deadline) throw Error('wall budget exhausted');
-  if (g.p.fetchedAt && g.brief.sources.length && Date.now() - g.p.fetchedAt > 30 * 60000)
-    throw Error('sources stale, amend to refresh evidence');
 }
 function checkEvidence(s: Store, g: Goal, scope: string) {
   const rows = s.db
-    .prepare("SELECT id,digest FROM runs WHERE goal=? AND rev=? AND state='RETURNED'")
-    .all(g.id, g.rev);
+    .prepare("SELECT id,digest,rev FROM runs WHERE goal=? AND rev BETWEEN ? AND ? AND state='RETURNED'")
+    .all(g.id, g.p.native ? Number(g.p.key.split('-v')[1]) : g.rev, g.rev);
   for (const r of rows) {
     try {
       const path = checkedPath(s.home, 'runs/' + r.id + '/evidence.json');
       const entry = JSON.parse(readFileSync(path, 'utf8'));
-      if (entry.scope === scope && hash(entry) === r.digest) continue;
+      if ((r.rev !== g.rev || entry.scope === scope) && hash(entry) === r.digest) continue;
     } catch {
       // A missing or unreadable record invalidates this revision as well.
     }
@@ -47,24 +46,45 @@ function checkEvidence(s: Store, g: Goal, scope: string) {
 function scopeOf(g: Goal) {
   return hash([g.id + '-v' + g.rev, g.brief, g.base, g.p.rights.digest]);
 }
-export async function reverify(s: Store, g: Goal) {
-  if (g.state !== 'COMPLETED' || !releasable(g.p)) throw Error('completed revision required');
-  const scope = scopeOf(g);
+
+export async function reverify(s: Store, g: Goal, verifyChecks = verifyNative) {
+  if (g.state !== 'COMPLETED') throw Error('completed revision required');
+  const scope = scopeOf(g),
+    p = g.p;
   checkEvidence(s, g, scope);
-  if (g.p.route === 'research') {
-    const { plan, sources, files } = g.p;
-    if (hash({ scope, plan, sources, files }) !== g.p.current!.id) throw Error('changed citation evidence');
-    return { id: g.id, archived: true, verification: g.p.current };
+  if (!p.native) {
+    const old = g as any;
+    if (p.route === 'research') {
+      const { plan, sources, files } = old.p;
+      if (hash({ scope, plan, sources, files }) !== p.current!.id) throw Error('changed citation evidence');
+      return { id: g.id, archived: true, verification: p.current };
+    }
+    assertSnapshot(treePath(s.home, g.id + '-v' + g.rev), p.commit!, old.p.files, old.brief);
+    return {
+      id: g.id,
+      commit: p.commit,
+      original: p.current!.id,
+      verification: await verify(old.p.files, old.brief.checks, scope),
+    };
   }
-  const tree = treePath(s.home, g.id + '-v' + g.rev);
-  assertSnapshot(tree, g.p.commit!, g.p.files, g.brief);
-  const v = await verify(g.p.files, g.brief.checks, scope);
-  return { id: g.id, commit: g.p.commit, original: g.p.current!.id, verification: v };
+  if (!releasable(p)) throw Error('unverified revision');
+  const r = authorize(globalPolicy(s.home), s.project(g.project).policy, g.brief);
+  if (hash(r) !== hash(p.rights)) throw Error('policy changed');
+  if (p.route === 'research') return { id: g.id, archived: true, verification: p.current, answer: p.answer };
+  const tree = treePath(s.home, p.key);
+  const clean = () => {
+    if (inspect(tree, g.repo, p.key, p.commit!, r).changes.length) throw Error('dirty committed worktree');
+  };
+  clean();
+  const v = await verifyChecks(tree, r, p.candidate!.id, scope, new AbortController().signal);
+  clean();
+  return { id: g.id, commit: p.commit, original: p.current!.id, verification: v };
 }
-export async function run(s: Store, id: string, owner: string, invoke = infer) {
+export async function run(s: Store, id: string, owner: string, invoke = infer, verifyChecks = verifyNative) {
   const g = s.goal(id);
   if (g.owner !== owner || g.pid) return;
-  const key = id + '-v' + g.rev;
+  const key = g.p.key,
+    tree = treePath(s.home, key);
   const scope = scopeOf(g);
   const p = g.p,
     b = g.brief;
@@ -103,134 +123,191 @@ export async function run(s: Store, id: string, owner: string, invoke = infer) {
   try {
     s.tx(() => persist());
     mkdirSync(root, { recursive: true });
+
+    const inspectNow = () => inspect(tree, g.repo, key, g.base, p.rights);
+    const unchanged = () => {
+      if (inspectNow().id !== p.candidate?.id) throw Error('stale worktree, inspect diff and amend');
+    };
     while (active.includes(g.state)) {
-      checkPolicy(s, g);
       current();
+      checkPolicy(s, g);
+      if (!p.native) throw Error('0.1 goal archived');
       if (p.stage === 'prepare') {
         s.tx(() => persist(next(p)));
-        p.original = setup(s.home, key, g.repo, g.base, b);
-        p.files = p.original;
-        p.sources = await fetchSources(b.sources, abort.signal);
-        p.fetchedAt = Date.now();
-        if (b.checks.length) p.current = p.baseline = await verify(p.files, b.checks, scope);
-        p.stage = p.route === 'execute' ? 'B' : 'A';
+        setup(s.home, key, g.repo, g.base);
+        p.candidate = inspectNow();
+        if (p.candidate.changes.length) throw Error('unexpected changes before dispatch');
+        p.stage = 'turn';
         s.tx(() => {
-          s.record(g, 'baseline', { base: g.base, verification: p.baseline, sources: hash(p.sources) });
+          s.record(g, 'baseline', { base: g.base, candidate: p.candidate!.id });
           persist(next(p));
         });
         continue;
       }
-      assertSnapshot(treePath(s.home, key), g.base, p.original, b);
+      unchanged();
       checkEvidence(s, g, scope);
       if (p.stage === 'publish') {
         if (!releasable(p)) throw Error('completion evidence missing or inconsistent');
         if (p.route !== 'research') {
+          if (p.rights.approval && !p.approved) {
+            s.tx(() =>
+              persist({
+                state: 'AWAITING_APPROVAL',
+                reason: 'approve verified diff ' + p.current!.id,
+                approval: 'publish',
+              }),
+            );
+            return;
+          }
           g.effect = 'publish';
           s.tx(() => persist(next(p)));
           checkPolicy(s, g);
-          p.commit = publish(s.home, key, g.base, b, p.original, p.files);
+          p.commit = publish(s.home, key, g.repo, g.base, p.rights, p.candidate!);
         }
         g.effect = null;
-        s.tx(() => persist({ state: 'COMPLETED', reason: p.current!.summary }));
+        s.tx(() => {
+          if (p.commit)
+            s.db
+              .prepare("UPDATE runs SET result_commit=? WHERE goal=? AND rev=? AND state='RETURNED'")
+              .run(p.commit, id, g.rev);
+          persist({ state: 'COMPLETED', reason: p.current!.summary });
+        });
         return;
       }
-      const reviews = s.db
-        .prepare("SELECT count(*) AS n FROM runs WHERE goal=? AND rev=? AND role='review'")
-        .get(id, g.rev)!;
-      const reserved = p.rights.review && p.stage !== 'review' ? 1 : 0;
-      if (Number(reviews.n) >= 2) {
-        s.tx(() => persist({ state: 'EXHAUSTED', reason: 'two independent review attempts used' }));
-        return;
+      if (p.stage === 'verify') {
+        g.effect = 'verification';
+        s.tx(() => persist(next(p)));
+        const v = await verifyChecks(tree, p.rights, p.candidate!.id, scope, abort.signal);
+        current();
+        checkPolicy(s, g);
+        unchanged();
+        const out = verified(b, p, v);
+        g.effect = null;
+        s.tx(() => {
+          s.record(g, 'verification', v);
+          persist(out);
+        });
+        continue;
       }
+      const step = stepOf(p),
+        role = step.role,
+        provider = step.runtime;
       if (
-        p.calls + reserved >= p.rights.maxCalls ||
-        (p.rounds.length >= p.rights.maxRounds && p.stage !== 'review')
+        p.calls + p.rights.plan.length - p.index > p.rights.maxCalls ||
+        (p.rounds.length >= p.rights.maxRounds && role !== 'review') ||
+        p.reviews >= 2
       ) {
-        s.tx(() => persist({ state: 'EXHAUSTED', reason: 'call or round budget exhausted' }));
+        s.tx(() => persist({ state: 'EXHAUSTED', reason: 'call, round or review budget exhausted' }));
         return;
       }
-      const role = p.stage;
-      const provider = chooseProvider(p.rights, b, role);
-      const input = prompt(b, p, role);
+      const parent = role === 'review' ? undefined : p.sessions[p.index];
+      const mode = parent ? (p.fork ? 'fork' : 'resume') : 'new';
+      const input = prompt(b, p);
       attempt = randomId();
       const dir = join(root, attempt);
       mkdirSync(dir);
-      const result = await invoke(
+      const request: Request = {
+        tree,
         dir,
-        role,
-        input,
-        p.rights.maxUsage,
-        abort.signal,
-        (snapshot: Snapshot) => {
-          s.tx(() => {
+        step,
+        parent,
+        mode,
+        prompt: input,
+        tools: p.rights.tools,
+        web: p.rights.web,
+        cap: p.rights.maxUsage,
+        deadline: g.deadline,
+        signal: abort.signal,
+      };
+      let before: Snapshot | undefined;
+      const audit = (snapshot: Snapshot, after = false) => {
+        s.tx(() => {
+          if (!after) {
             current();
-            s.record(g, 'preflight', { role, provider, snapshot });
-            s.set('quota', JSON.stringify(snapshot));
-          });
-        },
-        () => {
-          s.tx(() => {
-            current();
-            checkPolicy(s, g);
-            p.calls++;
-            g.effect = 'inference';
-            s.db
-              .prepare('INSERT INTO runs(id,goal,rev,role,provider,started,state) VALUES(?,?,?,?,?,?,?)')
-              .run(attempt, id, g.rev, role, provider, Date.now(), 'RUNNING');
-            s.record(g, 'dispatch', { role, attempt, provider, preferred: b.prefer[role] });
-            persist(next(p));
-          });
-        },
-      );
+            before = snapshot;
+          } else
+            s.db.prepare('UPDATE runs SET quota_after=? WHERE id=?').run(JSON.stringify(snapshot), attempt);
+          s.record(g, after ? 'postflight' : 'preflight', { role, provider, snapshot, attempt });
+          s.set(provider === 'codex' ? 'quota' : 'quotaClaude', JSON.stringify(snapshot));
+        });
+      };
+      const dispatch = () => {
+        if (before?.state !== 'READY') throw Error('missing preflight');
+        unchanged();
+        s.tx(() => {
+          current();
+          checkPolicy(s, g);
+          p.calls++;
+          g.effect = 'inference';
+          s.db
+            .prepare(
+              `INSERT INTO runs(id,goal,rev,role,provider,started,state,mode,session,parent_session,model,effort,promptChars,quota_before)
+            VALUES(?,?,?,?,?,?,'RUNNING',?,?,?,?,?,?,?)`,
+            )
+            .run(
+              attempt,
+              id,
+              g.rev,
+              role,
+              provider,
+              Date.now(),
+              mode,
+              parent?.id ?? null,
+              parent?.id ?? null,
+              step.model,
+              step.effort,
+              input.length,
+              JSON.stringify(before),
+            );
+          // A dispatched session cannot be trusted for another delta until the final counters are known.
+          delete p.sessions[p.index];
+          p.fork = false;
+          s.record(g, 'dispatch', { role, attempt, provider, mode });
+          persist(next(p));
+        });
+      };
+      const recordUsage = (result: Turn) => {
+        s.db
+          .prepare(
+            `UPDATE runs SET usage=?,session_usage=?,weighted=?,report=?,items=?,session=coalesce(?,session) WHERE id=?`,
+          )
+          .run(
+            result.usage ? JSON.stringify(result.usage) : null,
+            result.total ? JSON.stringify(result.total) : null,
+            weighted(step.model, result.usage),
+            result.report.slice(0, 24000),
+            JSON.stringify(result.items),
+            result.session ?? null,
+            attempt,
+          );
+      };
+      const result = await invoke(request, audit, dispatch, recordUsage);
       if ('state' in result) {
         g.due = result.reset ?? 0;
-        g.effect = null;
-        s.tx(() => {
-          s.db.prepare('UPDATE runs SET state=?,ended=? WHERE id=?').run(result.state, Date.now(), attempt);
-          persist({ state: result.state, reason: result.reason });
-        });
+        s.tx(() => persist({ state: result.state, reason: result.reason }));
         attempt = '';
         return;
       }
       current();
       checkPolicy(s, g);
-      s.db
-        .prepare('UPDATE runs SET session=?,usage=?,promptChars=? WHERE id=?')
-        .run(result.session, JSON.stringify(result.usage), result.promptChars, attempt);
-      if (role === 'B')
-        s.tx(() => persist({ state: 'VERIFYING', reason: 'checking independent candidates' }));
-      const out = await applyTurn(b, p, role, result.output, scope);
-      checkPolicy(s, g);
+      if (result.failure || !result.total || !result.session || !result.usage)
+        throw Error(result.failure || 'incomplete result');
+      const candidate = inspectNow();
+      if (role !== 'implement' && candidate.id !== p.candidate?.id)
+        throw Error('read-only step changed files');
+      p.candidate = candidate;
+      if (role !== 'review') p.sessions[p.index] = { id: result.session, usage: result.total, step };
+      const out = applyTurn(b, p, result.report);
+      if (out.state === 'VERIFYING' && !candidate.changes.length) throw Error('no implementation diff');
       const evidence = join(dir, 'evidence.json');
-      const entry = {
-        scope,
-        base: g.base,
-        revision: g.rev,
-        role,
-        ...result,
-        verification: p.current,
-        baseline: p.baseline,
-        sources: role === 'A' ? p.sources : undefined,
-        trials: role === 'B' ? p.experiments.filter((e) => e.round === p.rounds.length) : undefined,
-        out,
-      };
+      const entry = { scope, base: g.base, revision: g.rev, role, mode, ...result, candidate, out };
       writeFileSync(evidence, JSON.stringify(entry, null, 2), { flag: 'wx', flush: true });
       g.effect = null;
       s.tx(() => {
         s.db
-          .prepare(
-            "UPDATE runs SET state='RETURNED',ended=?,session=?,usage=?,promptChars=?,evidence=?,digest=? WHERE id=?",
-          )
-          .run(
-            Date.now(),
-            result.session,
-            JSON.stringify(result.usage),
-            result.promptChars,
-            evidence,
-            hash(entry),
-            attempt,
-          );
-        s.record(g, 'result', { role, attempt, evidence, digest: hash(entry), verification: p.current?.id });
+          .prepare("UPDATE runs SET state='RETURNED',ended=?,evidence=?,digest=? WHERE id=?")
+          .run(Date.now(), evidence, hash(entry), attempt);
+        s.record(g, 'result', { role, attempt, evidence, digest: hash(entry), candidate: candidate.id });
         persist(out);
       });
       attempt = '';

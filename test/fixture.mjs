@@ -1,27 +1,24 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { Store } from '../dist/store.js';
+import { verifyNative } from '../dist/checks.js';
 import { run } from '../dist/runner.js';
 import { tick } from '../dist/daemon.js';
 
-export const source = 'https://www.rfc-editor.org/rfc/rfc2606.txt';
-export const policy = { read: ['example.txt'], write: ['answer.txt', 'double.js'], sources: [source] };
+export const policy = {
+  native: true,
+  write: ['answer.txt', 'double.js'],
+  checks: { match: { argv: ['node', '-v'] } },
+};
 export const direct = {
   objective: 'Replace answer.txt with exactly the text verified, without a newline.',
-  risk: 'routine',
-  route: 'execute',
   files: ['answer.txt'],
-  checks: [{ kind: 'equals', path: 'answer.txt', value: 'verified' }],
+  acceptance: { commands: ['match'] },
 };
-export const research = {
-  objective: 'What are the reserved top-level domains in RFC 2606? Cite the supplied text.',
-  route: 'research',
-  sources: [source],
-  policy: { maxCalls: 3 },
-};
+export const research = { objective: 'What is in example.txt?', route: 'research' };
 export function fixture(root = mkdtempSync(join(tmpdir(), 'vmax-test-'))) {
   const repo = join(root, 'repo'),
     home = join(root, 'hub');
@@ -56,37 +53,37 @@ export function fixture(root = mkdtempSync(join(tmpdir(), 'vmax-test-'))) {
   const submit = (b = direct, key = randomUUID()) => s.submit('scratch', key, b).id;
   return { root, repo, home, s, git, submit };
 }
-export const claim = (content = 'verified', id = 'direct', path = 'answer.txt') => ({
-  observations: 'completed',
-  blockers: '',
-  experiments: [
-    {
-      id,
-      status: 'done',
-      what_was_done: 'candidate',
-      metrics: [],
-      deviation: '',
-      files: [{ path, content }],
-    },
-  ],
-});
-export const review = (id, ok = true) => ({
-  verdict: ok ? 'accept' : 'reject',
-  intent_met: ok,
-  concerns: ok ? [] : ['setup outside timer'],
-  evidence: ['checked candidate and cold cost'],
-  verificationId: id,
-});
+
+export const claim = (content = 'verified') => ({ content, status: 'done', report: 'completed' });
 export function fake(fn) {
-  return async (_dir, role, input, _cap, signal, audit, dispatch) => {
+  return async (r, audit, dispatch, record) => {
     audit({ state: 'READY', reason: 'simulation', at: Date.now() });
     dispatch();
-    const output = await fn(role, input, signal);
-    return { output, session: randomUUID(), usage: {}, promptChars: input.length };
+    const { content, ...out } = await fn(r.step.role, r.prompt, r.signal, r);
+    if (content !== undefined) writeFileSync(join(r.tree, 'answer.txt'), content);
+    const usage = { input_tokens: 14, cached_input_tokens: 3, output_tokens: 5 };
+    const total = { ...usage };
+    if (r.parent) for (const k of Object.keys(total)) total[k] += r.parent.usage[k];
+    const result = {
+      session: r.mode === 'resume' ? r.parent.id : randomUUID(),
+      usage,
+      total,
+      report: JSON.stringify(out),
+      items: {},
+    };
+    record(result);
+    return result;
   };
 }
-export async function drive(s, fn, invoke = fake(fn)) {
+export function check(...args) {
+  return verifyNative(...args, async (tree) => ({
+    exit: readFileSync(join(tree, 'answer.txt'), 'utf8') === 'verified' ? 0 : 1,
+    stdout: '',
+    stderr: 'expected verified',
+  }));
+}
+export async function drive(s, fn, invoke = fake(fn), verify = check) {
   const calls = [];
-  tick(s, (id, owner) => calls.push(run(s, id, owner, invoke)));
+  tick(s, (id, owner) => calls.push(run(s, id, owner, invoke, verify)));
   await Promise.all(calls);
 }

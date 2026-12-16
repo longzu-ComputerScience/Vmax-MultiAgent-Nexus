@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { join, relative, isAbsolute, matchesGlob } from 'node:path';
-import { restrictions, type Brief, type Policy, type Role } from './contracts.ts';
+import { restrictions, type Brief, type Policy, type Provider } from './contracts.ts';
 
 export function hash(data: unknown) {
   return createHash('sha256').update(JSON.stringify(data)).digest('hex');
@@ -17,14 +17,21 @@ export function requireSafeText(s: string) {
   return s;
 }
 export function localPath(value: string) {
+  if (/(?:^|[\\/])(?:\.codex|\.claude|\.aws|\.ssh|\.gnupg|\.azure)(?:[\\/]|$)/i.test(value))
+    throw Error('private settings directory is outside Hub scope');
   if (!isAbsolute(value) || (process.platform === 'win32' && !/^[a-z]:[\\/][^:]*$/i.test(value)))
     throw Error('local absolute path required');
   return value;
 }
 export function safePath(path: string) {
+  const skill = /^(?:\.claude|\.codex)\/skills\//i.test(path);
   for (const part of path.split('/')) {
+    if (skill && (part === '.claude' || part === '.codex') && path.startsWith(part + '/')) continue;
     if (
-      !/^[a-zA-Z0-9_][a-zA-Z0-9_. -]*$/.test(part) ||
+      !/^[.a-zA-Z0-9_][a-zA-Z0-9_. -]*$/.test(part) ||
+      /^(?:\.git|\.env.*|\.ssh|\.aws|\.npmrc|\.pypirc|\.netrc|\.mcp\.json|\.gitmodules|\.gitconfig|\.codex|\.claude)$/i.test(
+        part,
+      ) ||
       /[ .]$/.test(part) ||
       Object.hasOwn(Object.prototype, part) ||
       /^(?:con|nul|prn|aux|com\d|lpt\d)(?:\.|$)/i.test(part) ||
@@ -54,98 +61,112 @@ export function checkedPath(root: string, path: string) {
   }
   return p;
 }
-export function publicUrl(value: string) {
-  const url = new URL(value);
-  if (
-    ![
-      'nodejs.org',
-      'developer.mozilla.org',
-      'code.claude.com',
-      'learn.chatgpt.com',
-      'www.rfc-editor.org',
-      'docs.python.org',
-      'www.typescriptlang.org',
-      'www.w3.org',
-    ].includes(url.hostname) ||
-    url.protocol !== 'https:' ||
-    url.username ||
-    url.password ||
-    url.port ||
-    url.search ||
-    url.hash ||
-    url.href !== value ||
-    !/^\/[a-zA-Z0-9_./-]+$/.test(url.pathname)
-  )
-    throw Error('unsupported public source');
-  return value;
-}
 export function globalPolicy(home: string) {
   const p = join(home, 'policy.json');
   return restrictions.parse(existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : {});
 }
+
+export function pattern(path: string) {
+  if (path === '**') return path;
+  safePath(path.endsWith('/**') ? path.slice(0, -3) : path);
+  return path;
+}
+function matches(file: string, paths: string[]) {
+  const path = file.toLowerCase();
+  return paths.some(
+    (v) =>
+      matchesGlob(path, v.toLowerCase()) ||
+      (v.endsWith('/**') && path.startsWith(v.slice(0, -2).toLowerCase())),
+  );
+}
+export function writable(path: string, r: Rights) {
+  safePath(path);
+  if (
+    !r.write.every((list) => matches(path, list)) ||
+    /(^|\/)(tests?|eval|benchmarks?|test[_.-].*|bench[_.-].*|.*\.(?:spec|test)\..*|package(-lock)?\.json|.*config\..*|agents\.md|claude\.md|.*\.(?:cmd|bat|ps1)|\..*)($|\/)/i.test(
+      path,
+    ) ||
+    r.protected.some((v) => matches(path, [v]) || path.toLowerCase().startsWith(v.toLowerCase() + '/'))
+  )
+    throw Error('protected or unauthorized file ' + path);
+}
 export function authorize(global: Policy, project: Policy, b: Brief) {
   const layers = [global, project, b.policy];
-  const route = b.route ?? (!b.files.length ? 'research' : b.risk === 'routine' ? 'execute' : 'iterate');
-  const research = route === 'research';
-  if (research && (b.files.length || b.checks.length || !(b.sources.length || b.context.length)))
-    throw Error('research requires sources or context and no write scope');
-  if (
-    !research &&
-    (!b.files.length ||
-      !b.checks.length ||
-      b.files.some((f) => !b.checks.some((c) => c.path === f)) ||
-      b.checks.some((c) => !b.files.includes(c.path)))
-  )
-    throw Error('each editable file needs acceptance checks');
-  const reads = [...new Set([...b.files, ...b.context])];
-  if (new Set(reads.map((f) => f.toLowerCase())).size !== reads.length) throw Error('path alias');
-  for (const f of reads) {
-    safePath(f);
-    if (
-      ![...(project.read ?? []), ...(project.write ?? [])].includes(f) ||
-      layers.some((p) => p.read && p !== project && !p.read.includes(f))
-    )
-      throw Error('read outside policy');
-  }
-  for (const f of b.files) {
-    const lower = f.toLowerCase();
-    if (
-      !project.write?.includes(f) ||
-      layers.some((p) => p.write && !p.write.includes(f)) ||
-      /(^|\/)(tests?|eval|benchmarks?|test[_.-].*|bench[_.-].*|.*\.(?:spec|test)\..*|package(-lock)?\.json|.*config\..*|agents\.md|claude\.md|.*\.(?:cmd|bat|ps1))($|\/)/i.test(
-        f,
-      ) ||
-      layers.some((p) =>
-        p.protected?.some((v) => {
-          const pattern = v.toLowerCase().replaceAll('\\', '/');
-          return matchesGlob(lower, pattern) || lower.startsWith(pattern + '/');
-        }),
-      )
-    )
-      throw Error('protected or unauthorized file');
-  }
-  for (const v of b.sources) {
-    if (!project.sources?.includes(publicUrl(v)) || layers.some((p) => p.sources && !p.sources.includes(v)))
-      throw Error('source outside policy');
-  }
+  if (global.checks || global.tools) throw Error('checks and tools are project-only policy settings');
+  if (!project.native || global.native === false || layers.some((p) => p.read || p.sources))
+    throw Error(
+      'native worktree needs explicit native:true project and no legacy read/source restrictions. Register a trusted project separately',
+    );
   const cap = (key: 'maxCalls' | 'maxRounds' | 'minutes' | 'maxUsage', max: number) =>
     Math.min(max, ...layers.map((p) => p[key] ?? max));
-  const providers = (['codex', 'claude'] as const).filter((provider) =>
-    layers.every((p) => !p.providers || p.providers.includes(provider)),
-  );
-  if (!providers.length) throw Error('no allowed provider');
-  const complex =
-    b.risk !== 'routine' ||
-    route !== 'execute' ||
-    b.files.length > 1 ||
-    b.checks.some((c) => c.kind !== 'equals') ||
-    /optimi|performance|benchmark|accuracy|security|machine learning|\bml\b|tối ưu|hiệu năng|bảo mật/i.test(
-      b.objective,
+  for (const dir of project.tools ?? [])
+    if (realpathSync(dir) !== dir || !lstatSync(dir).isDirectory())
+      throw Error('project tool directory changed');
+  const web = project.web === true && layers.every((p) => p.web !== false);
+  if (b.steps && b.route) throw Error('choose steps or route');
+  const route = b.route ?? 'execute';
+  const steps: NonNullable<Brief['steps']> =
+    b.steps?.slice() ??
+    (route === 'research'
+      ? [{ role: 'research' }]
+      : route === 'execute'
+        ? [{ role: 'implement' }]
+        : [{ role: 'research' }, { role: 'implement' }]);
+  const review = b.review || b.risk === 'high' || steps.some((s) => s.role === 'review');
+  if (review && !steps.some((s) => s.role === 'review')) steps.push({ role: 'review' });
+  if (!/^(research,)?implement(,review)?$|^research(,review)?$/.test(steps.map((s) => s.role).join(',')))
+    throw Error('steps must be ordered research, implement, review with no duplicates');
+  const plan = steps.map((step) => {
+    const runtime: Provider = step.runtime ?? b.runtime ?? 'codex';
+    if (!layers.every((p) => !p.providers || p.providers.includes(runtime)))
+      throw Error('provider outside policy');
+    const model =
+      step.model ??
+      (runtime === (b.runtime ?? 'codex') ? b.model : undefined) ??
+      (runtime === 'codex' ? 'gpt-6.2-sol' : 'claude-sonnet-5-5');
+    const effort = step.effort ?? b.effort ?? 'medium';
+    if (
+      runtime === 'codex'
+        ? !['gpt-6.2-sol', 'gpt-6-luna'].includes(model)
+        : model !== 'claude-sonnet-5-5' || effort === 'xhigh'
+    )
+      throw Error('unsupported subscription model or effort');
+    return { ...step, runtime, model, effort };
+  });
+  const research = !plan.some((s) => s.role === 'implement');
+  const commands = b.acceptance.commands.map((id) => {
+    if (!project.checks || !Object.hasOwn(project.checks, id))
+      throw Error('unregistered acceptance command ' + id);
+    return { id, ...project.checks[id] };
+  });
+  const files = b.files.length ? b.files : (project.write ?? []);
+  if (research ? b.files.length || commands.length : !files.length || !commands.length)
+    throw Error(
+      'implementation needs write scope and registered acceptance.commands, research accepts neither',
     );
-  return {
-    route,
-    providers,
-    review: complex,
+  files.forEach(pattern);
+  const write = [
+    files,
+    project.write ?? [],
+    ...[global, b.policy].flatMap((p) => (p.write ? [p.write] : [])),
+  ];
+  const rights = {
+    plan,
+    route: research
+      ? 'research'
+      : b.route === 'iterate'
+        ? 'iterate'
+        : plan[0].role === 'research'
+          ? 'research_execute'
+          : 'execute',
+    web,
+    review,
+    commands,
+    tools: project.tools ?? [],
+    write,
+    protected: [...layers.flatMap((p) => p.protected ?? []), ...b.acceptance.protected].map((v) =>
+      v.replaceAll('\\', '/'),
+    ),
     approval: layers.some((p) => p.approval),
     maxCalls: cap('maxCalls', 12),
     maxRounds: cap('maxRounds', 6),
@@ -153,12 +174,9 @@ export function authorize(global: Policy, project: Policy, b: Brief) {
     maxUsage: cap('maxUsage', 80),
     digest: hash(layers),
   };
+  if (!research) for (const f of files) if (!f.includes('*')) writable(f, rights);
+  if (b.session === 'fork' && plan[0].runtime !== 'codex') throw Error('only Codex supports fork');
+  return rights;
 }
 export type Rights = ReturnType<typeof authorize>;
-export function chooseProvider(rights: Rights, b: Brief, role: Role) {
-  // Claude currently cannot attest the billing source before the first token.
-  const requested = b.prefer[role];
-  if (requested && !rights.providers.includes(requested)) throw Error('provider outside policy');
-  if (rights.providers.includes('codex')) return 'codex';
-  throw Error('Claude paused: no pre-inference subscription and overage attestation');
-}
+export type Step = Rights['plan'][number];

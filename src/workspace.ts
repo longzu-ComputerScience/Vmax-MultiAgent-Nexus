@@ -1,13 +1,22 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readdirSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { cleanEnv } from './adapters.ts';
-import { checkedPath, hash, inside, requireSafeText, publicUrl } from './policy.ts';
-import type { Brief, Files } from './contracts.ts';
+import { checkedPath, hash, inside, requireSafeText, safePath, writable, type Rights } from './policy.ts';
+import { createHash } from 'node:crypto';
+import type { Files } from './contracts.ts';
 
 const gitBin =
   process.platform === 'win32' ? join(process.env.ProgramFiles!, 'Git', 'cmd', 'git.exe') : '/usr/bin/git';
-function git(cwd: string, args: string[], input?: string, index?: string) {
+function git(cwd: string, args: string[], input?: string | Buffer, index?: string) {
   try {
     return execFileSync(
       gitBin,
@@ -18,6 +27,10 @@ function git(cwd: string, args: string[], input?: string, index?: string) {
         'core.hooksPath=NUL',
         '-c',
         'core.fsmonitor=false',
+        '-c',
+        'core.autocrlf=false',
+        '-c',
+        'core.protectNTFS=true',
         '-c',
         'commit.gpgSign=false',
         '-c',
@@ -42,7 +55,7 @@ function git(cwd: string, args: string[], input?: string, index?: string) {
         input,
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
-        timeout: 10000,
+        timeout: 30000,
         maxBuffer: 8 * 1024 * 1024,
       },
     );
@@ -68,115 +81,163 @@ export function head(path: string) {
 export function treePath(home: string, id: string) {
   return join(home, 'worktrees', id);
 }
-export function setup(home: string, id: string, repo: string, base: string, b: Brief) {
-  const tree = treePath(home, id);
-  const branch = 'vmax/' + id;
-  if (!existsSync(tree)) {
-    mkdirSync(dirname(tree), { recursive: true });
-    git(repo, ['worktree', 'add', '--no-checkout', '-b', branch, tree, base]);
-  }
-  if (
-    realpathSync(tree) !== resolve(tree) ||
-    head(tree) !== base ||
-    git(tree, ['symbolic-ref', 'HEAD']).trim() !== 'refs/heads/' + branch
-  )
-    throw Error('worktree mismatch');
-  const scope = [...new Set([...b.context, ...b.files])];
-  const files: Files = Object.create(null);
-  // Materialize only explicitly authorized text blobs. Never run checkout filters
-  // or read ignored/dirty data, credentials and project-local agent settings.
-  for (const f of scope) {
-    const path = checkedPath(tree, f);
-    const entry = git(tree, ['ls-tree', '-z', base, '--', f]);
-    if (!entry && b.files.includes(f)) continue;
-    const match = entry.match(/^(100644|100755) blob ([0-9a-f]+)\t/);
-    if (!match || entry.slice(match[0].length) !== f + '\0')
-      throw Error('missing file or non-regular Git entry: ' + f);
-    if (Number(git(tree, ['cat-file', '-s', match[2]])) > 40000) throw Error('file exceeds scope limit');
-    const value = requireSafeText(git(tree, ['cat-file', 'blob', match[2]]));
-    if (value.includes('\uFFFD')) throw Error('UTF-8 text required');
-    if (!existsSync(path)) {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, value, { flag: 'wx' });
-    }
-    files[f] = value;
-  }
-  git(tree, ['read-tree', base]);
-  const paths = git(tree, ['ls-files', '-z'])
-    .split('\0')
-    .filter((p) => p && !scope.includes(p));
-  if (paths.length) git(tree, ['update-index', '-z', '--skip-worktree', '--stdin'], paths.join('\0') + '\0');
-  assertSnapshot(tree, base, files, b);
-  return files;
+
+export function snapshot(files: Files) {
+  return hash(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)));
 }
-export function assertSnapshot(tree: string, base: string, original: Files, b: Brief) {
+export function assertSnapshot(
+  tree: string,
+  base: string,
+  original: Files,
+  b: { context: string[]; files: string[] },
+) {
   if (realpathSync(tree) !== resolve(tree) || head(tree) !== base) throw Error('stale worktree HEAD');
   for (const f of [...b.context, ...b.files]) {
     const path = checkedPath(tree, f);
-    const current = existsSync(path) ? readFileSync(path, 'utf8') : undefined;
-    if (current !== (Object.hasOwn(original, f) ? original[f] : undefined))
-      throw Error('stale worktree file ' + f);
+    if (
+      (existsSync(path) ? readFileSync(path, 'utf8') : undefined) !==
+      (Object.hasOwn(original, f) ? original[f] : undefined)
+    )
+      throw Error('changed archived worktree');
   }
 }
-export function publish(home: string, id: string, base: string, b: Brief, original: Files, files: Files) {
+function manifest(repo: string, base: string) {
+  const entries = new Map<string, { mode: string; oid: string }>();
+  const names = new Set<string>();
+  for (const line of git(repo, ['ls-tree', '-rz', base]).split('\0').filter(Boolean)) {
+    const m = /^(100644|100755) blob ([a-f0-9]{40,64})\t(.+)$/.exec(line);
+    if (!m || names.has(m[3].toLowerCase())) throw Error('non-regular or aliased Git entry');
+    names.add(m[3].toLowerCase());
+    entries.set(safePath(m[3]), { mode: m[1], oid: m[2] });
+  }
+  return entries;
+}
+function checkGit(repo: string) {
+  const keys = git(repo, ['config', '--name-only', '--list', '--no-includes']);
+  if (
+    /^(filter\.|include|core\.(worktree|attributesfile|sshcommand)|extensions\.worktreeconfig|diff\..*command|remote\..*promisor)/im.test(
+      keys,
+    )
+  )
+    throw Error('unsupported Git configuration, use a clean trusted checkout');
+}
+export function setup(home: string, id: string, repo: string, base: string) {
   const tree = treePath(home, id);
-  assertSnapshot(tree, base, original, b);
-  if (git(tree, ['symbolic-ref', 'HEAD']).trim() !== 'refs/heads/vmax/' + id) throw Error('branch mismatch');
-  const index = join(home, 'runs', id + '.index');
+  checkGit(repo);
+  manifest(repo, base);
+  mkdirSync(dirname(tree), { recursive: true });
+  if (realpathSync(dirname(tree)) !== resolve(dirname(tree))) throw Error('worktree parent link');
+  if (!existsSync(tree)) {
+    git(repo, ['worktree', 'add', '--no-checkout', '-b', 'vmax/' + id, tree, base]);
+    git(tree, ['read-tree', base]);
+    git(tree, ['checkout-index', '--all']);
+  }
+  return tree;
+}
+export type Change = { path: string; mode: string; oid: string | null };
+export type Candidate = { id: string; changes: Change[] };
+function identity(tree: string, repo: string, key: string, base: string) {
+  if (realpathSync(tree) !== resolve(tree) || lstatSync(tree).isSymbolicLink())
+    throw Error('worktree path changed');
+  const ptr = join(tree, '.git');
+  const stat = lstatSync(ptr);
+  if (!stat.isFile() || stat.nlink !== 1 || stat.size > 2048) throw Error('invalid worktree pointer');
+  const work = join(repo, '.git', 'worktrees', key);
+  const line = readFileSync(ptr, 'utf8').trim();
+  if (!line.startsWith('gitdir: ') || resolve(tree, line.slice(8)) !== work || realpathSync(work) !== work)
+    throw Error('worktree metadata mismatch');
+  checkGit(repo);
+  if (git(tree, ['symbolic-ref', 'HEAD']).trim() !== 'refs/heads/vmax/' + key || head(tree) !== base)
+    throw Error('stale worktree HEAD or branch');
+  // Reject even staged-only edits, conflicts and intent-to-add entries.
+  const staged = git(tree, ['ls-files', '--stage', '-z']).split('\0').filter(Boolean);
+  const tracked = manifest(repo, base);
+  if (
+    staged.length !== tracked.size ||
+    staged.some((line) => {
+      const [meta, path] = line.split('\t'),
+        entry = tracked.get(path);
+      return !entry || meta !== entry.mode + ' ' + entry.oid + ' 0';
+    })
+  )
+    throw Error('staged or conflicting changes, leave the index untouched');
+  return tracked;
+}
+function blob(buf: Buffer, base: string) {
+  return createHash(base.length === 40 ? 'sha1' : 'sha256')
+    .update('blob ' + buf.length + '\0')
+    .update(buf)
+    .digest('hex');
+}
+// Read actual bytes, including ignored and untracked files. Git status can hide
+// dirty files under skip-worktree/assume-unchanged or a modified ignore rule.
+export function inspect(tree: string, repo: string, key: string, base: string, r: Rights): Candidate {
+  const tracked = identity(tree, repo, key, base);
+  const changes: Change[] = [];
+  function visit(dir: string) {
+    for (const leaf of readdirSync(join(tree, dir))) {
+      if (!dir && leaf === '.git') continue;
+      const raw = dir ? dir + '/' + leaf : leaf;
+      const skills = /^\.(?:claude|codex)(?:\/skills)?$/i.test(raw);
+      const path = skills ? raw : safePath(raw);
+      const file = join(tree, path);
+      const st = lstatSync(file);
+      if (st.isSymbolicLink() || (st.isFile() && st.nlink !== 1) || !inside(tree, realpathSync(file)))
+        throw Error('link escape blocked');
+      if (st.isDirectory()) {
+        if (skills && !raw.includes('/') && readdirSync(file).some((n) => n !== 'skills'))
+          throw Error('unsupported project runtime settings');
+        visit(path);
+        continue;
+      }
+      if (skills) throw Error('invalid skills path');
+      if (!st.isFile() || st.size > 128 * 1024 * 1024) throw Error('unsupported worktree file');
+      const old = tracked.get(path);
+      tracked.delete(path);
+      const bytes = readFileSync(file),
+        oid = blob(bytes, base);
+      if (old?.oid === oid) continue;
+      writable(path, r);
+      requireSafeText(bytes.toString('utf8'));
+      changes.push({ path, mode: old?.mode ?? '100644', oid });
+    }
+  }
+  visit('');
+  for (const [path, old] of tracked) {
+    writable(path, r);
+    changes.push({ path, mode: old.mode, oid: null });
+  }
+  changes.sort((a, b) => a.path.localeCompare(b.path));
+  return { id: hash([base, changes]), changes };
+}
+export function publish(
+  home: string,
+  key: string,
+  repo: string,
+  base: string,
+  r: Rights,
+  verified: Candidate,
+) {
+  const tree = treePath(home, key);
+  if (inspect(tree, repo, key, base, r).id !== verified.id || !verified.changes.length)
+    throw Error('unverified diff');
+  const index = join(home, 'runs', key + '.index');
   git(tree, ['read-tree', base], undefined, index);
-  const changed = b.files.filter((f) => Object.hasOwn(files, f) && files[f] !== original[f]);
-  if (!changed.length) return base;
-  for (const f of changed) {
-    const mode = git(tree, ['ls-tree', base, '--', f]).startsWith('100755') ? '100755' : '100644';
-    const blob = git(tree, ['hash-object', '-w', '--stdin'], files[f]).trim();
-    git(tree, ['update-index', '--add', '--cacheinfo', mode, blob, f], undefined, index);
+  for (const { path, oid, mode } of verified.changes) {
+    if (!oid) {
+      git(tree, ['update-index', '--force-remove', '--', path], undefined, index);
+      continue;
+    }
+    const data = readFileSync(checkedPath(tree, path));
+    if (git(tree, ['hash-object', '-w', '--stdin'], data).trim() !== oid)
+      throw Error('content changed after verification');
+    git(tree, ['update-index', '--add', '--cacheinfo', mode, oid, path], undefined, index);
   }
   const root = git(tree, ['write-tree'], undefined, index).trim();
-  const commit = git(tree, ['commit-tree', root, '-p', base, '-m', 'VMax goal ' + id]).trim();
-  for (const f of changed) {
-    const path = checkedPath(tree, f);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, files[f], { flag: Object.hasOwn(original, f) ? 'w' : 'wx' });
-    if (readFileSync(path, 'utf8') !== files[f]) throw Error('write verification failed');
-  }
-  git(tree, ['update-ref', 'refs/heads/vmax/' + id, commit, base]);
-  for (const f of changed) {
-    const [mode, , oid] = git(tree, ['ls-tree', commit, '--', f]).split(/[\t ]/);
-    git(tree, ['update-index', '--add', '--cacheinfo', mode, oid, f]);
-  }
-  if (head(tree) !== commit) throw Error('commit verification failed');
+  const commit = git(tree, ['commit-tree', root, '-p', base, '-m', 'VMax goal ' + key]).trim();
+  if (inspect(tree, repo, key, base, r).id !== verified.id) throw Error('changed during publication');
+  git(repo, ['update-ref', '--no-deref', 'refs/heads/vmax/' + key, commit, base]);
+  git(tree, ['read-tree', commit]);
+  if (inspect(tree, repo, key, commit, r).changes.length) throw Error('commit verification failed');
   return commit;
-}
-export async function fetchSources(urls: string[], signal: AbortSignal) {
-  const sources: Files = Object.create(null);
-  for (const url of urls) {
-    const res = await fetch(publicUrl(url), {
-      redirect: 'error',
-      credentials: 'omit',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
-    });
-    if (!res.ok || !res.body || !/^text\/(plain|html|markdown)/.test(res.headers.get('content-type') ?? ''))
-      throw Error('public source unavailable');
-    let size = 0;
-    const chunks: Uint8Array[] = [];
-    for await (const chunk of res.body) {
-      size += chunk.length;
-      if (size > 2_000_000) throw Error('source too large');
-      chunks.push(chunk);
-    }
-    const page = Buffer.concat(chunks).toString();
-    const content = page.match(/<main\b[^>]*>([\s\S]+?)<\/main>/i)?.[1] ?? page;
-    const body = content
-      .replace(/<(script|style|nav)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 12000);
-    if (body.length < 30) throw Error('empty public source');
-    sources[url] = requireSafeText(body);
-  }
-  return sources;
-}
-export function snapshot(files: Files) {
-  return hash(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)));
 }

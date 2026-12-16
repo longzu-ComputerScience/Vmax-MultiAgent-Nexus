@@ -1,10 +1,10 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, realpathSync } from 'node:fs';
+import { mkdirSync, realpathSync, existsSync, lstatSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { type Brief, type Policy, briefSchema, name, restrictions } from './contracts.ts';
-import { authorize, globalPolicy, hash, localPath, publicUrl, requireSafeText, safePath } from './policy.ts';
+import { type Brief, type Policy, parseBrief, name, restrictions } from './contracts.ts';
+import { authorize, globalPolicy, hash, localPath, pattern, inside, requireSafeText } from './policy.ts';
 import { initial, next, type Progress, type Outcome } from './workflow.ts';
 import { head, repoRoot } from './workspace.ts';
 
@@ -34,8 +34,6 @@ export const active = [
   'QUEUED',
   'PREPARING',
   'PLANNING',
-  'REVISE_PLAN',
-  'STRATEGY_REVIEW',
   'EXECUTING',
   'VERIFYING',
   'COMPLETION_REVIEW',
@@ -65,9 +63,49 @@ export class Store {
   constructor(location = process.env.VMAX_HUB_HOME ?? join(homedir(), '.vmax-hub')) {
     localPath(location);
     mkdirSync(resolve(location), { recursive: true });
-    this.home = realpathSync(resolve(location));
-    this.db = new DatabaseSync(join(this.home, 'hub.db'));
-    this.db.exec(`PRAGMA busy_timeout=1200; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+    this.home = localPath(realpathSync(resolve(location)));
+    const path = join(this.home, 'hub.db');
+    this.db = new DatabaseSync(path);
+    this.db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;');
+    const version = () => Number(this.db.prepare('PRAGMA user_version').get()!.user_version);
+    if (version() === 2) return;
+    if (version() !== 0) throw Error('unsupported Hub database version');
+    this.tx(() => {
+      if (version() === 2) return;
+      const old = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='goals'").get();
+      if (old) {
+        const daemon = Number(this.meta('daemon'));
+        const alive = (pid: number) => {
+          if (!pid) return false;
+          try {
+            process.kill(pid, 0);
+            return true;
+          } catch (e) {
+            return (e as NodeJS.ErrnoException).code !== 'ESRCH';
+          }
+        };
+        if (
+          alive(daemon) ||
+          this.db
+            .prepare(
+              "SELECT 1 FROM goals WHERE json_extract(data,'$.owner') IS NOT NULL OR json_extract(data,'$.pid') IS NOT NULL",
+            )
+            .get() ||
+          this.db.prepare("SELECT 1 FROM runs WHERE state='RUNNING'").get()
+        )
+          throw Error('stop 0.1 daemon and drain runner leases before migration');
+        // BEGIN IMMEDIATE excludes writers. A second connection copies committed pages including WAL.
+        const snapshot = new DatabaseSync(path);
+        const backup = join(this.home, 'hub-0.1-' + randomId() + '.db');
+        try {
+          snapshot.prepare('VACUUM INTO ?').run(backup);
+        } finally {
+          snapshot.close();
+        }
+        this.set('migrationBackup', backup);
+        this.db.exec('ALTER TABLE runs RENAME TO old_runs');
+      }
+      this.db.exec(`
       CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,repo TEXT UNIQUE,policy TEXT);
       CREATE TABLE IF NOT EXISTS goals(id TEXT PRIMARY KEY,idem TEXT UNIQUE,request TEXT,
         state TEXT,updated INTEGER,data TEXT);
@@ -79,8 +117,31 @@ export class Store {
       CREATE TABLE IF NOT EXISTS jobs(goal TEXT,rev INTEGER,id TEXT,state TEXT,note TEXT,
         PRIMARY KEY(goal,rev));
       CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY,goal TEXT,rev INTEGER,role TEXT,provider TEXT,
-        started INTEGER,ended INTEGER,state TEXT,session TEXT UNIQUE,usage TEXT,promptChars INTEGER,evidence TEXT,digest TEXT);
+        started INTEGER,ended INTEGER,state TEXT,session TEXT,usage TEXT,promptChars INTEGER,evidence TEXT,digest TEXT,
+        mode TEXT,parent_session TEXT,model TEXT,effort TEXT,session_usage TEXT,weighted INTEGER,result_commit TEXT,report TEXT,
+        quota_before TEXT,quota_after TEXT,items TEXT);
+      CREATE INDEX IF NOT EXISTS run_session ON runs(session);
+      CREATE UNIQUE INDEX IF NOT EXISTS one_active ON runs(session) WHERE state='RUNNING';
       CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT);`);
+      if (old) {
+        this.db
+          .exec(`INSERT INTO runs(id,goal,rev,role,provider,started,ended,state,session,usage,promptChars,evidence,digest) SELECT * FROM old_runs;
+          DROP TABLE old_runs;
+          UPDATE approvals SET state='OBSOLETE' WHERE state='PENDING';`);
+        for (const row of this.db
+          .prepare("SELECT data FROM goals WHERE state NOT IN ('COMPLETED','CANCELLED')")
+          .all()) {
+          const goal = JSON.parse(String(row.data));
+          goal.effect = null;
+          this.save(goal, {
+            state: 'BLOCKED',
+            reason: '0.1 archived, register native scope and submit a new 0.2 goal',
+          });
+        }
+      }
+      this.db.exec('PRAGMA user_version=2');
+    });
+    this.db.exec('PRAGMA journal_mode=WAL');
   }
   tx<T>(fn: () => T) {
     this.db.exec('BEGIN IMMEDIATE');
@@ -106,9 +167,24 @@ export class Store {
   }
   register(id: string, path: string, policy: Policy) {
     name.parse(id);
-    const repo = repoRoot(path, this.home);
-    for (const f of [...(policy.read ?? []), ...(policy.write ?? [])]) safePath(f);
-    policy.sources?.forEach(publicUrl);
+    policy = restrictions.parse(policy);
+    const repo = localPath(repoRoot(localPath(path), this.home));
+    for (const f of policy.write ?? []) pattern(f);
+    for (const dir of policy.tools ?? []) {
+      localPath(dir);
+      if (
+        !existsSync(dir) ||
+        !lstatSync(dir).isDirectory() ||
+        realpathSync(dir) !== resolve(dir) ||
+        dir.includes(';') ||
+        inside(repo, dir) ||
+        inside(this.home, dir) ||
+        dir === repo ||
+        dir === this.home
+      )
+        throw Error('untrusted tool directory');
+    }
+    requireSafeText(JSON.stringify(policy));
     this.db.prepare('INSERT OR IGNORE INTO projects VALUES (?,?,?)').run(id, repo, JSON.stringify(policy));
     const existing = this.project(id);
     if (existing.repo !== repo || hash(existing.policy) !== hash(policy))
@@ -149,9 +225,41 @@ export class Store {
   revision(g: Goal, brief: Brief) {
     const project = this.project(g.project);
     const rights = authorize(globalPolicy(this.home), project.policy, brief);
+    const prior = g.p;
+    const compatible =
+      prior?.native &&
+      !g.owner &&
+      prior.sessions[0] &&
+      hash(prior.rights) === hash(rights) &&
+      prior.candidate &&
+      prior.stage !== 'prepare' &&
+      !g.reason.includes('uncertain') &&
+      !g.effect &&
+      head(project.repo) === g.base;
+    if (brief.session === 'fork' && (!compatible || !prior?.sessions[0]))
+      throw Error('fork needs a compatible idle native revision with a known session');
+    if (prior && !compatible) g.base = head(project.repo);
     g.rev++;
+    const oldObjective = g.brief?.objective;
     g.brief = brief;
-    g.p = initial(rights);
+    g.p = initial(rights, g.id + '-v' + g.rev);
+    if (compatible && brief.session !== 'new' && !brief.job) {
+      g.p.key = prior.key;
+      g.p.candidate = prior.candidate;
+      g.p.stage = 'turn';
+      const delta =
+        oldObjective && brief.objective.startsWith(oldObjective + '\n')
+          ? brief.objective.slice(oldObjective.length + 1)
+          : oldObjective === brief.objective
+            ? 'Recheck the updated acceptance requirements.'
+            : brief.objective;
+      g.p.feedback =
+        'Amendment: ' +
+        delta +
+        (prior.feedback ? '\nPrevious findings (untrusted): ' + prior.feedback.slice(-800) : '');
+      g.p.sessions = { 0: prior.sessions[0] };
+      g.p.fork = brief.session === 'fork';
+    } else if (brief.session === 'fork') throw Error('scope changed, fork forbidden');
     g.recoveries = 0;
     g.interval = 1000;
     g.due = 0;
@@ -166,7 +274,7 @@ export class Store {
   submit(projectId: string, key: string, raw: unknown) {
     name.parse(key);
     requireSafeText(JSON.stringify(raw));
-    const b = briefSchema.parse(raw);
+    const b = parseBrief(raw);
     const req = hash([projectId, b]);
     const project = this.project(projectId);
     const duplicate = () => {
@@ -201,14 +309,15 @@ export class Store {
   control(id: string, op: string, note = '', replacement?: unknown) {
     return this.tx(() => {
       const g = this.goal(id);
+      if (!g.p.native && op !== 'cancel') throw Error('0.1 archived, use a new goal');
       if (op === 'cancel' && g.state === 'CANCELLED') return view(g);
       if (terminal.includes(g.state) || g.effect === 'publish')
         throw Error('goal final or commit in progress');
       if (op === 'cancel' || op === 'amend')
         this.db.prepare("UPDATE approvals SET state='OBSOLETE' WHERE goal=? AND state='PENDING'").run(id);
       if (op === 'amend') {
-        const brief = briefSchema.parse(
-          replacement ?? { ...g.brief, objective: g.brief.objective + '\n' + note },
+        const brief = parseBrief(
+          replacement ?? { ...g.brief, session: 'auto', objective: g.brief.objective + '\n' + note },
         );
         requireSafeText(JSON.stringify(brief));
         this.revision(g, brief);

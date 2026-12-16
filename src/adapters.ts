@@ -1,14 +1,14 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { join, dirname, delimiter } from 'node:path';
 import { createInterface } from 'node:readline';
 import { z } from 'zod';
-import { schemas, type Role } from './contracts.ts';
+import { inside, redact, type Step } from './policy.ts';
 
 // Build from scratch. In particular, no inherited API keys, proxies, NODE_OPTIONS,
 // alternate model endpoints, CODEX_HOME, Git variables or runtime overrides.
-export function cleanEnv() {
+export function cleanEnv(tools: string[] = []) {
   const env: NodeJS.ProcessEnv = {};
   for (const key of [
     'USERPROFILE',
@@ -25,7 +25,28 @@ export function cleanEnv() {
     'HOME',
   ])
     if (process.env[key]) env[key] = process.env[key];
-  env.PATH = process.platform === 'win32' ? join(env.SystemRoot!, 'System32') : '/usr/bin:/bin';
+  const win = process.platform === 'win32';
+  const dirs = win
+    ? [
+        join(env.SystemRoot!, 'System32'),
+        join(env.SystemRoot!, 'System32', 'WindowsPowerShell', 'v1.0'),
+        join(env.ProgramFiles!, 'Git', 'cmd'),
+        dirname(process.execPath),
+        join(env.LOCALAPPDATA!, 'Programs', 'Python', 'Python312'),
+      ]
+    : ['/usr/bin', '/bin'];
+  env.PATH = [...dirs.filter(existsSync), ...tools].join(delimiter);
+  env.PYTHONDONTWRITEBYTECODE = '1';
+  env.PYTEST_ADDOPTS = '-p no:cacheprovider';
+  env.GIT_CONFIG_NOSYSTEM = '1';
+  env.GIT_CONFIG_GLOBAL = win ? 'NUL' : '/dev/null';
+  env.GIT_TERMINAL_PROMPT = '0';
+  env.GIT_ALLOW_PROTOCOL = '';
+  env.GIT_CONFIG_COUNT = '2';
+  env.GIT_CONFIG_KEY_0 = 'core.hooksPath';
+  env.GIT_CONFIG_VALUE_0 = win ? 'NUL' : '/dev/null';
+  env.GIT_CONFIG_KEY_1 = 'core.fsmonitor';
+  env.GIT_CONFIG_VALUE_1 = 'false';
   return env;
 }
 export function discover(provider: 'codex' | 'claude') {
@@ -51,41 +72,6 @@ export function discover(provider: 'codex' | 'claude') {
   }
   throw Error(provider + ' official Windows runtime missing');
 }
-export const claude = {
-  profile(schema: object) {
-    return {
-      env: { ...cleanEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' },
-      args: [
-        '-p',
-        '--safe-mode',
-        '--strict-mcp-config',
-        '--permission-prompts',
-        'none',
-        '--tools',
-        '',
-        '--output-format',
-        'stream-json',
-        '--verbose',
-        '--json-schema',
-        JSON.stringify(schema),
-      ],
-    };
-  },
-  parse(line: string) {
-    const e = JSON.parse(line);
-    if (e.type === 'system' && e.subtype === 'init' && e.apiKeySource !== 'none')
-      throw Error('Claude authentication rejected');
-    if (
-      e.type === 'rate_limit_event' &&
-      (e.rate_limit_info?.isUsingOverage !== false || e.rate_limit_info.overageEnabled !== false)
-    )
-      throw Error('Claude extra usage unsafe');
-    if (e.type === 'result' && e.subtype === 'success' && !e.is_error) return e.structured_output;
-  },
-  preflight() {
-    return { state: 'BLOCKED', reason: 'Claude billing and quota cannot be verified before inference' };
-  },
-};
 const windowSchema = z.object({
   usedPercent: z.number().min(0).max(100),
   windowDurationMins: z.int(),
@@ -111,6 +97,7 @@ export type Snapshot = {
   plan?: string;
   fiveHour?: number;
   weekly?: number;
+  windows?: { kind: string; percent: number; reset: number }[];
   version?: string;
   at: number;
 };
@@ -150,10 +137,23 @@ export function quota(account: unknown, limits: unknown, maxUsage: number): Snap
     r.planType !== a.data.account.planType ||
     r.primary.windowDurationMins !== 300 ||
     r.secondary.windowDurationMins !== 10080 ||
+    [r.primary, r.secondary].some(
+      (w) => w.resetsAt * 1000 <= at || w.resetsAt * 1000 > at + (w.windowDurationMins + 60) * 60000,
+    ) ||
     !(maxUsage > 0 && maxUsage <= 80)
   )
     return { ...blocked, reason: 'unknown quota windows or plan mismatch' };
-  const stats = { at, plan: r.planType, fiveHour: r.primary.usedPercent, weekly: r.secondary.usedPercent };
+  const stats = {
+    at,
+    windows: [r.primary, r.secondary].map((w, i) => ({
+      kind: i ? 'weekly' : 'session',
+      percent: w.usedPercent,
+      reset: w.resetsAt * 1000,
+    })),
+    plan: r.planType,
+    fiveHour: r.primary.usedPercent,
+    weekly: r.secondary.usedPercent,
+  };
   const high = [r.primary, r.secondary].filter((w) => w.usedPercent >= maxUsage);
   if (
     r.spendControlReached ||
@@ -171,32 +171,16 @@ export function quota(account: unknown, limits: unknown, maxUsage: number): Snap
   }
   return { ...stats, state: 'READY', reason: 'ChatGPT, ordinary usage allowed, no credits' };
 }
+
 const locked = [
   '-c',
   'model_provider="openai"',
   '-c',
-  'web_search="disabled"',
-  '-c',
   'chatgpt_base_url="https://chatgpt.com/backend-api"',
-  ...[
-    'apps',
-    'plugins',
-    'hooks',
-    'shell_tool',
-    'unified_exec',
-    'computer_use',
-    'browser_use',
-    'image_generation',
-    'multi_agent',
-    'multi_agent_v2',
-    'memories',
-    'view_image',
-    'js_repl',
-    'code_mode',
-    'remote_control',
-  ].flatMap((k) => ['--disable', k]),
+  '-c',
+  'forced_login_method="chatgpt"',
+  ...['apps', 'plugins', 'remote_control', 'hooks'].flatMap((k) => ['--disable', k]),
 ];
-
 export async function preflight(
   bin: ReturnType<typeof discover>,
   cwd: string,
@@ -239,7 +223,7 @@ export async function preflight(
       child.once('error', () => reject(failure));
       child.once('spawn', resolve);
     });
-    await read(1, 'initialize', { clientInfo: { name: 'vmax-hub', version: '0.1.0' } });
+    await read(1, 'initialize', { clientInfo: { name: 'vmax-hub', version: '0.2.0' } });
     send({ method: 'initialized' });
     const a = await read(2, 'account/read');
     const limits = a?.account?.type === 'chatgpt' ? await read(3, 'account/rateLimits/read') : null;
@@ -252,131 +236,240 @@ export async function preflight(
   }
 }
 
-export type Turn = { output: unknown; session: string; usage: Record<string, number>; promptChars: number };
-export function codexArgs(schemaPath: string) {
-  return [
+export type Usage = {
+  input_tokens: number;
+  cached_input_tokens: number;
+  output_tokens: number;
+  reasoning_output_tokens?: number;
+  cache_write_input_tokens?: number;
+};
+const count = z.int().nonnegative();
+export const usageSchema = z
+  .object({
+    input_tokens: count,
+    cached_input_tokens: count,
+    output_tokens: count,
+    reasoning_output_tokens: count.optional(),
+    cache_write_input_tokens: count.optional(),
+  })
+  .refine(
+    (u) => u.cached_input_tokens <= u.input_tokens && (u.reasoning_output_tokens ?? 0) <= u.output_tokens,
+  );
+export type Session = { id: string; usage: Usage; step: Step };
+export type Request = {
+  tree: string;
+  dir: string;
+  step: Step;
+  mode: 'new' | 'resume' | 'fork';
+  parent?: Session;
+  prompt: string;
+  tools: string[];
+  web: boolean;
+  cap: number;
+  deadline: number;
+  signal: AbortSignal;
+};
+export type Turn = {
+  session?: string;
+  usage: Usage | null;
+  total: Usage | null;
+  report: string;
+  failure?: string;
+  items: Record<string, number>;
+};
+export function account(total: Usage | null, base?: Usage): Usage | null {
+  if (!total) return null;
+  if (!base) return total.input_tokens || total.output_tokens ? total : null;
+  const delta: Record<string, number> = {};
+  for (const key of Object.keys(total) as (keyof Usage)[]) {
+    if (base[key] === undefined) continue;
+    delta[key] = total[key]! - base[key]!;
+  }
+  const u = usageSchema.safeParse(delta);
+  return u.success && (u.data.input_tokens > 0 || u.data.output_tokens > 0) ? u.data : null;
+}
+// Standard credits per 1M input / cached / output, https://learn.chatgpt.com/docs/pricing (2026-12-16).
+export const rates: Record<string, number[]> = {
+  'gpt-6.2-sol': [50, 2.5, 250],
+  'gpt-6-luna': [2.5, 0.25, 12.5],
+};
+export function weighted(model: string, u: Usage | null) {
+  if (!u || !Object.hasOwn(rates, model)) return null;
+  const [i, c, o] = rates[model];
+  return Math.round(
+    u.input_tokens - u.cached_input_tokens + (u.cached_input_tokens * c + u.output_tokens * o) / i,
+  );
+}
+export function codexArgs(r: Request) {
+  const args = [
     'exec',
     '--ignore-user-config',
-    '--ephemeral',
-    '--skip-git-repo-check',
     '--json',
     '-s',
-    'read-only',
+    r.step.role === 'implement' ? 'workspace-write' : 'read-only',
     ...locked,
+    '-m',
+    r.step.model,
     '-c',
-    'forced_login_method="chatgpt"',
+    'model_reasoning_effort="' + r.step.effort + '"',
+    '-c',
+    'service_tier="default"',
     '-c',
     'approval_policy="never"',
     '-c',
     'windows.sandbox="elevated"',
     '-c',
-    'project_doc_max_bytes=0',
-    '-c',
-    'model_reasoning_effort="low"',
-    '--output-schema',
-    schemaPath,
-    '-',
+    'web_search="' + (r.web ? 'cached' : 'disabled') + '"',
+    '-C',
+    r.tree,
   ];
+  if (r.step.role === 'review') args.push('--ephemeral');
+  if (r.mode !== 'new') args.push(r.mode, r.parent!.id);
+  return [...args, '-'];
 }
-function outputSchema(role: Role) {
-  // Codex supports a subset of JSON Schema. Keep all constraints in the local parser.
-  const schema = z.toJSONSchema(schemas[role]);
-  return JSON.stringify(schema, (k, v) =>
-    ['$schema', 'minLength', 'maxLength', 'pattern', 'maxItems', 'minItems'].includes(k) ? undefined : v,
-  );
-}
-export async function infer(
+export async function stream(
+  bin: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
   cwd: string,
-  role: Role,
-  prompt: string,
-  maxUsage: number,
+  input: string,
   signal: AbortSignal,
-  audit: (snapshot: Snapshot) => void,
-  dispatch: () => void,
-): Promise<Turn | Snapshot> {
-  const bin = discover('codex');
-  const schema = join(cwd, 'output.json');
-  writeFileSync(schema, outputSchema(role), { flag: 'wx' });
-  const check = await preflight(bin, cwd, maxUsage, signal);
-  audit(check);
-  if (check.state !== 'READY') return check;
+  ms: number,
+  onEvent: (e: any) => void,
+  interactive = false,
+) {
   signal.throwIfAborted();
-  dispatch();
-  const child = spawn(bin.path, codexArgs(schema), {
-    env: cleanEnv(),
-    cwd,
-    windowsHide: true,
-    stdio: 'pipe',
-  });
-  const abort = () => child.kill();
+  const child = spawn(bin, args, { env, cwd, windowsHide: true, stdio: 'pipe' });
+  let failure = '',
+    bytes = 0;
+  const stop = (reason: string) => {
+    failure ||= reason;
+    child.kill();
+  };
+  const abort = () => stop('cancelled');
+  const timer = setTimeout(() => stop('runtime timeout'), Math.max(1, ms));
   signal.addEventListener('abort', abort, { once: true });
-  const timeout = setTimeout(abort, role === 'review' ? 90000 : 180000);
-  let bytes = 0,
-    session = '',
-    last = '',
-    usage: Record<string, number> | undefined,
-    failure = '',
-    limited = false;
   child.stderr.resume();
-  child.stdin.on('error', abort);
+  child.stdin.on('error', () => stop('runtime input failed'));
   child.stdout.on('data', (chunk) => {
     bytes += chunk.length;
-    if (bytes > 1000000) abort();
+    if (bytes > 64 * 1024 * 1024) stop('provider stream too large');
   });
   const lines = createInterface({ input: child.stdout });
   lines.on('line', (line) => {
     try {
       const e = JSON.parse(line);
-      if (e.type === 'thread.started') session = e.thread_id;
-      if (e.type === 'item.completed' && e.item?.type === 'agent_message') last = e.item.text;
-      if (e.type === 'turn.completed') usage = e.usage;
-      if (e.type === 'turn.failed' || e.type === 'error') failure = 'turn failed';
-      if (failure && /usage_limit_reached|rate_limit_exceeded|usage limit|rate limit/i.test(line)) {
-        limited = true;
-        abort();
-      }
-      if (
-        ['command_execution', 'mcp_tool_call', 'web_search', 'file_change', 'collab_tool_call'].includes(
-          e.item?.type,
-        )
-      ) {
-        failure = 'unexpected tool';
-        abort();
-      }
+      if (typeof e.type !== 'string') throw Error();
+      onEvent(e);
+      if (interactive && e.type === 'result') child.stdin.end();
     } catch {
-      failure = 'invalid provider stream';
-      abort();
+      stop('invalid or unsafe provider event');
     }
   });
   try {
-    const exit = new Promise<number | null>((resolve, reject) => {
-      child.on('error', reject);
-      child.on('close', resolve);
+    const done = new Promise<number | null>((resolve) => {
+      child.once('error', () => resolve(null));
+      child.once('close', resolve);
     });
-    child.stdin.end(prompt);
-    const code = await exit;
-    signal.throwIfAborted();
-    if (limited) {
-      const pause: Snapshot = {
-        state: 'WAITING_QUOTA',
-        reason: 'provider limit during turn',
-        at: Date.now(),
-        reset: Date.now() + 300000,
-      };
-      audit(pause);
-      return pause;
-    }
-    if (code !== 0 || !session || !usage || !last || failure)
-      throw Error('Codex ' + (failure || 'incomplete turn') + ' exit ' + code);
-    let output: unknown;
-    try {
-      output = JSON.parse(last);
-    } catch {
-      throw Error('invalid structured output');
-    }
-    return { output, session, usage, promptChars: prompt.length };
+    if (interactive) child.stdin.write(input);
+    else child.stdin.end(input);
+    const code = await done;
+    return failure || (code !== 0 ? 'provider exit ' + code : '');
   } finally {
-    clearTimeout(timeout);
+    clearTimeout(timer);
     signal.removeEventListener('abort', abort);
+    lines.close();
   }
+}
+async function codex(bin: string, r: Request): Promise<Turn> {
+  let session: string | undefined,
+    report = '',
+    total: Usage | null = null,
+    failure = '',
+    turns = 0;
+  const items: Record<string, number> = Object.create(null);
+  const error = await stream(
+    bin,
+    codexArgs(r),
+    cleanEnv(r.tools),
+    r.tree,
+    r.prompt,
+    r.signal,
+    r.deadline - Date.now(),
+    (e) => {
+      if (e.type === 'thread.started') {
+        if (session) throw Error();
+        session = z.uuid().parse(e.thread_id);
+      }
+      if (e.type === 'item.completed') {
+        const type = e.item.type;
+        items[type] = (items[type] ?? 0) + 1;
+        if (type === 'agent_message') report = redact(z.string().parse(e.item.text));
+      }
+      if (e.type === 'turn.completed') {
+        turns++;
+        total = usageSchema.safeParse(e.usage).data ?? null;
+      }
+      if (e.type === 'turn.failed' || e.type === 'error') {
+        if (e.usage) total = usageSchema.safeParse(e.usage).data ?? null;
+        failure = 'Codex provider error';
+      }
+    },
+  );
+  const usage = account(total, r.parent?.usage);
+  if (
+    !session ||
+    turns !== 1 ||
+    !report ||
+    !usage ||
+    (r.mode === 'resume' && session !== r.parent?.id) ||
+    (r.mode === 'fork' && session === r.parent?.id)
+  )
+    failure ||= 'incomplete Codex turn or inconsistent session counters';
+  return { session, usage, total, report, items, failure: error || failure || undefined };
+}
+export async function gate(
+  step: Step,
+  tree: string,
+  dir: string,
+  cap: number,
+  signal: AbortSignal,
+  web = false,
+) {
+  try {
+    const bin = discover(step.runtime);
+    const snapshot =
+      step.runtime === 'codex'
+        ? await preflight(bin, dir, cap, signal)
+        : await (await import('./claude.ts')).preflightClaude(bin, tree, step, web, cap, signal);
+    return { bin, snapshot };
+  } catch {
+    return {
+      snapshot: {
+        state: 'BLOCKED',
+        at: Date.now(),
+        reason: step.runtime + ' authentication or quota preflight failed',
+      } as Snapshot,
+    };
+  }
+}
+export async function infer(
+  r: Request,
+  audit: (s: Snapshot, after?: boolean) => void,
+  dispatch: () => void,
+  usage: (t: Turn) => void,
+): Promise<Turn | Snapshot> {
+  if (inside(tmpdir(), r.tree)) throw Error('use a private Hub home outside shared temporary storage');
+  const { bin, snapshot } = await gate(r.step, r.tree, r.dir, r.cap, r.signal, r.web);
+  audit(snapshot);
+  if (snapshot.state !== 'READY' || !bin) return snapshot;
+  r.signal.throwIfAborted();
+  dispatch();
+  const result =
+    r.step.runtime === 'codex'
+      ? await codex(bin.path, r)
+      : await (await import('./claude.ts')).inferenceClaude(bin.path, r);
+  usage(result);
+  if (!r.signal.aborted) audit((await gate(r.step, r.tree, r.dir, r.cap, r.signal, r.web)).snapshot, true);
+  return result;
 }

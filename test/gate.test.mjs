@@ -1,94 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessRound, decide, reviewPlan } from '../dist/gate.js';
-import { quota, cleanEnv, claude, codexArgs } from '../dist/adapters.js';
+import { quota, cleanEnv, codexArgs, weighted, account } from '../dist/adapters.js';
 import { verify } from '../dist/verify.js';
-import { review } from './fixture.mjs';
-
-const score = (value, direction = 'maximize', target = 0.7) => ({
-  id: 'v1',
-  candidate: 'rev' + value,
-  passed: true,
-  summary: 'accuracy',
-  measurements: [{ name: 'm', value, target, direction }],
-});
-const assess = (verifyBefore, verifyAfter, extra = {}) =>
-  assessRound({ verifyBefore, verifyAfter, reportReview: { ok: true }, ...extra });
-test('maximize, minimize, boolean and conflicting constraints', () => {
-  assert.ok(assess(score(0.6), score(0.7)).objectiveImproved);
-  assert.ok(assess(score(1, 'minimize'), score(0.6, 'minimize')).objectiveImproved);
-  assert.ok(assess(score(false, 'boolean', true), score(true, 'boolean', true)).objectiveImproved);
-  const before = score(0.6),
-    after = score(0.7);
-  before.measurements.push(...score(1, 'minimize').measurements);
-  after.measurements.push(...score(2, 'minimize').measurements);
-  assert.equal(assess(before, after).productive, false);
-});
-test('self reports, stale, noninformative, duplicate, mismatched verification are not progress', () => {
-  const v = { id: 'v1', candidate: 'rev0.6', novel: true, informative: true, stale: false };
-  for (const delta of [
-    { id: 'other' },
-    { stale: true },
-    { novel: false },
-    { informative: false },
-    { candidate: 'stale' },
-  ])
-    assert.equal(
-      assess(score(0.6), score(0.6), {
-        verified: [{ ...v, ...delta }],
-        report: { experiments: [{ status: 'done', metrics: [1] }] },
-      }).productive,
-      false,
-    );
-  assert.equal(assess(score(0.6), score(0.7), { reportReview: { ok: false } }).productive, false);
-});
-test('invalid intent, review and verification cannot complete', () => {
-  const input = { goal: {}, ledger: {}, verify: score(0.7), budget: { roundsUsed: 1, maxRounds: 3 } };
-  const ok = review('v1');
-  for (const change of [
-    { intent_met: false },
-    { intent_met: undefined },
-    { evidence: [] },
-    { evidence: [' '] },
-    { verificationId: 'old' },
-    { verdict: 'invented' },
-    { verdict: 'accept_with_caveats' },
-    { concerns: ['failure'] },
-  ])
-    assert.equal(decide({ ...input, completionReview: { ...ok, ...change } }).state, 'BLOCKED');
-  for (const change of [
-    { verify: score(0.2) },
-    { reportReview: { ok: false } },
-    { verify: { passed: true } },
-    { budget: { roundsUsed: 3, maxRounds: 3 } },
-  ])
-    assert.notEqual(decide({ ...input, ...change, completionReview: ok }).state, 'COMPLETED');
-});
-test('missing evidence, intra-batch and past duplicates block even mixed batches, justified replication allowed', () => {
-  const e = {
-    id: 'old',
-    hypothesis: 'first unique hypothesis',
-    change: 'original',
-    metric: 'm',
-    decision_rule: 'rule',
-    info_value: 'value',
-  };
-  const fresh = { ...e, id: 'new', hypothesis: 'different method', change: 'vectorization' };
-  const ledger = { experiments: [e] };
-  const p = { decision: 'continue', batch: [fresh], evidence_used: [{ ref: e.id, claim: 'measured' }] };
-  assert.equal(reviewPlan({ ...p, evidence_used: [] }, ledger).accept, false);
-  assert.equal(reviewPlan({ ...p, batch: [fresh, { ...fresh, id: 'another' }] }, ledger).accept, false);
-  assert.equal(reviewPlan({ ...p, batch: [fresh, { ...e, id: 'again' }] }, ledger).accept, false);
-  assert.ok(
-    reviewPlan(
-      { ...p, batch: [{ ...e, id: 'again', repeatOf: 'old', reason: 'reproduce with new seed' }] },
-      ledger,
-    ).accept,
-  );
-});
+import { checkRate, decideClaude, profile } from '../dist/claude.js';
 test('billing: missing auth, extra credits, unknown windows, overage, provider overrides', () => {
   const a = { account: { type: 'chatgpt', planType: 'team' } };
-  const window = { usedPercent: 2, windowDurationMins: 300, resetsAt: (Date.now() / 1000) | 0 };
+  const window = { usedPercent: 2, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 3600 };
   const r = {
     planType: 'team',
     primary: window,
@@ -116,10 +33,15 @@ test('billing: missing auth, extra credits, unknown windows, overage, provider o
   process.env.VMAX_CODEX_PATH = 'dummy';
   for (const key of ['ANTHROPIC_API_KEY', 'OPENAI_BASE_URL', 'VMAX_CODEX_PATH', 'NODE_OPTIONS'])
     assert.equal(cleanEnv()[key], undefined);
-  assert.throws(() => claude.parse('{"type":"system","subtype":"init","apiKeySource":"api"}'));
-  assert.throws(() => claude.parse('{"type":"rate_limit_event","rate_limit_info":{"overageEnabled":true}}'));
-  assert.equal(claude.preflight().state, 'BLOCKED');
-  assert.ok(codexArgs('schema').includes('--ignore-user-config'));
+  assert.throws(() => checkRate({ overageEnabled: true }));
+  assert.equal(check({ primary: { ...window, resetsAt: 10 } }), 'BLOCKED');
+  const args = codexArgs({
+    step: { role: 'implement', model: 'gpt-6.2-sol', effort: 'high' },
+    tree: 'test',
+    mode: 'new',
+  });
+  assert.ok(args.includes('--ignore-user-config') && args.includes('workspace-write'));
+  assert.ok(!args.includes('--ephemeral') && !args.includes('shell_tool'));
 });
 test('isolated JS check measures cold setup and correctness, blocks host access, loops and warm-only tricks', async () => {
   const check = {
@@ -143,4 +65,186 @@ test('isolated JS check measures cold setup and correctness, blocks host access,
     '(()=>{let t=Date.now();while(Date.now()-t<130){};return x=>x*2})()',
   ])
     assert.equal((await evalFn(source)).passed, false);
+});
+const sid = 'f71fd7fd-b14b-4e5f-8227-62142593ce13';
+const start = {
+  type: 'system',
+  subtype: 'init',
+  session_id: sid,
+  apiKeySource: 'none',
+  model: 'claude-sonnet-5-5',
+  tools: ['Read'],
+  mcp_servers: [],
+};
+const login = { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'pro' };
+const end = {
+  type: 'result',
+  subtype: 'success',
+  is_error: false,
+  session_id: sid,
+  duration_api_ms: 0,
+  usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+};
+const rows = ['session', 'weekly_all'].map((kind, i) => ({
+  kind,
+  group: i ? 'weekly' : 'session',
+  percent: 4,
+  is_active: true,
+  resets_at: new Date(Date.now() + (i + 1) * 3600000).toISOString(),
+}));
+const decide = ({
+  init = start,
+  auth = login,
+  limits = rows,
+  extra = { is_enabled: false },
+  result = end,
+  error = '',
+} = {}) => decideClaude(auth, init, { rate_limits: { limits, extra_usage: extra } }, result, error, 70);
+test('Claude gate requires matching subscription and zero API usage, no hooks/MCP/shell', () => {
+  assert.equal(decide().state, 'READY');
+  const p = profile({ role: 'implement', model: start.model, effort: 'medium' }, true);
+  assert.ok(p.args.includes('--strict-mcp-config') && p.args.includes('--setting-sources'));
+  assert.ok(!p.tools.includes('Bash') && p.tools.includes('WebSearch'));
+  assert.ok(p.args.some((a) => a.includes('Read(./**)') && a.includes('Edit(./**)')));
+  for (const opt of [
+    { error: 'exit 1' },
+    { error: 'timeout' },
+    { auth: { ...login, subscriptionType: null } },
+    { auth: null },
+    { result: null },
+    { result: { ...end, duration_api_ms: 1 } },
+    { result: { ...end, usage: {} } },
+    { init: { ...start, mcp_servers: [{}] } },
+  ])
+    assert.equal(decide(opt).state, 'BLOCKED');
+});
+test('Claude usage credits on, missing, invalid or unknown block', () => {
+  for (const extra of [{ is_enabled: true }, {}, null, { is_enabled: 'false' }])
+    assert.equal(decide({ extra }).state, 'BLOCKED');
+});
+test('Claude unexpected key or overage blocks', () => {
+  for (const apiKeySource of ['user', 'apiKeyHelper', 'ANTHROPIC_API_KEY', undefined])
+    assert.equal(decide({ init: { ...start, apiKeySource } }).state, 'BLOCKED');
+  for (const i of [
+    {},
+    { isUsingOverage: true },
+    { isUsingOverage: false, status: 'allowed', overageStatus: 'allowed' },
+  ])
+    assert.throws(() => checkRate(i));
+});
+test('Claude malformed windows and resets block, unused inactive window may have a null reset', () => {
+  for (const limits of [
+    [],
+    rows.slice(1),
+    [...rows, ...rows],
+    null,
+    ...[
+      { percent: NaN },
+      { percent: 101 },
+      { percent: -1 },
+      { percent: '7' },
+      { resets_at: null },
+      { resets_at: 'invalid' },
+      { resets_at: new Date(0).toISOString() },
+      { kind: 'wrong' },
+    ].map((m) => [{ ...rows[0], ...m }, rows[1]]),
+  ])
+    assert.equal(decide({ limits }).state, 'BLOCKED');
+  assert.equal(
+    decide({ limits: [{ ...rows[0], is_active: false, resets_at: null, percent: 0 }, rows[1]] }).state,
+    'READY',
+  );
+});
+test('Claude quota uses latest reset across high windows', () => {
+  const v = decide({ limits: rows.map((w) => ({ ...w, percent: 70 })) });
+  assert.equal(v.state, 'WAITING_QUOTA');
+  assert.equal(v.reset, Date.parse(rows[1].resets_at));
+});
+test('model rates, unknown and non-monotone session counters', () => {
+  const u = { input_tokens: 200, cached_input_tokens: 100, output_tokens: 10, reasoning_output_tokens: 4 };
+  assert.equal(weighted('gpt-6.2-sol', u), 155);
+  assert.equal(weighted('gpt-6-luna', u), 160);
+  assert.equal(weighted('claude-sonnet-5-5', u), null);
+  assert.equal(weighted('gpt-6.2-sol', null), null);
+  assert.equal(account(null, u), null);
+  assert.equal(account(u, { ...u, output_tokens: 50 }), null);
+  assert.deepEqual(account({ ...u, input_tokens: 500, output_tokens: 30, cached_input_tokens: 150 }, u), {
+    input_tokens: 300,
+    output_tokens: 20,
+    cached_input_tokens: 50,
+    reasoning_output_tokens: 0,
+  });
+});
+test('resume diagnostics omit traceback source and relative host paths', async () => {
+  const { verifyNative } = await import('../dist/checks.js');
+  const { verified, initial, prompt } = await import('../dist/workflow.js');
+  const { parseBrief } = await import('../dist/contracts.js');
+  const { authorize } = await import('../dist/policy.js');
+  const b = parseBrief({
+    objective: 'change the example',
+    acceptance: { commands: ['run'] },
+    files: ['sample.py'],
+  });
+  const rights = authorize(
+    {},
+    { native: true, write: ['sample.py'], checks: { run: { argv: ['python', '-m', 'pytest'] } } },
+    b,
+  );
+  const p = initial(rights, 'case');
+  p.sessions[0] = { id: sid };
+  const v = await verifyNative(
+    'fixture-dir',
+    rights,
+    'candidate',
+    'scope',
+    new AbortController().signal,
+    async () => ({
+      exit: 1,
+      stdout: '',
+      stderr: 'Traceback:\n  File "fixture-dir/sample.py"\n    return 42\nTypeError: invalid input',
+    }),
+  );
+  verified(b, p, v);
+  const followup = prompt(b, p);
+  assert.match(followup, /TypeError/);
+  assert.ok(followup.length < 2000);
+  assert.doesNotMatch(followup, /return 42|fixture-dir|change the example/);
+});
+test('trusted numeric checks use their configured directions and reject missing or nonnumeric observations', async () => {
+  const { verifyNative } = await import('../dist/checks.js');
+  const r = {
+    tools: [],
+    commands: [
+      { id: 'test', argv: ['python'], metric: { key: 'accuracy', direction: 'maximize', target: 0.9 } },
+      { id: 'bench', argv: ['node'], metric: { key: 'latency', direction: 'minimize', target: 10 } },
+    ],
+  };
+  const verify = (value) =>
+    verifyNative('root', r, 'candidate', 'scope', new AbortController().signal, async () => ({
+      exit: 0,
+      stdout: JSON.stringify(value),
+      stderr: '',
+    }));
+  assert.equal((await verify({ accuracy: 0.91, latency: 9 })).passed, true);
+  assert.equal((await verify({ accuracy: 0.9, latency: 11 })).passed, false);
+  assert.equal((await verify({ accuracy: 0.8, latency: 8 })).passed, false);
+  await assert.rejects(verify({ accuracy: 1 }), /invalid metric/);
+  await assert.rejects(verify({ accuracy: '1', latency: 1 }), /invalid metric/);
+});
+test('provider stream rejects malformed events, bad exits and timeout', async () => {
+  const { stream } = await import('../dist/adapters.js');
+  const run = (code, ms = 5000) =>
+    stream(
+      process.execPath,
+      ['-e', code],
+      cleanEnv(),
+      process.cwd(),
+      '',
+      new AbortController().signal,
+      ms,
+      () => {},
+    );
+  assert.match(await run('console.log("not an event")'), /invalid/);
+  assert.match(await run('process.exit(4)'), /exit 4/);
+  assert.match(await run('setTimeout(()=>{},30000)', 200), /timeout/);
 });

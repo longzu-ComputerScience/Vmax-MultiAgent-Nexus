@@ -1,6 +1,6 @@
-// Use the production gate in legacy fixture tests (Node 24 native TypeScript).
-export * from '../../src/gate.ts';
-import { assessRound as assessVerified } from '../../src/gate.ts';
+// Use the archived decision gate in legacy fixture tests (Node 24 native TypeScript).
+export * from './legacy.ts';
+import { assessRound as assessVerified } from './legacy.ts';
 
 // Archived loops used a single Hub score. Only a bound measurement can
 // authorize progress, but the trend is still useful to inspect old evidence.
