@@ -13,7 +13,12 @@ export const uuid = (id: unknown) => z.uuid().parse(id);
 export const same = (a: string, b: string) =>
   normalize(a.replace(/^\\\\\?\\/, '')).toLowerCase() === normalize(b.replace(/^\\\\\?\\/, '')).toLowerCase();
 const content = (text: string) => [{ type: 'text', text, text_elements: [] }];
-export async function server(cwd: string, tools: string[] = [], event?: (m: any) => void) {
+export async function server(
+  cwd: string,
+  tools: string[] = [],
+  event?: (m: any) => void,
+  spawned?: Request['spawned'],
+) {
   const bin = discover('codex');
   const child = spawn(
     bin.path,
@@ -31,6 +36,7 @@ export async function server(cwd: string, tools: string[] = [], event?: (m: any)
     ],
     { cwd, env: cleanEnv(tools), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] },
   );
+  spawned?.(child.pid);
   let n = 0,
     closed = false;
   const pending = new Map<number, (e: any) => void>();
@@ -145,7 +151,7 @@ export async function runCodex(r: Request): Promise<Turn> {
           cache_write_input_tokens: u.cacheWriteInputTokens,
         }).data ?? null;
     }
-  });
+  }, r.spawned);
   let failure = '';
   try {
     if (!r.parent)

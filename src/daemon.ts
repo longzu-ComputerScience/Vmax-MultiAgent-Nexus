@@ -4,10 +4,10 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { Store, active, randomId, type Goal } from './store.ts';
+import { Store, active, interrupted, randomId, type Goal } from './store.ts';
 import { hash } from './policy.ts';
 import { next } from './workflow.ts';
-import { cleanEnv } from './adapters.ts';
+import { cleanEnv, reap } from './adapters.ts';
 import { message } from './runner.ts';
 
 const here = fileURLToPath(import.meta.url);
@@ -68,6 +68,16 @@ function recover(s: Store, g: Goal) {
   g.effect = null;
   if (!active.includes(g.state)) {
     s.save(g);
+    return;
+  }
+  // With its process gone, a headless turn can continue from the files it left. Once only.
+  const child = JSON.parse(s.meta('child-' + g.id) || 'null');
+  if (effect === 'inference' && child && g.recoveries < 1 && reap(child)) {
+    s.set('child-' + g.id, '');
+    g.recoveries++;
+    g.p.resumed = true;
+    g.p.feedback ||= interrupted;
+    s.save(g, { ...next(g.p), reason: 'runner lost, continuing from the files on disk' });
     return;
   }
   if (effect) {
@@ -174,9 +184,16 @@ export function serve(s: Store, entry = runner) {
   });
   server.listen(pipe(s), () => {
     s.set('daemon', String(process.pid));
-    let idle = 0;
+    let idle = 0,
+      last = Date.now(),
+      hold = 0;
     const timer = setInterval(() => {
       try {
+        // After sleep every heartbeat looks stale. Let live runners report before judging them.
+        const now = Date.now();
+        if (now - last > 5000) hold = now + 15000;
+        last = now;
+        if (now < hold) return;
         if (s.meta('stop') === String(process.pid)) {
           clearInterval(timer);
           s.set('stop', '');

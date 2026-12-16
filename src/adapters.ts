@@ -60,7 +60,42 @@ export function killTree(child: ChildProcess) {
     });
   child.kill();
 }
+// After a runner crash its provider process can still be working. Stop it only when the pid,
+// name and start time prove it is the one the Hub started. True means nothing is left running.
+export function reap(child: { pid: number; at: number }) {
+  if (process.platform !== 'win32' || !Number.isSafeInteger(child.pid)) return false;
+  const shell = (script: string) =>
+    execFileSync(
+      join(process.env.SystemRoot!, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      ['-NoProfile', '-NonInteractive', '-Command', script],
+      { encoding: 'utf8', windowsHide: true, timeout: 12000, stdio: ['ignore', 'pipe', 'ignore'] },
+    ).trim();
+  const find = () => {
+    const [name, at] = shell(
+      '$p = Get-Process -Id ' +
+        child.pid +
+        ' -ErrorAction SilentlyContinue; if ($p) { $p.ProcessName + " " + ([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds() }; exit 0',
+    ).split(' ');
+    return /^(?:claude|codex|node)$/i.test(name) && Math.abs(Number(at) - child.at) < 5000;
+  };
+  try {
+    if (!find()) return true;
+    spawnSync(join(process.env.SystemRoot!, 'System32', 'taskkill.exe'), ['/T', '/F', '/PID', String(child.pid)], {
+      windowsHide: true,
+      stdio: 'ignore',
+      timeout: 8000,
+    });
+    return !find();
+  } catch {
+    return false;
+  }
+}
+const found: Partial<Record<'codex' | 'claude', { path: string; version: string }>> = {};
 export function discover(provider: 'codex' | 'claude') {
+  const known = found[provider];
+  return known && existsSync(known.path) ? known : (found[provider] = locate(provider));
+}
+function locate(provider: 'codex' | 'claude') {
   const root = join(homedir(), '.vscode', 'extensions');
   const codex = provider === 'codex';
   const prefix = codex ? 'openai.chatgpt-' : 'anthropic.claude-code-';
@@ -279,6 +314,7 @@ export type Request = {
   cap: number;
   deadline: number;
   signal: AbortSignal;
+  spawned?: (pid: number | undefined) => void;
 };
 export type Turn = {
   session?: string;
@@ -348,9 +384,11 @@ export async function stream(
   ms: number,
   onEvent: (e: any) => void,
   interactive = false,
+  spawned?: Request['spawned'],
 ) {
   signal.throwIfAborted();
   const child = spawn(bin, args, { env, cwd, windowsHide: true, stdio: 'pipe' });
+  spawned?.(child.pid);
   let failure = '',
     bytes = 0;
   const stop = (reason: string) => {
@@ -426,6 +464,8 @@ async function codex(bin: string, r: Request): Promise<Turn> {
         failure = 'Codex provider error';
       }
     },
+    false,
+    r.spawned,
   );
   const usage = account(total, r.parent?.usage);
   if (

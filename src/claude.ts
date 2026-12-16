@@ -136,16 +136,21 @@ export function profile(step: Step, web: boolean, tree: string, tools: string[] 
   if (!models.claude.includes(step.model)) throw Error('unsupported subscription model');
   const env = { ...cleanEnv(tools), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
   const writes = step.role === 'implement';
+  // The shell runs in the Codex OS sandbox. Without that binary Claude works without a shell.
+  let sandbox = '';
+  try {
+    sandbox = discover('codex').path;
+  } catch {}
   const config = [
     '--setting-sources',
     sources(tree),
     '--strict-mcp-config',
     '--settings',
-    JSON.stringify({ hooks: shellHook(discover('codex').path, tree, !writes, tools) }),
+    JSON.stringify(sandbox ? { hooks: shellHook(sandbox, tree, !writes, tools) } : {}),
   ];
   const local = ['Read', 'Glob', 'Grep', ...(writes ? ['Edit', 'Write'] : [])];
   const online = web ? ['WebSearch', 'WebFetch'] : [];
-  const all = [...local, 'Bash', 'Skill', ...online];
+  const all = [...local, ...(sandbox ? ['Bash'] : []), 'Skill', ...online];
   const args = [
     '-p',
     '--output-format',
@@ -306,7 +311,7 @@ export async function inferenceClaude(bin: string, r: Request): Promise<Turn> {
       report = redact(z.string().parse(e.result));
       ended = true;
     }
-  });
+  }, false, r.spawned);
   // Claude print results are per invocation. Maintain a separate session sum.
   if (result.usage) {
     const total = { ...result.usage };

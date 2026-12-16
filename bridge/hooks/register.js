@@ -184,12 +184,29 @@ async function poll($) {
     polling = false;
   }
 }
+// Same meaning as the Hub policy: exact path, directory/** or a pattern with *.
+export function covers(pattern, rel) {
+  const pat = norm(pattern);
+  if (pat === '**' || rel === pat || (pat.endsWith('/**') && rel.startsWith(pat.slice(0, -2)))) return true;
+  if (!pat.includes('*')) return false;
+  const source = pat
+    .split(/(\*\*\/|\*\*|\*)/)
+    .map((v) =>
+      v === '**/' ? '(?:.*/)?' : v === '**' ? '.*' : v === '*' ? '[^/]*' : v.replace(/[.+?^${}()|[\]\\]/g, '\\$&'),
+    )
+    .join('');
+  return new RegExp('^' + source + '$').test(rel);
+}
 async function localToolPath($, file, task, writing) {
   const root = norm(cwd),
     path = norm(file);
   if (path.startsWith('/') || path.split('/').some((p) => p === '..' || p.endsWith(' '))) return false;
   const resolved = /^[a-z]:/.test(path) ? path : root + '/' + path.replace(/^\.\//, '');
   if (resolved === root) return !writing;
+  // Skills the user installed are instructions for the agent, readable as in a direct session.
+  const home = /^[a-z]:\/users\/[^/]+\//.exec(norm(dir))?.[0];
+  if (!writing && home && /^\.(?:agents|claude)\/skills\//.test(resolved.startsWith(home) ? resolved.slice(home.length) : ''))
+    return true;
   if (!resolved.startsWith(root + '/')) return false;
   const rel = resolved.slice(root.length + 1);
   const parts = rel.split('/');
@@ -200,7 +217,7 @@ async function localToolPath($, file, task, writing) {
       !p ||
       p.includes(':') ||
       p.endsWith('.') ||
-      /^(?:\.git|\.env.*|\.ssh|\.aws|credentials.*|auth\.json)$/.test(p)
+      /^(?:\.git|\.env(?!\.(?:example|sample|template)$).*|\.ssh|\.aws|credentials|credentials\.json|auth\.json)$/.test(p)
     )
       return false;
     here += '/' + p;
@@ -209,11 +226,7 @@ async function localToolPath($, file, task, writing) {
       if (!st || st.isLink || !st.realPath || norm(st.realPath) !== here) return false;
     }
   }
-  const matches = (v) =>
-    v.some((f) => {
-      const pat = norm(f);
-      return pat === '**' || rel === pat || (pat.endsWith('/**') && rel.startsWith(pat.slice(0, -2)));
-    });
+  const matches = (v) => v.some((f) => covers(f, rel));
   return !writing || (task.write.every(matches) && !matches(task.protected));
 }
 export function register(on) {

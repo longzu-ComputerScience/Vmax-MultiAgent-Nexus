@@ -40,7 +40,7 @@ export const active = [
   'PUBLISHING',
 ];
 export const terminal = ['CANCELLED', 'COMPLETED'];
-const interrupted =
+export const interrupted =
   'A previous attempt at this task was interrupted. Files may contain partial work. Inspect the current diff, then finish the task.';
 export const randomId = () => randomUUID().replaceAll('-', '').slice(0, 16);
 export function view(g: Goal) {

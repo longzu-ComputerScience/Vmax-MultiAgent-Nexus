@@ -377,6 +377,7 @@ export async function run(
         cap: p.rights.maxUsage,
         deadline: g.deadline,
         signal: abort.signal,
+        spawned: (pid) => pid && s.set('child-' + id, JSON.stringify({ pid, at: Date.now() })),
       };
       let before: Snapshot | undefined;
       const audit = (snapshot: Snapshot, after = false) => {
@@ -557,6 +558,7 @@ export async function run(
     clearInterval(heartbeat);
     s.tx(() => {
       const live = s.goal(id);
+      if (live.owner === owner) s.set('child-' + id, '');
       if (attempt && live.owner === owner)
         s.db
           .prepare("UPDATE runs SET state='INTERRUPTED',ended=? WHERE id=? AND state='RUNNING'")

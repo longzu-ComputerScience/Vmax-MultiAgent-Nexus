@@ -208,12 +208,13 @@ async function main() {
       timeout: str,
       home: str,
       rev: str,
+      help: { type: 'boolean', short: 'h' },
       refresh: { type: 'boolean' },
       full: { type: 'boolean' },
     },
   });
   const s = new Store(v.home);
-  const [cmd, sub, target, jobState] = args;
+  const [cmd = 'guide', sub, target, jobState] = v.help ? ['guide'] : args;
   const note = v['note-file'] ? file(v['note-file']) : (v.note ?? '');
   if (note.length > 24000) throw Error('note too long');
   const since = Number(v.since ?? 0);

@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fork, execFileSync } from 'node:child_process';
+import { fork, spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fixture, direct } from './fixture.mjs';
 import { ping, tick } from '../dist/daemon.js';
+import { reap } from '../dist/adapters.js';
 
 const worker = fileURLToPath(new URL('./process.mjs', import.meta.url));
 const cli = fileURLToPath(new URL('../bin/vmax.mjs', import.meta.url));
@@ -152,4 +153,39 @@ test('before-dispatch loss retries once, second failure stops; uncertain publica
   assert.equal(s.goal(g.id).state, 'BLOCKED');
   assert.throws(() => s.control(g.id, 'resume'), /inspect branch/);
   assert.equal(attempts, 2);
+});
+test('a lost runner leaves no provider process and its goal continues once from the files', async () => {
+  const { s, submit } = fixture();
+  const g = s.goal(submit(direct));
+  const orphan = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true });
+  const at = Date.now();
+  const lose = () => {
+    const live = s.goal(g.id);
+    Object.assign(live, { owner: 'lost', pid: null, effect: 'inference', heartbeat: 1, state: 'EXECUTING' });
+    live.p.stage = 'turn';
+    s.save(live);
+  };
+  lose();
+  s.set('child-' + g.id, JSON.stringify({ pid: orphan.pid, at }));
+  let owners = 0;
+  tick(s, () => owners++);
+  await until(() => !alive(orphan.pid));
+  assert.equal(s.goal(g.id).state, 'EXECUTING');
+  assert.equal(s.goal(g.id).p.resumed, true);
+  assert.match(s.goal(g.id).p.feedback, /interrupted/);
+  assert.equal(owners, 1);
+  lose();
+  s.set('child-' + g.id, JSON.stringify({ pid: 4, at }));
+  tick(s, () => owners++);
+  assert.equal(s.goal(g.id).state, 'BLOCKED');
+  assert.equal(owners, 1);
+});
+test('a reused process id is never stopped', { skip: process.platform !== 'win32' }, () => {
+  const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true });
+  try {
+    assert.equal(reap({ pid: other.pid, at: Date.now() - 60000 }), true);
+    assert.ok(alive(other.pid));
+  } finally {
+    other.kill();
+  }
 });

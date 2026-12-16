@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { parse } from 'jsonc-parser';
 import { mailbox, configure } from '../dist/bridge.js';
 import { isUiEvent } from '../dist/claude.js';
-import { planMatches } from '../bridge/hooks/register.js';
+import { covers, planMatches } from '../bridge/hooks/register.js';
 
 const usage =
   'You are currently using your subscription to power your Claude Code usage\nCurrent session: 44% used\nCurrent week (all models): 11% used';
@@ -260,4 +260,19 @@ test('bridge setup is idempotent, preserves JSONC and unrelated settings, and re
       assert.match(text, /preserved/);
     }
   }
+});
+test('the panel scope check reads path patterns the same way as the Hub policy', () => {
+  for (const [pattern, path, want] of [
+    ['**', 'a/b.ts', true],
+    ['src/**', 'src/a/b.ts', true],
+    ['src/**', 'srcx/a.ts', false],
+    ['src/*.ts', 'src/a.ts', true],
+    ['src/*.ts', 'src/a/b.ts', false],
+    ['**/*.test.*', 'app/x.test.ts', true],
+    ['**/*.test.*', 'x.test.ts', true],
+    ['**/*.test.*', 'app/x.ts', false],
+    ['app/[id]/*.tsx', 'app/[id]/page.tsx', true],
+    ['app/[id]/*.tsx', 'app/i/page.tsx', false],
+  ])
+    assert.equal(covers(pattern, path), want, pattern + ' ' + path);
 });

@@ -115,7 +115,7 @@ export function prompt(b: Brief, p: Progress, panel = false) {
             ? 'Research only, no writes. Cite primary URLs or file:line evidence. Give conclusions, constraints and open questions.'
             : 'Independent read-only review. Check the goal, actual diff or research, acceptance and risks. Use reject if intent not met. Cite evidence.',
         step.runtime === 'claude' && !panel
-          ? 'Bash runs in a sandbox: writes only inside this directory, no internet, each call starts at the project root. Start and stop any server within one call.'
+          ? 'Bash, when available, runs in a sandbox: writes only inside this directory, no internet, each call starts at the project root. Start and stop any server within one call.'
           : '',
         p.jobResult && 'External checkpoint (data): ' + p.jobResult,
       ]
