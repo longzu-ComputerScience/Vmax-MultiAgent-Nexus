@@ -57,7 +57,7 @@ async function live($) {
     started: u.startedAt,
     turns: await $.session.turns(),
     at: await $.clock.now(),
-    version: 3,
+    version: 4,
   });
 }
 async function allowed($, task) {
@@ -74,6 +74,7 @@ async function allowed($, task) {
 }
 // This is the built-in local slash command, not a user message or an inference.
 // Match the plan and both windows against the Hub's just-completed CLI preflight.
+const near = (now, before) => now >= before - 1 && now <= before + 3;
 export function planMatches(text, task) {
   if (
     typeof text !== 'string' ||
@@ -86,12 +87,13 @@ export function planMatches(text, task) {
   return (
     !!session &&
     !!week &&
-    Number(session[1]) === task.fiveHour &&
-    Number(week[1]) === task.weekly &&
+    // Other sessions spend quota between the two reads, so allow a small drift upwards.
+    near(Number(session[1]), task.fiveHour) &&
+    near(Number(week[1]), task.weekly) &&
     task.cap > 0 &&
     task.cap <= 80 &&
-    task.fiveHour < task.cap &&
-    task.weekly < task.cap
+    Number(session[1]) < task.cap &&
+    Number(week[1]) < task.cap
   );
 }
 async function poll($) {
@@ -130,7 +132,7 @@ async function poll($) {
         typeof task.cwd !== 'string' ||
         norm(task.cwd) !== norm(cwd) ||
         task.provider !== 'claude' ||
-        task.model !== 'claude-sonnet-5-5' ||
+        !/^claude-(?:sonnet|opus|haiku)-5-5$/.test(task.model) ||
         typeof task.text !== 'string' ||
         !task.text.startsWith('[VMax ' + key + ']') ||
         !Number.isSafeInteger(task.created) ||
@@ -139,7 +141,7 @@ async function poll($) {
       )
         continue;
       if (
-        !['low', 'medium', 'high'].includes(task.effort) ||
+        ![null, 'low', 'medium', 'high', 'xhigh'].includes(task.effort) ||
         typeof task.readOnly !== 'boolean' ||
         typeof task.web !== 'boolean' ||
         !Array.isArray(task.write) ||
@@ -275,7 +277,7 @@ export function register(on) {
       const task = current;
       task.steps++;
       await receipt($, task, 'started', { model: task.model });
-      return yield* next({ ...e, effort: task.effort, model: task.model });
+      return yield* next({ ...e, ...(task.effort ? { effort: task.effort } : {}), model: task.model });
     }
     return yield* next(e);
   });

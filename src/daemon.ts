@@ -35,21 +35,31 @@ function alive(pid: number) {
     return false;
   }
 }
+function expire(s: Store, g: Goal) {
+  const out = { state: 'EXHAUSTED', reason: 'wall budget exhausted' };
+  if (!g.p.delivery) return s.save(g, out);
+  g.p.after = out;
+  g.due = 0;
+  s.save(g, { state: 'STOPPING', reason: 'wall budget exhausted, stopping the native turn' });
+}
 function recover(s: Store, g: Goal) {
   if (
     !g.owner ||
     (g.pid ? alive(g.pid) && Date.now() - g.heartbeat < 15000 : Date.now() - g.heartbeat < 8000)
   )
     return;
+  if (g.state === 'STOPPING') {
+    g.owner = null;
+    g.pid = null;
+    s.save(g);
+    return;
+  }
   if (g.p.delivery && active.includes(g.state) && g.effect === 'inference') {
-    if (Date.now() >= g.deadline) {
-      g.p.uncertain = true;
-    } else {
-      g.owner = null;
-      g.pid = null;
-      s.save(g, { ...next(g.p), reason: 'reconcile existing delivery' });
-      return;
-    }
+    g.owner = null;
+    g.pid = null;
+    if (Date.now() >= g.deadline) expire(s, g);
+    else s.save(g, { ...next(g.p), reason: 'reconcile existing delivery' });
+    return;
   }
   s.db.prepare("UPDATE runs SET state='LOST',ended=? WHERE goal=? AND state='RUNNING'").run(Date.now(), g.id);
   g.owner = null;
@@ -78,8 +88,7 @@ function recover(s: Store, g: Goal) {
   );
 }
 function wake(s: Store, g: Goal, now: number) {
-  if (now >= g.deadline && g.p.delivery) g.p.uncertain = true;
-  if (now >= g.deadline) return s.save(g, { state: 'EXHAUSTED', reason: 'wall budget exhausted' });
+  if (now >= g.deadline) return expire(s, g);
   if (g.state === 'WAITING_EXTERNAL' && now >= g.watchUntil)
     return s.save(g, { state: 'BLOCKED', reason: 'job timed out' });
   if (now < g.due) return;
@@ -120,7 +129,7 @@ export function tick(
     let slots = 2 - goals.filter((g) => g.owner).length;
     for (const g of goals) {
       if (!slots) break;
-      if (g.owner || !active.includes(g.state)) continue;
+      if (g.owner || !(active.includes(g.state) || (g.state === 'STOPPING' && now >= g.due))) continue;
       g.owner = randomId();
       g.heartbeat = Date.now();
       s.save(g);
@@ -177,7 +186,7 @@ export function serve(s: Store, entry = runner) {
         tick(s, (id, owner) => detach(s, entry, id, owner));
         idle = s.db
           .prepare(
-            `SELECT 1 FROM goals WHERE state IN ('QUEUED','WAITING_QUOTA','WAITING_EXTERNAL','WAITING_SESSION')
+            `SELECT 1 FROM goals WHERE state IN ('QUEUED','WAITING_QUOTA','WAITING_EXTERNAL','WAITING_SESSION','STOPPING')
            OR json_extract(data,'$.owner') IS NOT NULL LIMIT 1`,
           )
           .get()

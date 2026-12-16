@@ -1,13 +1,18 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanEnv, discover } from './adapters.ts';
+import { cleanEnv, discover, killTree } from './adapters.ts';
 import { hash, redact, type Rights } from './policy.ts';
 import { meets, type Measurement, type Verification } from './gate.ts';
 import { z } from 'zod';
 
+// npm is a script, not an .exe. Run its JavaScript entry with the same Node.
+function resolveArgv([name, ...args]: string[], env: NodeJS.ProcessEnv) {
+  const cli = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  return name === 'npm' && existsSync(cli) ? [process.execPath, cli, ...args] : [executable(name, env), ...args];
+}
 function executable(name: string, env: NodeJS.ProcessEnv) {
   if (!/^[a-z0-9_-]+(?:\.exe)?$/i.test(name)) throw Error('use executable basename from project toolchain');
   for (const dir of env.PATH!.split(delimiter)) {
@@ -15,6 +20,19 @@ function executable(name: string, env: NodeJS.ProcessEnv) {
     if (existsSync(path)) return realpathSync(path);
   }
   throw Error('missing tool ' + name);
+}
+// A repair turn is far more expensive than these lines. Keep every failure with its message
+// and expected/actual values. Drop passing tests and stack frames from dependencies.
+export function failures(text: string) {
+  const lines = text
+    .split(/\r?\n/)
+    .filter(
+      (l) =>
+        l.trim() &&
+        !/^\s*(?:✔|ok \d+|PASS\b|\.+\s*\[)|^\s+at .*(?:node:|node_modules)|duration_ms/.test(l),
+    );
+  const out = lines.join('\n');
+  return out.length <= 4000 ? out : out.slice(0, 1200) + '\n[...]\n' + out.slice(-2700);
 }
 const response = z.object({ nonce: z.string(), exit: z.int(), stdout: z.string(), stderr: z.string() });
 export async function sandbox(
@@ -27,7 +45,7 @@ export async function sandbox(
 ) {
   signal.throwIfAborted();
   const env = cleanEnv(tools);
-  const exe = executable(argv[0], env);
+  const command = resolveArgv(argv, env);
   const nonce = randomUUID();
   const worker = fileURLToPath(new URL('./check-worker.js', import.meta.url));
   const child = spawn(
@@ -44,8 +62,7 @@ export async function sandbox(
       process.execPath,
       worker,
       nonce,
-      exe,
-      ...argv.slice(1),
+      ...command,
     ],
     {
       env,
@@ -58,14 +75,14 @@ export async function sandbox(
     interrupted = false;
   const stop = () => {
     interrupted = true;
-    child.kill();
+    killTree(child);
   };
   const timeout = setTimeout(stop, ms);
   signal.addEventListener('abort', stop, { once: true });
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', (data) => {
     output += data;
-    if (output.length > 60000) stop();
+    if (output.length > 120000) stop();
   });
   try {
     const code = await new Promise<number | null>((resolve) => {
@@ -102,19 +119,10 @@ export async function verifyNative(
       signal,
     );
     measurements.push({ name: id, direction: 'boolean', value: exit === 0, target: true });
-    // Keep failing test names and the error, omit traceback source lines.
     const diagnostic = redact(stdout + '\n' + stderr)
       .replaceAll(tree, '.')
       .trim();
-    const tail =
-      exit === 0
-        ? diagnostic
-        : diagnostic
-            .split(/\r?\n/)
-            .filter((line) => line && !/^\s+|^[>^]|^E\s+[^A-Z]/.test(line))
-            .slice(-5)
-            .join('\n');
-    details.push({ id, exit, tail: tail.slice(-1200) });
+    details.push({ id, exit, tail: exit === 0 ? diagnostic.slice(-600) : failures(diagnostic) });
     if (metric && exit === 0) {
       let value;
       try {

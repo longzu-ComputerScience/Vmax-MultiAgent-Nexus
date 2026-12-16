@@ -1,13 +1,18 @@
 import { z } from 'zod';
 
 export const name = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/);
-const text = z.string().trim().min(1).max(4000);
+const text = z.string().trim().min(1).max(24000);
 const path = z.string().min(1).max(180);
 const provider = z.enum(['codex', 'claude']);
 export const roles = ['research', 'implement', 'review'] as const;
 export type Role = (typeof roles)[number];
 export type Provider = z.infer<typeof provider>;
 const effort = z.enum(['low', 'medium', 'high', 'xhigh']);
+// Included in the subscriptions without usage credits. Fable can bill to credits, so it is absent.
+export const models: Record<Provider, string[]> = {
+  codex: ['gpt-6.2-sol', 'gpt-6-luna'],
+  claude: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'],
+};
 const profile = { runtime: provider.optional(), model: name.optional(), effort: effort.optional() };
 const command = z.strictObject({
   argv: z.array(z.string().min(1).max(2048)).min(1).max(48),

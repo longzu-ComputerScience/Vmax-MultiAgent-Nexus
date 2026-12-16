@@ -148,13 +148,17 @@ test('subscription wording, both quota windows and credits required before the f
   assert.ok(planMatches(usage, t));
   for (const v of [
     usage.slice(65),
-    usage.replace('44', '43'),
-    usage.replace('11', '10'),
+    usage.replace('44', '42'),
+    usage.replace('44', '48'),
+    usage.replace('11', '15'),
     usage + '\nUsage credits enabled',
     'API key',
     '',
   ])
     assert.ok(!planMatches(v, t));
+  // Quota used by another session between the two reads is not a different account.
+  assert.ok(planMatches(usage.replace('44', '46'), t));
+  assert.ok(!planMatches(usage.replace('44', '46'), { ...t, cap: 45 }));
   assert.ok(!planMatches(usage, { ...t, cap: 40 }));
 });
 test('real mod claims once for correct session and cwd, preserves the answer and model settings', async () => {
@@ -178,6 +182,13 @@ test('real mod claims once for correct session and cwd, preserves the answer and
   assert.throws(() => hub.receipt({ ...t, nonce: randomUUID() }, t.cwd), /identity/);
   hub.finish(t.key);
   assert.throws(() => hub.send(t), /duplicate/);
+});
+test('a brief without effort keeps the session setting', async () => {
+  const b = box(),
+    s = await fake(b, { model: 'claude-opus-5-5' });
+  b.hub.send({ ...b.t, model: 'claude-opus-5-5', effort: null });
+  await s.tick();
+  assert.deepEqual(s.requests, [{ turnId: 'turn', model: 'claude-opus-5-5' }]);
 });
 test('wrong model, bypass, unverified billing, stopped session or post-claim expiry cause zero model requests', async () => {
   for (const opts of [

@@ -4,9 +4,9 @@ import { pathToFileURL } from 'node:url';
 import { ZodError } from 'zod';
 import { infer, weighted, type Turn, type Snapshot, type Request } from './adapters.ts';
 import { active, randomId, Store, type Goal } from './store.ts';
-import { authorize, checkedPath, globalPolicy, hash, redact } from './policy.ts';
-import { applyTurn, next, prompt, releasable, stepOf, verified, type Outcome } from './workflow.ts';
-import { panel, selection, panelReport, type Delivery } from './panel.ts';
+import { authorize, checkedPath, globalPolicy, hash, redact, type Step } from './policy.ts';
+import { applyTurn, next, outOfScope, prompt, releasable, stepOf, verified, type Outcome } from './workflow.ts';
+import { panel, selection, settle, type Delivery } from './panel.ts';
 import { mailbox } from './bridge.ts';
 import {
   assertSnapshot,
@@ -97,9 +97,58 @@ export async function reverify(s: Store, g: Goal, verifyChecks = verifyNative) {
   clean();
   return { id: g.id, commit: p.commit, original: p.current!.id, verification: v };
 }
-export async function run(s: Store, id: string, owner: string, invoke = infer, verifyChecks = verifyNative) {
+// A stopped Goal is reported as stopped only after the native runtime confirms it.
+async function stopping(s: Store, g: Goal, owner: string, confirm = settle) {
+  let result: Awaited<ReturnType<typeof settle>>;
+  try {
+    result = await confirm(s, g);
+  } catch {
+    result = { ended: false, reason: 'native session not readable. Check the panel' };
+  }
+  s.tx(() => {
+    const live = s.goal(g.id);
+    if (live.owner !== owner || live.state !== 'STOPPING') return;
+    live.owner = null;
+    live.pid = null;
+    if (!result.ended) {
+      live.interval = Math.min(Math.max(1500, live.interval * 2), 60000);
+      live.due = Date.now() + live.interval;
+      s.save(live, live.reason === result.reason ? undefined : { state: 'STOPPING', reason: result.reason });
+      return;
+    }
+    release(s, live, result.usage);
+  });
+}
+// Drop a delivery that can no longer run and move on to the state requested earlier.
+export function release(s: Store, g: Goal, usage?: unknown) {
+  const d = g.p.delivery!;
+  s.db
+    .prepare("UPDATE runs SET state=CASE state WHEN 'RUNNING' THEN 'INTERRUPTED' ELSE state END,ended=coalesce(ended,?),usage=coalesce(usage,?) WHERE id=?")
+    .run(Date.now(), usage ? JSON.stringify(usage) : null, d.attempt);
+  if (d.provider === 'claude')
+    try {
+      mailbox(s.home).finish(d.key);
+    } catch {
+      s.record(g, 'maintenance', { action: 'bridge files left for automatic cleanup', id: d.key });
+    }
+  (g.p.panels ??= {})[g.p.index] = d.session;
+  delete g.p.delivery;
+  g.effect = null;
+  const after = g.p.after ?? { state: 'BLOCKED', reason: 'native turn stopped' };
+  delete g.p.after;
+  s.save(g, after);
+}
+export async function run(
+  s: Store,
+  id: string,
+  owner: string,
+  invoke = infer,
+  verifyChecks = verifyNative,
+  confirm = settle,
+) {
   const g = s.goal(id);
   if (g.owner !== owner || g.pid) return;
+  if (g.state === 'STOPPING') return stopping(s, g, owner, confirm);
   const key = g.p.key;
   let tree = g.p.checkout ? g.repo : treePath(s.home, key);
   const scope = scopeOf(g);
@@ -187,7 +236,12 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
         p.place ??= 'worktree';
         s.tx(() => persist(next(p)));
         if (p.checkout) tree = g.repo;
-        else setup(s.home, key, g.repo, g.base);
+        else {
+          setup(s.home, key, g.repo, g.base);
+          // A session belongs to one directory. A different workspace starts a new one.
+          p.sessions = {};
+          delete p.panels;
+        }
         p.candidate = inspectNow();
         if (p.candidate.changes.length) throw Error('unexpected changes before dispatch');
         p.stage = 'turn';
@@ -197,12 +251,20 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
         });
         continue;
       }
+      if (p.resumed && !p.delivery) {
+        p.candidate = inspectNow();
+        p.resumed = false;
+        s.tx(() => {
+          s.record(g, 'resume', { candidate: p.candidate!.id, files: p.candidate!.changes.map((c) => c.path) });
+          persist();
+        });
+      }
       if (!p.delivery) unchanged();
       checkEvidence(s, g, scope);
       if (p.stage === 'publish') {
         if (!releasable(p)) throw Error('completion evidence missing or inconsistent');
         if (p.route !== 'research') {
-          if ((p.checkout || p.rights.approval) && !p.approved) {
+          if (p.rights.approval && !p.approved) {
             s.tx(() =>
               persist({
                 state: 'AWAITING_APPROVAL',
@@ -328,7 +390,9 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
           s.set(provider === 'codex' ? 'quota' : 'quotaClaude', JSON.stringify(snapshot));
         });
       };
-      const dispatch = (delivery?: Delivery) => {
+      let used: Step = step;
+      const dispatch = (delivery?: Delivery, actual: Step = step) => {
+        used = actual;
         if (before?.state !== 'READY') throw Error('missing preflight');
         unchanged();
         s.tx(() => {
@@ -360,8 +424,8 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
               mode,
               delivery?.session ?? parent?.id ?? null,
               parent?.id ?? null,
-              step.model,
-              step.effort,
+              used.model,
+              used.effort,
               input.length + (delivery ? ('[VMax ' + delivery.key + ']\n').length : 0),
               JSON.stringify(before),
               p.surface!,
@@ -382,7 +446,7 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
           .run(
             result.usage ? JSON.stringify(result.usage) : null,
             result.total ? JSON.stringify(result.total) : null,
-            weighted(step.model, result.usage),
+            weighted(used.model, result.usage),
             result.report.slice(0, 24000),
             JSON.stringify(result.items),
             result.session ?? null,
@@ -399,6 +463,21 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
           /* keep provider diagnostics */
         }
         if (result.state === 'WAITING_SESSION') {
+          if ('undelivered' in result && result.undelivered && p.delivery) {
+            // Nothing reached the model. Return the call to the budget and try again later.
+            const d = p.delivery;
+            s.db.prepare("UPDATE runs SET state='REFUSED',ended=? WHERE id=?").run(Date.now(), d.attempt);
+            if (d.provider === 'claude') mailbox(s.home).finish(d.key);
+            delete p.delivery;
+            p.calls--;
+            g.effect = null;
+            p.refused = (p.refused ?? 0) + 1;
+            if (p.refused >= 6) {
+              attempt = '';
+              s.tx(() => persist({ state: 'BLOCKED', reason: 'not accepted 6 times. ' + result.reason }));
+              return;
+            }
+          }
           attempt = '';
           return waiting(result.reason);
         }
@@ -420,8 +499,9 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
         (p.panels ??= {})[p.index] = result.session;
         delete p.delivery;
       } else if (role !== 'review') p.sessions[p.index] = { id: result.session, usage: result.total!, step };
-      const out = applyTurn(b, p, isPanel ? panelReport(result.report) : result.report);
-      if (out.state === 'VERIFYING' && !candidate.changes.length) throw Error('no implementation diff');
+      let out = applyTurn(b, p, result.report);
+      if (out.state === 'VERIFYING' && candidate.violations) out = outOfScope(b, p, candidate.violations);
+      else if (out.state === 'VERIFYING' && !candidate.changes.length) throw Error('no implementation diff');
       const evidence = join(dir, 'evidence.json');
       const entry = { scope, base: g.base, revision: g.rev, role, mode, ...result, candidate, out };
       // A crash can occur after the evidence file was flushed but before SQLite commits.
@@ -462,14 +542,16 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
         !active.includes(live.state)
       )
         return;
-      if (live.p.delivery) live.p.uncertain = true;
       const reason = live.effect === 'publish' ? 'uncertain commit, inspect branch and amend' : message(e);
       live.effect = null;
       const out: Outcome =
         Date.now() >= live.deadline
           ? { state: 'EXHAUSTED', reason: 'wall budget exhausted' }
           : { state: 'BLOCKED', reason };
-      s.save(live, out);
+      if (live.p.delivery) {
+        live.p.after = out;
+        s.save(live, { state: 'STOPPING', reason: 'stopping the native turn. ' + out.reason });
+      } else s.save(live, out);
     });
   } finally {
     clearInterval(heartbeat);

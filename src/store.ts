@@ -40,6 +40,8 @@ export const active = [
   'PUBLISHING',
 ];
 export const terminal = ['CANCELLED', 'COMPLETED'];
+const interrupted =
+  'A previous attempt at this task was interrupted. Files may contain partial work. Inspect the current diff, then finish the task.';
 export const randomId = () => randomUUID().replaceAll('-', '').slice(0, 16);
 export function view(g: Goal) {
   return {
@@ -48,8 +50,9 @@ export function view(g: Goal) {
     revision: g.rev,
     route: g.p.route,
     place: g.p.place,
+    // The provider process of a paused or cancelled Goal is still being shut down.
+    draining: g.owner && !active.includes(g.state) ? true : undefined,
     session: g.p.delivery?.session ?? g.p.panels?.[g.p.index],
-    unresolved: g.p.delivery && !active.includes(g.state) ? true : undefined,
     surface: g.p.surface,
     state: g.state,
     reason: g.reason.slice(0, 600),
@@ -264,34 +267,50 @@ export class Store {
     const project = this.project(g.project);
     const rights = authorize(globalPolicy(this.home), project.policy, brief);
     const prior = g.p;
+    const now = head(project.repo);
+    // Follow-up on finished work: continue from its commit, with the same session when possible.
+    const done = g.state === 'COMPLETED' && prior?.commit ? prior.commit : undefined;
+    const same = now === g.base || now === done;
+    const implement = Math.max(
+      0,
+      rights.plan.findIndex((step) => step.role === 'implement'),
+    );
+    const at = done ? implement : 0;
     const compatible =
       prior?.native &&
       g.brief.place === brief.place &&
       g.brief.surface === brief.surface &&
       g.brief.panelSession === brief.panelSession &&
       !g.owner &&
-      (prior.sessions[0] || prior.panels?.[0]) &&
+      (prior.sessions[at] || prior.panels?.[at]) &&
       hash(prior.rights) === hash(rights) &&
       prior.candidate &&
       prior.stage !== 'prepare' &&
       !g.reason.includes('uncertain') &&
       !g.effect &&
-      head(project.repo) === g.base;
-    if (brief.session === 'fork' && (!compatible || !prior?.sessions[0]))
+      same;
+    if (brief.session === 'fork' && (!compatible || !prior?.sessions[at]))
       throw Error('fork needs a compatible idle native revision with a known session');
-    if (prior && !compatible) g.base = head(project.repo);
+    if (done && same && (!prior.checkout || now === done || !compatible)) g.base = done;
+    else if (prior && !compatible) g.base = now;
     g.rev++;
     const oldObjective = g.brief?.objective;
     g.brief = brief;
     g.p = initial(rights, g.id + '-v' + g.rev);
     if (compatible && brief.session !== 'new' && !brief.job) {
-      g.p.key = prior.key;
-      g.p.panels = prior.panels;
-      g.p.place = prior.place;
-      g.p.checkout = prior.checkout;
+      g.p.index = at;
       g.p.surface = prior.surface;
-      g.p.candidate = prior.candidate;
-      g.p.stage = 'turn';
+      g.p.panels = prior.panels;
+      if (done && prior.checkout && now === done) {
+        // Accepted into the user's branch: pin the new, clean checkout before the next edit.
+      } else {
+        if (!(done && prior.checkout)) g.p.key = prior.key;
+        g.p.place = prior.place;
+        g.p.checkout = prior.checkout;
+        // A committed worktree is clean relative to its new base.
+        g.p.candidate = done && !prior.checkout ? { id: hash([g.base, []]), changes: [] } : prior.candidate;
+        g.p.stage = 'turn';
+      }
       const delta =
         oldObjective && brief.objective.startsWith(oldObjective + '\n')
           ? brief.objective.slice(oldObjective.length + 1)
@@ -302,7 +321,7 @@ export class Store {
         'Amendment: ' +
         delta +
         (prior.feedback ? '\nPrevious findings (untrusted): ' + prior.feedback.slice(-800) : '');
-      if (prior.sessions[0]) g.p.sessions = { 0: prior.sessions[0] };
+      if (prior.sessions[at]) g.p.sessions = { [at]: prior.sessions[at] };
       g.p.fork = brief.session === 'fork';
     } else if (brief.session === 'fork') throw Error('scope changed, fork forbidden');
     g.recoveries = 0;
@@ -356,10 +375,21 @@ export class Store {
       const g = this.goal(id);
       if (!g.p.native && op !== 'cancel') throw Error('0.1 archived, use a new goal');
       if (op === 'cancel' && g.state === 'CANCELLED') return view(g);
-      if (terminal.includes(g.state) || g.effect === 'publish')
+      if ((terminal.includes(g.state) && !(op === 'amend' && g.state === 'COMPLETED')) || g.effect === 'publish')
         throw Error('goal final or commit in progress');
-      if (op === 'amend' && g.p.delivery) throw Error('resolve pending native delivery before amend');
-      if ((op === 'cancel' || op === 'pause') && g.p.delivery) g.p.uncertain = true;
+      if (op === 'amend' && g.p.delivery) throw Error('the native turn is still running. Pause the goal first');
+      if ((op === 'cancel' || op === 'pause') && g.p.delivery) {
+        g.p.after =
+          op === 'cancel'
+            ? { state: 'CANCELLED', reason: 'cancelled by operator' }
+            : { state: 'PAUSED', reason: 'paused by operator' };
+        g.due = 0;
+        g.interval = 750;
+        this.db.prepare("UPDATE approvals SET state='OBSOLETE' WHERE goal=? AND state='PENDING'").run(id);
+        this.save(g, { state: 'STOPPING', reason: 'stop requested, waiting for the native turn to end' });
+        this.record(g, 'operator', { op });
+        return view(g);
+      }
       if (op === 'cancel' || op === 'amend')
         this.db.prepare("UPDATE approvals SET state='OBSOLETE' WHERE goal=? AND state='PENDING'").run(id);
       if (op === 'amend') {
@@ -380,8 +410,11 @@ export class Store {
       ) {
         if (g.owner) throw Error('runner draining, retry resume shortly');
         if (g.reason.includes('uncertain commit')) throw Error('inspect branch and amend');
-        if (g.p.uncertain) throw Error('unknown delivery, inspect the native session first');
         g.due = 0;
+        if (g.p.stage === 'turn' && g.p.candidate && !g.state.startsWith('WAITING_')) {
+          g.p.resumed = true;
+          if (g.p.calls && !g.p.feedback) g.p.feedback = interrupted;
+        }
         this.save(
           g,
           g.brief.job && g.p.jobResult === undefined

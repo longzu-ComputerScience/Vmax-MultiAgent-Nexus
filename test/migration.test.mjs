@@ -92,7 +92,7 @@ test('0.1 backup includes WAL, old reports/verification survive, atomic upgrade 
   assert.equal((await reverify(s, s.goal('old'))).verification.passed, true);
   assert.deepEqual(evidence, readFileSync(path));
   const report = JSON.parse(
-    execFileSync(process.execPath, [cli, 'goal', 'report', 'old', '--home', home], { encoding: 'utf8' }),
+    execFileSync(process.execPath, [cli, 'goal', 'report', 'old', '--full', '--home', home], { encoding: 'utf8' }),
   );
   assert.equal(report.verificationId, 'old-report');
   assert.equal(report.runs[0].evidence, path);

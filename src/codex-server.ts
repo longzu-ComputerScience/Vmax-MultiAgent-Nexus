@@ -3,10 +3,10 @@ import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { homedir } from 'node:os';
 import { join, resolve, normalize, toNamespacedPath } from 'node:path';
-import { realpathSync, readFileSync, lstatSync } from 'node:fs';
+import { realpathSync, readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import { cleanEnv, discover, usageSchema, account, type Request, type Turn, type Usage } from './adapters.ts';
+import { cleanEnv, discover, killTree, usageSchema, account, type Request, type Turn, type Usage } from './adapters.ts';
 import { inside, redact, type Step } from './policy.ts';
 
 export const uuid = (id: unknown) => z.uuid().parse(id);
@@ -37,7 +37,7 @@ export async function server(cwd: string, tools: string[] = [], event?: (m: any)
   const send = (obj: object) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...obj }) + '\n');
   const close = () => {
     closed = true;
-    child.kill();
+    killTree(child);
     for (const f of pending.values()) f({ error: { message: 'app-server closed' } });
   };
   child.once('error', close);
@@ -75,7 +75,7 @@ export async function server(cwd: string, tools: string[] = [], event?: (m: any)
     });
   try {
     await call('initialize', {
-      clientInfo: { name: 'vmax-hub', version: '0.3.0' },
+      clientInfo: { name: 'vmax-hub', version: '0.4.0' },
       capabilities: { experimentalApi: true },
     });
     send({ method: 'initialized' });
@@ -219,7 +219,12 @@ export async function runCodex(r: Request): Promise<Turn> {
 // The queue API omits permission settings. Read only the selected session metadata.
 // No DB write or session takeover when this experimental schema is unavailable.
 export function codexRows(cwd: string) {
-  const db = new DatabaseSync(join(homedir(), '.codex', 'state_5.sqlite'), { readOnly: true });
+  const root = join(homedir(), '.codex');
+  const file = readdirSync(root)
+    .filter((f) => /^state_\d+\.sqlite$/.test(f))
+    .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0];
+  if (!file) throw Error('Codex session index not found');
+  const db = new DatabaseSync(join(root, file), { readOnly: true });
   try {
     return db
       .prepare(
@@ -289,13 +294,13 @@ export async function recentTurns(s: Rpc, id: string, cwd: string) {
     const { data } = await s.call('thread/turns/list', {
       threadId: id,
       itemsView: 'full',
-      limit: 2,
+      limit: 5,
       sortDirection: 'desc',
       deferImages: true,
     });
     if (
       Array.isArray(data) &&
-      data.length <= 2 &&
+      data.length <= 5 &&
       data.every((v) => v.itemsView === 'full' && Array.isArray(v.items))
     )
       return { ...meta, turns: data.reverse() };

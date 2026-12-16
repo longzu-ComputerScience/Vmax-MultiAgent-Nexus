@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, existsSync, symlinkSync, mkdirSync, linkSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, symlinkSync, mkdirSync, linkSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fixture, direct, claim, drive, fake, check, research } from './fixture.mjs';
 import { tick } from '../dist/daemon.js';
-import { sandbox } from '../dist/checks.js';
+import { sandbox, verifyNative } from '../dist/checks.js';
 import { reverify } from '../dist/runner.js';
-import { checkedPath, safePath, hash } from '../dist/policy.js';
-import { treePath } from '../dist/workspace.js';
+import { checkedPath, safePath, hash, writable } from '../dist/policy.js';
+import { parseReport } from '../dist/workflow.js';
+import { accept, cleanTree, treePath } from '../dist/workspace.js';
 
 const trials = (s) => s.db.prepare('select * from runs order by started').all();
 const roles = (s) => trials(s).map((r) => r.role);
@@ -108,13 +109,18 @@ test('tampered evidence invalidates pending publication after approval', async (
   assert.equal(s.goal(id).state, 'BLOCKED');
   assert.match(s.goal(id).reason, /corrupted evidence/);
 });
-test('unapproved action request cannot escape the schema, even with a passing candidate', async () => {
+test('a missing status line never discards finished work, a reviewer verdict is never guessed', async () => {
   const { s, submit } = fixture();
-  const id = submit();
-  await drive(s, () => ({ ...claim(), action_requests: [{ name: 'kaggle.competition.submit' }] }));
-  assert.equal(s.goal(id).state, 'BLOCKED');
-  assert.match(s.goal(id).reason, /schema error/);
+  const done = submit();
+  await drive(s, () => ({ ...claim(), raw: 'Changed answer.txt. Submit to kaggle next.' }));
+  assert.equal(s.goal(done).state, 'COMPLETED');
+  const id = submit({ ...direct, review: true });
+  await drive(s, (role) => (role === 'review' ? { raw: 'Looks fine overall.' } : claim()));
+  assert.equal(s.goal(id).state, 'AWAITING_APPROVAL');
   assert.equal(s.goal(id).p.commit, undefined);
+  assert.equal(parseReport('**VMAX: done**', 'implement').status, 'done');
+  assert.equal(parseReport('text\n`VMAX: blocked`', 'research').status, 'blocked');
+  assert.throws(() => parseReport('no\nVMAX: reject', 'implement'), /reviewer/);
 });
 test('stale working tree is blocked before resume; changed revision gets clean context', async () => {
   const { s, submit } = fixture();
@@ -254,19 +260,21 @@ test('iterate resets strategy once on repeated failed measurements then stops', 
 });
 test('register commands in project only, reject old checks, paths, links and unauthorized provider settings', () => {
   const { submit, home } = fixture();
-  for (const path of [
-    '../file',
-    'c:/outside',
-    'x\\..\\y',
-    '.env',
-    'auth.json',
-    'NUL.txt',
-    '.git/config',
-    'x/../a',
-    'private.pem',
-    'a:b',
-  ])
-    assert.throws(() => safePath(path));
+  for (const path of ['../file', 'c:/outside', 'x\\..\\y', 'NUL.txt', '.git/config', 'x/../a', 'a:b', 'a/.GIT/b', 'x. '])
+    assert.throws(() => safePath(path), path);
+  for (const path of ['app/[id]/(group)/page.tsx', '.env.example', 'báo cáo/dữ liệu.csv', '@types/a+b.ts'])
+    assert.equal(safePath(path), path);
+  const rights = (write) => ({ write: [['**'], write], protected: ['locked'] });
+  for (const path of ['.env', 'a/.env.local', 'auth.json', 'private.pem', '.npmrc', '.claude/settings.json', 'node_modules/a.js'])
+    assert.throws(() => writable(path, rights(['**', path])), /protected/, path);
+  for (const path of ['tests/a.mjs', 'package.json', 'src/a.test.ts', '.gitignore', 'vite.config.ts', 'AGENTS.md']) {
+    assert.throws(() => writable(path, rights(['**'])), /protected/, path);
+    writable(path, rights(['**', path]));
+  }
+  writable('src/x.test.ts', rights(['**/*.test.*']));
+  writable('app/[id]/page.tsx', rights(['app/[id]/**']));
+  assert.throws(() => writable('app/i/page.tsx', rights(['app/[id]/page.tsx'])));
+  assert.throws(() => writable('locked/a.ts', rights(['**'])));
   assert.throws(() => submit({ ...direct, checks: [] }), /acceptance.commands/);
   assert.throws(() => submit({ ...direct, acceptance: { commands: ['python -c evil'] } }));
   assert.throws(() => submit({ ...direct, acceptance: { commands: ['unregistered'] } }), /unregistered/);
@@ -306,10 +314,99 @@ test('protected, staged, ignored, linked and injected files cannot reach publica
       action(r.tree);
       return claim();
     });
-    assert.equal(s.goal(id).state, 'BLOCKED', s.goal(id).reason);
+    assert.ok(['BLOCKED', 'STAGNATED'].includes(s.goal(id).state), s.goal(id).reason);
     assert.equal(s.goal(id).p.commit, undefined);
     assert.ok(trials(s).at(-1).usage, String(action) + ' ' + s.goal(id).reason);
   }
+});
+test('an out-of-scope edit is undone in the same session, ignored build output is not a change', async () => {
+  const { s, submit, repo, git } = fixture();
+  writeFileSync(join(repo, '.gitignore'), '.next/\n');
+  git('add', '-A');
+  git('commit', '-qm', 'ignore');
+  const id = submit();
+  let turns = 0;
+  await drive(s, (_role, input, _signal, r) => {
+    mkdirSync(join(r.tree, '.next'), { recursive: true });
+    writeFileSync(join(r.tree, '.next', 'build.js'), 'output');
+    if (!turns++) writeFileSync(join(r.tree, 'package.json'), '{}');
+    else {
+      assert.match(input, /outside your scope: package\.json/);
+      unlinkSync(join(r.tree, 'package.json'));
+    }
+    return claim();
+  });
+  const g = s.goal(id);
+  assert.equal(g.state, 'COMPLETED', g.reason);
+  assert.deepEqual(g.p.candidate.ignored, ['.next/']);
+  assert.equal(git('show', '--name-only', '--format=', g.p.commit), 'answer.txt');
+});
+test('source that mentions passwords and tokens publishes, a real credential does not', async () => {
+  for (const [text, state] of [
+    ['const password: string = req.body.password; const token = issue(user);', 'COMPLETED'],
+    ['key = "sk-' + 'a1B2'.repeat(8) + '"', 'STAGNATED'],
+  ]) {
+    const { s, submit } = fixture();
+    const id = submit();
+    await drive(s, () => claim(text), undefined, (...args) => verifyNative(...args, async () => ({ exit: 0, stdout: '', stderr: '' })));
+    assert.equal(s.goal(id).state, state, s.goal(id).reason);
+  }
+});
+test('CRLF working copies are clean, commits keep the repository line endings', async () => {
+  const { s, repo, git, submit } = fixture();
+  writeFileSync(join(repo, 'example.txt'), 'one\ntwo\n');
+  git('add', '-A');
+  git('commit', '-qm', 'lf');
+  s.access('scratch', { checkout: true });
+  writeFileSync(join(repo, 'example.txt'), 'one\r\ntwo\r\n');
+  const id = submit();
+  await drive(s, () => claim('verified'));
+  const g = s.goal(id);
+  assert.equal(g.p.place, 'checkout');
+  assert.equal(g.state, 'COMPLETED', g.reason);
+  assert.deepEqual(g.p.candidate.changes.map((c) => c.path), ['answer.txt']);
+  assert.equal(readFileSync(join(repo, 'example.txt'), 'utf8'), 'one\r\ntwo\r\n');
+});
+test('accept fast-forwards only a clean matching checkout, follow-up continues the same session and branch', async () => {
+  const { s, repo, git, submit } = fixture();
+  git('checkout', '--', 'example.txt');
+  const id = submit({ ...direct, files: ['answer.txt', 'double.js'] });
+  await drive(s, () => claim());
+  const first = s.goal(id);
+  assert.equal(readFileSync(join(repo, 'answer.txt'), 'utf8'), 'baseline');
+  writeFileSync(join(repo, 'answer.txt'), 'mine');
+  assert.throws(() => accept(s.home, first.p.key, repo, first.p.commit), /local edits in answer/);
+  assert.equal(readFileSync(join(repo, 'answer.txt'), 'utf8'), 'mine');
+  git('checkout', '--', 'answer.txt');
+  writeFileSync(join(repo, 'example.txt'), 'unrelated user edit');
+  accept(s.home, first.p.key, repo, first.p.commit);
+  assert.equal(git('rev-parse', 'HEAD'), first.p.commit);
+  assert.equal(readFileSync(join(repo, 'answer.txt'), 'utf8'), 'verified');
+  assert.equal(git('status', '--porcelain'), 'M example.txt');
+  s.control(id, 'amend', 'add a note file');
+  await drive(
+    s,
+    (_role, input, _signal, r) => {
+      assert.equal(r.mode, 'resume');
+      assert.match(input, /Amendment: add a note file/);
+      assert.doesNotMatch(input, /Replace answer/);
+      writeFileSync(join(r.tree, 'double.js'), 'x => 2 * x');
+      return { status: 'done', report: 'added' };
+    },
+  );
+  const second = s.goal(id);
+  assert.equal(second.state, 'COMPLETED', second.reason);
+  assert.equal(git('rev-parse', second.p.commit + '^'), first.p.commit);
+  assert.equal(trials(s)[0].session, trials(s)[1].session);
+  assert.equal(accept(s.home, second.p.key, repo, second.p.commit).changed, true);
+  assert.ok(cleanTree(s.home, second.p.key, repo, second.p.commit, second.p.rights));
+  // A removed worktree comes back from the goal branch.
+  s.control(id, 'amend', 'again');
+  await drive(s, () => claim('verified'));
+  assert.notEqual(s.goal(id).state, 'COMPLETED');
+  writeFileSync(join(repo, 'answer.txt'), 'x');
+  git('commit', '-qam', 'user moved on');
+  assert.throws(() => accept(s.home, first.p.key, repo, second.p.commit), /moved|local/);
 });
 test('sandbox failure blocks with no fallback and no host side effects', async () => {
   const { s, submit, root } = fixture();
@@ -333,7 +430,7 @@ test('sandbox failure blocks with no fallback and no host side effects', async (
   assert.match(s.goal(id).reason, /sandbox failed/);
   assert.equal(existsSync(canary), false);
 });
-test('lost dispatch with partial edits never replays or publishes changes', async () => {
+test('lost dispatch with partial edits is never replayed, an explicit resume continues from the files', async () => {
   const { s, submit, git } = fixture();
   const id = submit();
   await drive(s, null, async (r, audit, dispatch) => {
@@ -351,6 +448,13 @@ test('lost dispatch with partial edits never replays or publishes changes', asyn
   assert.equal(s.goal(id).state, 'BLOCKED');
   assert.equal(s.goal(id).p.commit, undefined);
   assert.equal(git('rev-parse', 'vmax/' + id + '-v1'), s.goal(id).base);
+  s.control(id, 'resume');
+  await drive(s, (_role, input, _signal, r) => {
+    assert.match(input, /interrupted[\s\S]*partial work/);
+    assert.equal(readFileSync(join(r.tree, 'answer.txt'), 'utf8'), 'partial');
+    return claim();
+  });
+  assert.equal(s.goal(id).state, 'COMPLETED');
 });
 test('verification or approval cannot replace the inspected file', async () => {
   const { s, submit } = fixture();

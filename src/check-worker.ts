@@ -13,7 +13,7 @@ console.log(
   JSON.stringify({
     nonce,
     exit: result.status,
-    stdout: result.stdout.slice(-4096),
-    stderr: result.stderr.slice(-2048),
+    stdout: result.stdout.slice(-16000),
+    stderr: result.stderr.slice(-8000),
   }),
 );

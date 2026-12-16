@@ -1,20 +1,26 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { join, relative, isAbsolute, matchesGlob } from 'node:path';
-import { restrictions, type Brief, type Policy, type Provider } from './contracts.ts';
+import { models, restrictions, type Brief, type Policy, type Provider, type Role } from './contracts.ts';
 
 export function hash(data: unknown) {
   return createHash('sha256').update(JSON.stringify(data)).digest('hex');
 }
 export function redact(s: string) {
   return s.replace(
-    /(?:sk-|gh[pousr]_|github_pat_|Bearer\s+)[\w./+=-]{6,}|(?:api[_-]?key|password|token|secret)\s*[:=]\s*["']?[^"'\s,}]+|-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/gi,
+    /(?:sk-|gh[pousr]_|github_pat_|Bearer\s+)[\w./+=-]{6,}|(?:api[_-]?key|password|token|secret)["']?\s*[:=]\s*(?:"[^"\s]{6,}"|'[^'\s]{6,}'|[\w+/=-]{16,})|-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/gi,
     '[redacted]',
   );
 }
+// Known credential formats only. Code such as "password: string" is ordinary source.
+const credential =
+  /\bsk-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}|\bAKIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{35}|\bxox[abprs]-[0-9A-Za-z-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 export function requireSafeText(s: string) {
-  if (s !== redact(s) || s.includes('\0')) throw Error('sensitive or binary input');
+  if (credential.test(s) || s.includes('\0')) throw Error('credential or binary input');
   return s;
+}
+export function hasCredential(s: string) {
+  return credential.test(s);
 }
 export function localPath(value: string) {
   if (/(?:^|[\\/])(?:\.codex|\.claude|\.aws|\.ssh|\.gnupg|\.azure)(?:[\\/]|$)/i.test(value))
@@ -23,26 +29,25 @@ export function localPath(value: string) {
     throw Error('local absolute path required');
   return value;
 }
+// Structure only. A repository may contain any ordinary name, including framework
+// routes, Unicode and .env.example. Whether the Hub may change it is writable().
 export function safePath(path: string) {
-  const skill = /^(?:\.claude|\.codex)\/skills\//i.test(path);
-  for (const part of path.split('/')) {
-    if (skill && (part === '.claude' || part === '.codex') && path.startsWith(part + '/')) continue;
+  for (const part of path.split('/'))
     if (
-      !/^[.a-zA-Z0-9_][a-zA-Z0-9_. -]*$/.test(part) ||
-      /^(?:\.git|\.env.*|\.ssh|\.aws|\.npmrc|\.pypirc|\.netrc|\.mcp\.json|\.gitmodules|\.gitconfig|\.codex|\.claude)$/i.test(
-        part,
-      ) ||
-      /[ .]$/.test(part) ||
-      Object.hasOwn(Object.prototype, part) ||
-      /^(?:con|nul|prn|aux|com\d|lpt\d)(?:\.|$)/i.test(part) ||
-      /^(?:node_modules|kaggle\.json|auth\.json|credentials.*|secrets?.*|.*\.(?:pem|key|pfx)|id_rsa.*|policy\.json|registry\.json|hub\.db)$/i.test(
-        part,
-      )
+      !part ||
+      /[\u0000-\u001f\\:*?"<>|]|[ .]$/.test(part) ||
+      /^(?:\.git|con|nul|prn|aux|com\d|lpt\d)(?:\.|$)/i.test(part) ||
+      /^\.?git~\d+$/i.test(part)
     )
-      throw Error('unsafe or protected path');
-  }
+      throw Error('unsafe path ' + path.slice(0, 120));
   return path;
 }
+// Never written by a Goal, whatever the project grants.
+const sensitive =
+  /(^|\/)(\.env(?!\.(?:example|sample|template)$)[^/]*|\.ssh|\.aws|\.npmrc|\.pypirc|\.netrc|\.mcp\.json|\.git(?:modules|config|attributes)|\.codex|\.claude|node_modules|kaggle\.json|auth\.json|[^/]*\.(?:pem|key|pfx)|id_rsa[^/]*|credentials(?:\.[^/]*)?|secrets?(?:\.(?:json|ya?ml|toml|txt|ini))?|hub\.db)(\/|$)/i;
+// Written only when a project pattern names them, for example tests/** or package.json.
+const guarded =
+  /(^|\/)(tests?|__tests__|specs?|eval|benchmarks?|test[_.-][^/]*|bench[_.-][^/]*|[^/]*[._](?:spec|test)\.[^/]*|package(-lock)?\.json|[^/]*config\.[^/]*|agents\.md|claude\.md|[^/]*\.(?:cmd|bat|ps1)|\.[^/]*)(\/|$)/i;
 export function inside(root: string, file: string) {
   const rel = relative(root, file);
   return !!rel && !isAbsolute(rel) && !rel.startsWith('..');
@@ -67,29 +72,40 @@ export function globalPolicy(home: string) {
 }
 
 export function pattern(path: string) {
-  if (path === '**') return path;
-  safePath(path.endsWith('/**') ? path.slice(0, -3) : path);
+  safePath(path.replaceAll('**', '_').replaceAll('*', '_'));
   return path;
 }
 function matches(file: string, paths: string[]) {
   const path = file.toLowerCase();
-  return paths.some(
-    (v) =>
-      matchesGlob(path, v.toLowerCase()) ||
-      (v.endsWith('/**') && path.startsWith(v.slice(0, -2).toLowerCase())),
-  );
+  return paths.some((raw) => {
+    const v = raw.toLowerCase();
+    // Literal and directory forms first: [id] and (group) are names, not globs.
+    return (
+      v === '**' ||
+      v === path ||
+      (v.endsWith('/**') && path.startsWith(v.slice(0, -2))) ||
+      (v.includes('*') && matchesGlob(path, v.replace(/[[\](){}!+@?]/g, '\\$&')))
+    );
+  });
 }
 export function writable(path: string, r: Rights) {
   safePath(path);
   if (
     !r.write.every((list) => matches(path, list)) ||
-    /(^|\/)(tests?|eval|benchmarks?|test[_.-].*|bench[_.-].*|.*\.(?:spec|test)\..*|package(-lock)?\.json|.*config\..*|agents\.md|claude\.md|.*\.(?:cmd|bat|ps1)|\..*)($|\/)/i.test(
-      path,
-    ) ||
+    sensitive.test(path) ||
+    (guarded.test(path) && !matches(path, r.write[1].filter((v) => guarded.test(v)))) ||
     r.protected.some((v) => matches(path, [v]) || path.toLowerCase().startsWith(v.toLowerCase() + '/'))
   )
     throw Error('protected or unauthorized file ' + path);
 }
+type Planned = {
+  role: Role;
+  runtime: Provider;
+  model: string;
+  effort: 'low' | 'medium' | 'high' | 'xhigh';
+  instruction?: string;
+  keep?: { model: boolean; effort: boolean };
+};
 export function authorize(global: Policy, project: Policy, b: Brief) {
   const layers = [global, project, b.policy];
   if (global.checks || global.tools) throw Error('checks and tools are project-only policy settings');
@@ -120,18 +136,13 @@ export function authorize(global: Policy, project: Policy, b: Brief) {
     const runtime: Provider = step.runtime ?? b.runtime ?? 'codex';
     if (!layers.every((p) => !p.providers || p.providers.includes(runtime)))
       throw Error('provider outside policy');
-    const model =
-      step.model ??
-      (runtime === (b.runtime ?? 'codex') ? b.model : undefined) ??
-      (runtime === 'codex' ? 'gpt-6.2-sol' : 'claude-sonnet-5-5');
-    const effort = step.effort ?? b.effort ?? 'medium';
-    if (
-      runtime === 'codex'
-        ? !['gpt-6.2-sol', 'gpt-6-luna'].includes(model)
-        : model !== 'claude-sonnet-5-5' || effort === 'xhigh'
-    )
-      throw Error('unsupported subscription model or effort');
-    return { ...step, runtime, model, effort };
+    const asked = step.model ?? (runtime === (b.runtime ?? 'codex') ? b.model : undefined);
+    const model = asked ?? models[runtime][0];
+    if (!models[runtime].includes(model))
+      throw Error('unsupported subscription model, use ' + models[runtime].join(', '));
+    // An open session keeps the model and effort the user chose unless the brief names one.
+    const keep = { model: !asked, effort: !(step.effort ?? b.effort) };
+    return { ...step, runtime, model, effort: step.effort ?? b.effort ?? 'medium', keep } as Planned;
   });
   const research = !plan.some((s) => s.role === 'implement');
   const commands = b.acceptance.commands.map((id) => {
@@ -185,4 +196,4 @@ export function authorize(global: Policy, project: Policy, b: Brief) {
   return rights;
 }
 export type Rights = ReturnType<typeof authorize>;
-export type Step = Rights['plan'][number];
+export type Step = Planned;

@@ -8,7 +8,10 @@ import { recentTurns } from '../dist/codex-server.js';
 import { Store } from '../dist/store.js';
 import { tick } from '../dist/daemon.js';
 import { reverify } from '../dist/runner.js';
-import { compatible, panelReport, selection } from '../dist/panel.js';
+import { adopt, compatible, selection } from '../dist/panel.js';
+import { parseReport } from '../dist/workflow.js';
+import { run } from '../dist/runner.js';
+import { accept } from '../dist/workspace.js';
 import { fixture, claim, check, direct, drive, research } from './fixture.mjs';
 
 test('v2 projects, runs, idempotency, events, approvals and backup survive migration', async () => {
@@ -41,9 +44,9 @@ test('v2 projects, runs, idempotency, events, approvals and backup survive migra
 });
 test('panel text needs a final marker, evidence survives long answers', () => {
   const report = 'a'.repeat(6200);
-  assert.deepEqual(JSON.parse(panelReport(report + '\nVMAX: done')), { status: 'done', report });
-  for (const text of ['no marker', 'VMAX: done', 'text\nVMAX: done\nextra'])
-    assert.equal(JSON.parse(panelReport(text)).status, 'needs_user');
+  assert.deepEqual(parseReport(report + '\nVMAX: done', 'review'), { status: 'done', report });
+  for (const text of ['no marker', '', 'text\nVMAX: done\nextra'])
+    assert.equal(parseReport(text, 'review').status, 'needs_user');
 });
 test('Codex Full access, writes during research, unknown permissions, effort and model mismatch fail before enqueue', () => {
   const step = { model: 'gpt-6.2-sol', effort: 'medium', role: 'research' };
@@ -71,13 +74,20 @@ test('Codex Full access, writes during research, unknown permissions, effort and
     },
   ])
     assert.ok(compatible({ ...row, ...patch }, step));
+  // Without an explicit choice in the brief the open session keeps its own model and effort.
+  const loose = { ...step, keep: { model: true, effort: true } };
+  const other = { ...row, model: 'gpt-6.3-astra', effort: 'high' };
+  assert.equal(compatible(other, loose), undefined);
+  assert.deepEqual([adopt(loose, other).model, adopt(loose, other).effort], ['gpt-6.3-astra', 'high']);
+  assert.equal(adopt(step, other).model, step.model);
+  assert.ok(compatible({ ...other, approval: 'never' }, loose));
 });
 function granted() {
   const f = fixture();
   f.s.access('scratch', { checkout: true, panel: true });
   return f;
 }
-test('direct uses ignored resources and a private index, approval pins the verified changes', async () => {
+test('direct uses ignored resources and a private index, requested approval pins the verified changes', async () => {
   const { s, repo, git, home, submit } = granted();
   writeFileSync(join(repo, '.gitignore'), 'cache/\n');
   git('add', 'example.txt', '.gitignore');
@@ -86,7 +96,12 @@ test('direct uses ignored resources and a private index, approval pins the verif
   writeFileSync(join(repo, 'cache', 'word'), 'local');
   const base = git('rev-parse', 'HEAD'),
     idx = git('ls-files', '--stage');
-  const id = submit({ ...direct, surface: 'headless' });
+  const id = submit({
+    ...direct,
+    files: ['answer.txt', 'double.js'],
+    surface: 'headless',
+    policy: { approval: true },
+  });
   await drive(s, (_role, _prompt, _signal, r) => {
     assert.equal(r.tree, repo);
     assert.equal(readFileSync(join(r.tree, 'cache', 'word'), 'utf8'), 'local');
@@ -103,6 +118,28 @@ test('direct uses ignored resources and a private index, approval pins the verif
   assert.equal(git('rev-parse', 'HEAD'), base);
   assert.equal(git('show', g.p.commit + ':answer.txt'), 'verified');
   assert.equal((await reverify(s, g, check)).verification.passed, true);
+  // Second goal turn in the same checkout before and after the user accepts.
+  s.control(id, 'amend', 'also double');
+  await drive(s, (_role, _prompt, _signal, r) => {
+    assert.equal(r.tree, repo);
+    assert.equal(r.mode, 'resume');
+    writeFileSync(join(repo, 'double.js'), 'x => 2 * x');
+    return { status: 'done', report: 'ok' };
+  });
+  s.resolve(s.db.prepare("SELECT id FROM approvals WHERE state='PENDING'").get().id, true, '');
+  await drive(s, () => assert.fail());
+  const next = s.goal(id);
+  assert.equal(next.state, 'COMPLETED', next.reason);
+  assert.equal(git('diff', '--name-only', base, next.p.commit), 'answer.txt\ndouble.js');
+  assert.equal(accept(home, next.p.key, repo, next.p.commit, next.p.checkout).changed, true);
+  assert.equal(git('status', '--porcelain'), '');
+  s.control(id, 'amend', 'third');
+  await drive(s, (_role, _prompt, _signal, r) => {
+    assert.deepEqual([r.tree, r.mode], [repo, 'resume']);
+    writeFileSync(join(repo, 'double.js'), 'x => x + x');
+    return { status: 'done', report: 'ok' };
+  });
+  assert.equal(s.goal(id).state, 'AWAITING_APPROVAL', s.goal(id).reason);
 });
 test('staged, unstaged, untracked stay intact. Research uses checkout, write isolates', async () => {
   const { s, git, repo, submit } = granted();
@@ -145,7 +182,7 @@ test('checkout and panel require separate grants. Explicit panel waits on the ma
   assert.equal(selection(s, g, step, join(repo, 'other')), '');
   assert.equal(selection(s, g, { ...step, role: 'review' }, repo), undefined);
 });
-test('recovery adopts exactly the original delivery. Cancellation or pause keeps an unresolved lease', () => {
+test('recovery adopts exactly the original delivery. Stop stays STOPPING until the native turn really ended', async () => {
   const { s, submit } = fixture(),
     id = submit(research),
     g = s.goal(id);
@@ -163,9 +200,25 @@ test('recovery adopts exactly the original delivery. Cancellation or pause keeps
   assert.equal(s.db.prepare('SELECT state FROM runs').get().state, 'RUNNING');
   live.owner = null;
   s.save(live);
-  s.control(id, 'pause');
-  assert.throws(() => s.control(id, 'resume'), /unknown delivery/);
-  assert.throws(() => s.control(id, 'amend', 'retry'), /pending/);
+  assert.equal(s.control(id, 'pause').state, 'STOPPING');
+  assert.throws(() => s.control(id, 'resume'), /invalid state/);
+  assert.throws(() => s.control(id, 'amend', 'retry'), /still running/);
+  const settleWith = async (result) => {
+    const jobs = [];
+    tick(s, (goal, owner) => jobs.push(run(s, goal, owner, undefined, undefined, async () => result)), Date.now() + 61000);
+    await Promise.all(jobs);
+    return s.goal(id);
+  };
+  const still = await settleWith({ ended: false, reason: 'Press Stop in the Codex panel' });
+  assert.equal(still.state, 'STOPPING');
+  assert.match(still.reason, /Press Stop/);
+  assert.equal(still.owner, null);
+  assert.equal(s.control(id, 'cancel').state, 'STOPPING');
+  const over = await settleWith({ ended: true, reason: 'ok', usage: { input_tokens: 5, cached_input_tokens: 0, output_tokens: 1 } });
+  assert.equal(over.state, 'CANCELLED');
+  assert.equal(over.p.delivery, undefined);
+  const row = s.db.prepare('SELECT state,usage FROM runs').get();
+  assert.deepEqual([row.state, JSON.parse(row.usage).input_tokens], ['INTERRUPTED', 5]);
 });
 test('bounded Codex observation checks workspace, order and read-only compatibility fallback', async () => {
   const id = randomUUID(),
@@ -190,7 +243,7 @@ test('bounded Codex observation checks workspace, order and read-only compatibil
       return { data: turns.slice(-options.limit).reverse() };
     },
   };
-  assert.deepEqual((await recentTurns(rpc, id, cwd)).turns, turns.slice(-2));
+  assert.deepEqual((await recentTurns(rpc, id, cwd)).turns, turns.slice(-5));
   unsupported = true;
   assert.equal((await recentTurns(rpc, id, cwd)).turns.length, 2000);
   await assert.rejects(recentTurns(rpc, id, cwd + '-other'), /mismatch/);

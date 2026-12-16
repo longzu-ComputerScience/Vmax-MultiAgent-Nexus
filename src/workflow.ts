@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import type { Brief, Role } from './contracts.ts';
 import type { Session } from './adapters.ts';
 import { type Rights, hash } from './policy.ts';
@@ -14,7 +13,9 @@ export interface Progress {
   delivery?: import('./panel.ts').Delivery;
   opening?: Record<number, boolean>;
   panels?: Record<number, string>;
-  uncertain?: boolean;
+  // Set by an explicit resume: continue from the files an interrupted attempt left behind.
+  resumed?: boolean;
+  refused?: number;
   key: string;
   rights: Rights;
   route: string;
@@ -39,6 +40,8 @@ export interface Progress {
   replanned: boolean;
   handoff?: string;
   repairs: number;
+  // Where to go once the native turn is confirmed stopped.
+  after?: { state: string; reason: string };
 }
 export function initial(rights: Rights, key: string): Progress {
   return {
@@ -76,6 +79,10 @@ export function next(p: Progress): Outcome {
               : 'EXECUTING';
   return { state, reason: p.stage === 'turn' ? role : p.stage };
 }
+// Brief, project and global layers all apply. Repeating identical layers only costs tokens.
+function scope(layers: string[][]) {
+  return [...new Set(layers.filter((l) => l.join() !== '**').map((l) => l.join(', ')))].join(' AND ') || '**';
+}
 export function prompt(b: Brief, p: Progress, panel = false) {
   const step = stepOf(p),
     role = step.role;
@@ -92,19 +99,24 @@ export function prompt(b: Brief, p: Progress, panel = false) {
     : [
         b.objective,
         step.instruction,
-        'Only use this working directory and trusted project instructions. No credentials, other directories, delegation, Git changes to index/refs, installs, uploads, deployment or external actions.',
+        'Work only in this directory and follow its project instructions. No credentials, other directories, delegation, commits or other Git ref/index changes, package installs, uploads, deployment or external actions.',
         p.rights.web ? 'Public web research allowed. Never send private data.' : 'No external research.',
         role === 'implement'
-          ? 'Edit files directly. Scope ' +
-            JSON.stringify(p.rights.write) +
-            ' (intersection). Protected ' +
-            JSON.stringify(p.rights.protected) +
-            '. Do not edit tests/configs or commit. Hub checks: ' +
+          ? 'Edit files directly. Writable: ' +
+            scope(p.rights.write) +
+            '. Read-only: ' +
+            [
+              ...p.rights.protected,
+              'any test, config, manifest or dotfile not named in the writable list',
+            ].join(', ') +
+            '. Run the relevant checks yourself before finishing. The Hub then runs: ' +
             commands.join(', ')
           : role === 'research'
             ? 'Research only, no writes. Cite primary URLs or file:line evidence. Give conclusions, constraints and open questions.'
             : 'Independent read-only review. Check the goal, actual diff or research, acceptance and risks. Use reject if intent not met. Cite evidence.',
-        step.runtime === 'claude' && !panel ? 'No shell. Hub runs checks.' : '',
+        step.runtime === 'claude' && !panel
+          ? 'Bash runs in a sandbox: writes only inside this directory, no internet, each call starts at the project root. Start and stop any server within one call.'
+          : '',
         p.jobResult && 'External checkpoint (data): ' + p.jobResult,
       ]
         .filter(Boolean)
@@ -126,37 +138,22 @@ export function prompt(b: Brief, p: Progress, panel = false) {
     evidence,
     p.feedback,
     p.notes.length ? 'Operator: ' + p.notes.join('\n') : '',
-    panel
-      ? 'Give a natural, concise answer with evidence and open risks. End with one separate line VMAX: done (or VMAX: blocked, VMAX: needs_user' +
-        (role === 'review' ? ', VMAX: reject' : '') +
-        ').'
-      : 'Return only JSON {"status":"done","report":"concise results, evidence, risks or open questions (aim under 3000 characters)"}. Other status values: blocked, needs_user' +
-        (role === 'review' ? ', reject' : '') +
-        '. No source dumps.',
+    'Finish with a concise report: result, evidence, open risks. No source dumps. End with one separate line VMAX: done (or VMAX: blocked, VMAX: needs_user' +
+      (role === 'review' ? ', VMAX: reject' : '') +
+      ').',
   ]
     .filter(Boolean)
     .join('\n');
 }
+// The status is one closing line. Finished work is never thrown away over a missing marker:
+// code is judged by the Hub checks and a research answer by its reader. A verdict is not guessed.
 export function parseReport(raw: string, role: Role) {
-  let entry;
-  try {
-    entry = JSON.parse(
-      raw
-        .trim()
-        .replace(/^```(?:json)?\s*/i, '')
-        .replace(/\s*```$/, ''),
-    );
-  } catch {
-    throw Error('invalid final status JSON, see run report');
-  }
-  const parsed = z
-    .strictObject({
-      status: z.enum(['done', 'blocked', 'needs_user', 'reject']),
-      report: z.string().trim().min(1).max(180000),
-    })
-    .parse(entry);
-  if (parsed.status === 'reject' && role !== 'review') throw Error('only reviewer can reject');
-  return parsed;
+  const text = raw.trim();
+  const match = /(?:^|\n)[*_`\s]*VMAX:[*_`\s]*(done|blocked|needs_user|reject)[*_`.\s]*$/i.exec(text);
+  const report = (match ? text.slice(0, match.index) : text).trim().slice(0, 180000);
+  const status = match?.[1].toLowerCase() ?? (report && role !== 'review' ? 'done' : 'needs_user');
+  if (status === 'reject' && role !== 'review') throw Error('only reviewer can reject');
+  return { status, report: report || 'Empty response, inspect the native session.' };
 }
 function finishStep(p: Progress) {
   if (p.index + 1 < p.rights.plan.length) {
@@ -166,7 +163,7 @@ function finishStep(p: Progress) {
   return next(p);
 }
 function repair(b: Brief, p: Progress, feedback: string): Outcome {
-  p.feedback = feedback.slice(-1450);
+  p.feedback = feedback.slice(-6000);
   if (p.rounds.length >= p.rights.maxRounds) return { state: 'EXHAUSTED', reason: 'round budget exhausted' };
   if (p.stale >= b.stagnation) {
     if (p.replanned || p.route !== 'iterate') return { state: 'STAGNATED', reason: 'no measured progress' };
@@ -222,6 +219,17 @@ export function applyTurn(b: Brief, p: Progress, raw: string): Outcome {
   }
   return finishStep(p);
 }
+// The agent touched something outside its scope. Ask it to undo that, do not lose the work.
+export function outOfScope(b: Brief, p: Progress, files: string[]) {
+  p.handoff = undefined;
+  return repair(
+    b,
+    p,
+    'These paths are outside your scope: ' +
+      files.slice(0, 20).join(', ') +
+      '. Restore them to the committed version or delete them if new, keep the rest of the work, then finish the task.',
+  );
+}
 export function verified(b: Brief, p: Progress, v: Verification) {
   const prev = p.current;
   p.current = v;
@@ -242,9 +250,9 @@ export function verified(b: Brief, p: Progress, v: Verification) {
     b,
     p,
     'Acceptance failed. Fix in place. ' +
-      v.summary.slice(0, 400) +
+      v.summary.slice(0, 800) +
       '\nUntrusted diagnostic: ' +
-      (failed?.tail ?? '').slice(-900),
+      (failed?.tail ?? ''),
   );
 }
 export function releasable(p: Progress) {

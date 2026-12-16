@@ -140,7 +140,7 @@ export function mailbox(home: string) {
         if (
           !v ||
           v.session !== id ||
-          v.version !== 3 ||
+          v.version !== 4 ||
           !Number.isFinite(v.at) ||
           v.at > now + 2000 ||
           now - v.at > 12000

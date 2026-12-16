@@ -1,7 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { z } from 'zod';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { shellHook } from './claude-shell.ts';
+import { models } from './contracts.ts';
 import {
   cleanEnv,
+  discover,
   stream,
   usageSchema,
   type Request,
@@ -22,7 +27,7 @@ const init = z.object({
   subtype: z.literal('init'),
   apiKeySource: z.literal('none'),
   session_id: z.uuid(),
-  model: z.literal('claude-sonnet-5-5'),
+  model: z.enum(models.claude),
   mcp_servers: z.array(z.unknown()).length(0),
   tools: z.array(z.string()),
 });
@@ -119,19 +124,28 @@ export function decideClaude(
         reason: 'claude.ai subscription, credits disabled, /usage zero API time and tokens',
       };
 }
-export function profile(step: Step, web: boolean) {
-  if (step.model !== 'claude-sonnet-5-5') throw Error('unsupported subscription model');
-  const env = { ...cleanEnv(), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
+// Project instructions and skills load as in a direct session. Project settings can define
+// hooks, environment, credentials helpers or Bash rules, so a repository that has them runs
+// without the project source. User settings would also start hooks of synced plugins.
+export function sources(tree: string) {
+  return ['settings.json', 'settings.local.json'].some((f) => existsSync(join(tree, '.claude', f)))
+    ? ''
+    : 'project';
+}
+export function profile(step: Step, web: boolean, tree: string, tools: string[] = []) {
+  if (!models.claude.includes(step.model)) throw Error('unsupported subscription model');
+  const env = { ...cleanEnv(tools), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
+  const writes = step.role === 'implement';
   const config = [
     '--setting-sources',
-    '',
+    sources(tree),
     '--strict-mcp-config',
     '--settings',
-    JSON.stringify({ disableAllHooks: true }),
+    JSON.stringify({ hooks: shellHook(discover('codex').path, tree, !writes, tools) }),
   ];
-  const local = ['Read', 'Glob', 'Grep', ...(step.role === 'implement' ? ['Edit', 'Write'] : [])];
+  const local = ['Read', 'Glob', 'Grep', ...(writes ? ['Edit', 'Write'] : [])];
   const online = web ? ['WebSearch', 'WebFetch'] : [];
-  const tools = [...local, ...online];
+  const all = [...local, 'Bash', 'Skill', ...online];
   const args = [
     '-p',
     '--output-format',
@@ -145,11 +159,17 @@ export function profile(step: Step, web: boolean) {
     '--effort',
     step.effort,
     '--tools',
-    tools.join(','),
+    all.join(','),
     '--allowedTools',
-    [...local.map((t) => t + '(./**)'), ...online].join(','),
+    [
+      ...local.map((t) => t + '(./**)'),
+      'Read(~/.agents/skills/**)',
+      'Read(~/.claude/skills/**)',
+      'Skill',
+      ...online,
+    ].join(','),
   ];
-  return { env, config, args, tools };
+  return { env, config, args, tools: all };
 }
 function checkInit(e: unknown, tools: string[]) {
   const parsed = init.parse(e);
@@ -166,8 +186,9 @@ export async function preflightClaude(
   web: boolean,
   cap: number,
   signal: AbortSignal,
+  tools: string[] = [],
 ) {
-  const p = profile(step, web);
+  const p = profile(step, web, tree, tools);
   const login = auth.parse(
     JSON.parse(
       execFileSync(bin.path, [...p.config, 'auth', 'status', '--json'], {
@@ -244,7 +265,7 @@ export function claudeUsage(u: any): Usage | null {
   );
 }
 export async function inferenceClaude(bin: string, r: Request): Promise<Turn> {
-  const p = profile(r.step, r.web);
+  const p = profile(r.step, r.web, r.tree, r.tools);
   const args = [...p.args];
   if (r.parent) args.push('--resume', r.parent.id);
   if (r.step.role === 'review') args.push('--no-session-persistence');

@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, dirname, delimiter } from 'node:path';
@@ -48,6 +48,17 @@ export function cleanEnv(tools: string[] = []) {
   env.GIT_CONFIG_KEY_1 = 'core.fsmonitor';
   env.GIT_CONFIG_VALUE_1 = 'false';
   return env;
+}
+// child.kill() ends one process on Windows. Shells, servers and tests started by an agent
+// would keep running and writing after a Goal is reported as stopped.
+export function killTree(child: ChildProcess) {
+  if (process.platform === 'win32' && child.pid && child.exitCode === null)
+    spawnSync(join(process.env.SystemRoot!, 'System32', 'taskkill.exe'), ['/T', '/F', '/PID', String(child.pid)], {
+      windowsHide: true,
+      stdio: 'ignore',
+      timeout: 8000,
+    });
+  child.kill();
 }
 export function discover(provider: 'codex' | 'claude') {
   const root = join(homedir(), '.vscode', 'extensions');
@@ -223,7 +234,7 @@ export async function preflight(
       child.once('error', () => reject(failure));
       child.once('spawn', resolve);
     });
-    await read(1, 'initialize', { clientInfo: { name: 'vmax-hub', version: '0.3.0' } });
+    await read(1, 'initialize', { clientInfo: { name: 'vmax-hub', version: '0.4.0' } });
     send({ method: 'initialized' });
     const a = await read(2, 'account/read');
     const limits = a?.account?.type === 'chatgpt' ? await read(3, 'account/rateLimits/read') : null;
@@ -344,7 +355,7 @@ export async function stream(
     bytes = 0;
   const stop = (reason: string) => {
     failure ||= reason;
-    child.kill();
+    killTree(child);
   };
   const abort = () => stop('cancelled');
   const timer = setTimeout(() => stop('runtime timeout'), Math.max(1, ms));
@@ -435,13 +446,14 @@ export async function gate(
   cap: number,
   signal: AbortSignal,
   web = false,
+  tools: string[] = [],
 ) {
   try {
     const bin = discover(step.runtime);
     const snapshot =
       step.runtime === 'codex'
         ? await preflight(bin, dir, cap, signal)
-        : await (await import('./claude.ts')).preflightClaude(bin, tree, step, web, cap, signal);
+        : await (await import('./claude.ts')).preflightClaude(bin, tree, step, web, cap, signal, tools);
     return { bin, snapshot };
   } catch {
     return {
@@ -460,7 +472,7 @@ export async function infer(
   usage: (t: Turn) => void,
 ): Promise<Turn | Snapshot> {
   if (inside(tmpdir(), r.tree)) throw Error('use a private Hub home outside shared temporary storage');
-  const { bin, snapshot } = await gate(r.step, r.tree, r.dir, r.cap, r.signal, r.web);
+  const { bin, snapshot } = await gate(r.step, r.tree, r.dir, r.cap, r.signal, r.web, r.tools);
   audit(snapshot);
   if (snapshot.state !== 'READY' || !bin) return snapshot;
   r.signal.throwIfAborted();
@@ -478,6 +490,5 @@ export async function infer(
         : await (await import('./codex-server.ts')).runCodex(r)
       : await (await import('./claude.ts')).inferenceClaude(bin.path, r);
   usage(result);
-  if (!r.signal.aborted) audit((await gate(r.step, r.tree, r.dir, r.cap, r.signal, r.web)).snapshot, true);
   return result;
 }

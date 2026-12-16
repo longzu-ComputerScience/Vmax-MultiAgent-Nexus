@@ -68,7 +68,7 @@ export function fake(fn) {
       session: r.mode === 'resume' ? r.parent.id : randomUUID(),
       usage,
       total,
-      report: JSON.stringify(out),
+      report: out.raw ?? out.report + '\nVMAX: ' + out.status,
       items: {},
     };
     record(result);

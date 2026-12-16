@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import { quota, cleanEnv, codexArgs, weighted, account } from '../dist/adapters.js';
 import { verify } from '../dist/verify.js';
 import { checkRate, decideClaude, profile } from '../dist/claude.js';
+import { rewrite } from '../dist/claude-shell.js';
+import { failures } from '../dist/checks.js';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 test('billing: missing auth, extra credits, unknown windows, overage, provider overrides', () => {
   const a = { account: { type: 'chatgpt', planType: 'team' } };
   const window = { usedPercent: 2, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 3600 };
@@ -100,12 +105,35 @@ const decide = ({
   result = end,
   error = '',
 } = {}) => decideClaude(auth, init, { rate_limits: { limits, extra_usage: extra } }, result, error, 70);
-test('Claude gate requires matching subscription and zero API usage, no hooks/MCP/shell', () => {
+test('Claude gate requires matching subscription and zero API usage, no MCP, shell only through the sandbox hook', () => {
   assert.equal(decide().state, 'READY');
-  const p = profile({ role: 'implement', model: start.model, effort: 'medium' }, true);
-  assert.ok(p.args.includes('--strict-mcp-config') && p.args.includes('--setting-sources'));
-  assert.ok(!p.tools.includes('Bash') && p.tools.includes('WebSearch'));
-  assert.ok(p.args.some((a) => a.includes('Read(./**)') && a.includes('Edit(./**)')));
+  const tree = mkdtempSync(join(tmpdir(), 'vmax-profile-'));
+  const value = (p, name) => p.args[p.args.indexOf(name) + 1];
+  const p = profile({ role: 'implement', model: start.model, effort: 'medium' }, true, tree);
+  assert.ok(p.args.includes('--strict-mcp-config'));
+  assert.equal(value(p, '--setting-sources'), 'project');
+  assert.ok(p.tools.includes('Bash') && p.tools.includes('WebSearch'));
+  const allowed = value(p, '--allowedTools');
+  assert.ok(allowed.includes('Read(./**)') && allowed.includes('Edit(./**)'));
+  // Never pre-approved. If the hook is missing the call is denied, not run on the host.
+  assert.doesNotMatch(allowed, /Bash/);
+  const hook = JSON.parse(value(p, '--settings')).hooks.PreToolUse[0];
+  assert.equal(hook.matcher, 'Bash');
+  const spec = hook.hooks[0].command.split(' ').at(-1);
+  const out = rewrite({ tool_name: 'Bash', tool_input: { command: 'echo "$HOME" && rm x', timeout: 5, run_in_background: true } }, spec);
+  const { updatedInput: input, permissionDecision } = out.hookSpecificOutput;
+  assert.equal(permissionDecision, 'allow');
+  assert.ok(!input.run_in_background && input.timeout === 5 && !input.command.includes('rm x'));
+  assert.equal(Buffer.from(input.command.split(' ').at(-1), 'base64url').toString(), 'echo "$HOME" && rm x');
+  assert.equal(JSON.parse(Buffer.from(spec, 'base64url')).readOnly, false);
+  const review = profile({ role: 'review', model: start.model, effort: 'medium' }, false, tree);
+  const readonly = JSON.parse(value(review, '--settings')).hooks.PreToolUse[0].hooks[0].command.split(' ').at(-1);
+  assert.equal(JSON.parse(Buffer.from(readonly, 'base64url')).readOnly, true);
+  assert.ok(!review.tools.includes('Edit'));
+  // Project settings could add Bash rules, hooks or another endpoint.
+  mkdirSync(join(tree, '.claude'));
+  writeFileSync(join(tree, '.claude', 'settings.json'), '{"permissions":{"allow":["Bash"]}}');
+  assert.equal(value(profile({ role: 'research', model: start.model, effort: 'low' }, false, tree), '--setting-sources'), '');
   for (const opt of [
     { error: 'exit 1' },
     { error: 'timeout' },
@@ -175,7 +203,7 @@ test('model rates, unknown and non-monotone session counters', () => {
     reasoning_output_tokens: 0,
   });
 });
-test('resume diagnostics omit traceback source and relative host paths', async () => {
+test('repair feedback keeps the assertion, drops noise, host paths and the repeated brief', async () => {
   const { verifyNative } = await import('../dist/checks.js');
   const { verified, initial, prompt } = await import('../dist/workflow.js');
   const { parseBrief } = await import('../dist/contracts.js');
@@ -201,14 +229,17 @@ test('resume diagnostics omit traceback source and relative host paths', async (
     async () => ({
       exit: 1,
       stdout: '',
-      stderr: 'Traceback:\n  File "fixture-dir/sample.py"\n    return 42\nTypeError: invalid input',
+      stderr:
+        '✔ passing case (1ms)\n✖ failing case\n  AssertionError: expected 5\n  + actual - expected\n  + 4\n  - 5\n      at run (node:internal/test:1)\n  File "fixture-dir/sample.py"\nTypeError: invalid input',
     }),
   );
   verified(b, p, v);
   const followup = prompt(b, p);
   assert.match(followup, /TypeError/);
+  assert.match(followup, /expected 5[\s\S]*\+ 4[\s\S]*- 5/);
   assert.ok(followup.length < 2000);
-  assert.doesNotMatch(followup, /return 42|fixture-dir|change the example/);
+  assert.doesNotMatch(followup, /passing case|node:internal|fixture-dir|change the example/);
+  assert.ok(failures('x'.repeat(50000)).length < 4100);
 });
 test('trusted numeric checks use their configured directions and reject missing or nonnumeric observations', async () => {
   const { verifyNative } = await import('../dist/checks.js');
