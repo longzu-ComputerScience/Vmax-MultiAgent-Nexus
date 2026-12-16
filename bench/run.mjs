@@ -87,7 +87,7 @@ export async function codexTurn(cwd, text, session, log, options = {}) {
   const started = Date.now();
   const args = ['exec', '--json', '--ignore-user-config', '-s', options.readOnly ? 'read-only' : 'workspace-write', '-m', out.model,
     ...['model_provider="openai"', 'forced_login_method="chatgpt"', 'service_tier="default"', 'approval_policy="never"', 'windows.sandbox="elevated"', 'model_reasoning_effort="' + (options.effort ?? effort) + '"', 'web_search="' + (options.web ? 'live' : 'cached') + '"'].flatMap((v) => ['-c', v]),
-    ...['apps', 'plugins', 'remote_control', 'hooks'].flatMap((k) => ['--disable', k]), '--skip-git-repo-check', '-C', cwd];
+    ...['apps', 'plugins', 'remote_control', 'hooks'].flatMap((k) => ['--disable', k]), ...(options.images ?? []).flatMap((f) => ['-i', f]), '--skip-git-repo-check', '-C', cwd];
   if (session) args.push('resume', session);
   let before = options.before ?? null;
   out.failure = await lines(discover('codex').path, [...args, '-'], cwd, text, log, (e) => {

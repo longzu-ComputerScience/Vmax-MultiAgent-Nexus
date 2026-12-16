@@ -14,7 +14,6 @@ import { join, dirname, resolve } from 'node:path';
 import { cleanEnv } from './adapters.ts';
 import { checkedPath, hash, hasCredential, inside, safePath, writable, type Rights } from './policy.ts';
 import { createHash } from 'node:crypto';
-import type { Files } from './contracts.ts';
 
 // cmd/git.exe is a launcher that starts this binary. Calling it directly halves each call.
 const windowsGit = () => {
@@ -122,25 +121,6 @@ export function treePath(home: string, id: string) {
   return join(home, 'worktrees', id);
 }
 
-export function snapshot(files: Files) {
-  return hash(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)));
-}
-export function assertSnapshot(
-  tree: string,
-  base: string,
-  original: Files,
-  b: { context: string[]; files: string[] },
-) {
-  if (realpathSync(tree) !== resolve(tree) || head(tree) !== base) throw Error('stale worktree HEAD');
-  for (const f of [...b.context, ...b.files]) {
-    const path = checkedPath(tree, f);
-    if (
-      (existsSync(path) ? readFileSync(path, 'utf8') : undefined) !==
-      (Object.hasOwn(original, f) ? original[f] : undefined)
-    )
-      throw Error('changed archived worktree');
-  }
-}
 type Entries = Map<string, { mode: string; oid: string }>;
 // A commit never changes, so its file list is read once per process. Callers get a copy.
 const manifests = new Map<string, Entries>();

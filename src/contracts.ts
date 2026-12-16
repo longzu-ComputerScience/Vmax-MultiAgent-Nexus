@@ -41,28 +41,6 @@ export const restrictions = z.strictObject({
 });
 export type Policy = z.infer<typeof restrictions>;
 
-const primitive = z.union([z.string().max(1000), z.number(), z.boolean(), z.null()]);
-const check = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.enum(['equals', 'contains']), path, value: z.string().min(1).max(12000) }),
-  z.strictObject({
-    kind: z.literal('function'),
-    path,
-    cases: z
-      .array(
-        z.strictObject({
-          input: primitive,
-          expected: primitive,
-        }),
-      )
-      .min(2)
-      .max(100),
-    accuracy: z.number().gt(0).max(1).default(1),
-    maxColdMs: z.number().positive().optional(),
-    maxWarmMs: z.number().positive().optional(),
-  }),
-]);
-export type Check = z.infer<typeof check>;
-
 export const briefSchema = z.strictObject({
   objective: text,
   surface: z.enum(['auto', 'panel', 'headless']).optional(),
@@ -87,12 +65,11 @@ export const briefSchema = z.strictObject({
   files: z.array(path).max(64).default([]),
   policy: restrictions.omit({ checks: true, tools: true, native: true }).default({}),
   job: z.strictObject({ id: name, timeoutSeconds: z.int().positive().max(86400) }).optional(),
-  maxFixes: z.int().min(0).max(6).default(1),
+  maxFixes: z.int().min(0).max(6).default(2),
   stagnation: z.int().min(1).max(4).default(2),
   session: z.enum(['auto', 'new', 'fork']).default('auto'),
 });
 export type Brief = z.infer<typeof briefSchema>;
-export type Files = Record<string, string>;
 export function parseBrief(raw: unknown) {
   if (raw && typeof raw === 'object' && 'checks' in raw)
     throw Error(

@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { quota, cleanEnv, codexArgs, weighted, account } from '../dist/adapters.js';
-import { verify } from '../dist/verify.js';
 import { checkRate, decideClaude, profile } from '../dist/claude.js';
 import { rewrite } from '../dist/claude-shell.js';
 import { failures } from '../dist/checks.js';
@@ -48,63 +47,6 @@ test('billing: missing auth, extra credits, unknown windows, overage, provider o
   assert.ok(args.includes('--ignore-user-config') && args.includes('workspace-write'));
   assert.ok(!args.includes('--ephemeral') && !args.includes('shell_tool'));
 });
-test('isolated JS check measures cold setup and correctness, blocks host access, loops and warm-only tricks', async () => {
-  const check = {
-    kind: 'function',
-    path: 'fn',
-    accuracy: 1,
-    cases: [
-      { input: 3, expected: 6 },
-      { input: 4, expected: 8 },
-    ],
-    maxColdMs: 100,
-    maxWarmMs: 100,
-  };
-  const evalFn = (source) => verify({ fn: source }, [check], 's');
-  assert.ok((await evalFn('x=>x*2')).passed);
-  for (const source of [
-    'x=>6',
-    'x=>process.exit(0)',
-    'x=>require("fs")',
-    'x=>{while(true){}}',
-    '(()=>{let t=Date.now();while(Date.now()-t<130){};return x=>x*2})()',
-  ])
-    assert.equal((await evalFn(source)).passed, false);
-});
-const sid = 'f71fd7fd-b14b-4e5f-8227-62142593ce13';
-const start = {
-  type: 'system',
-  subtype: 'init',
-  session_id: sid,
-  apiKeySource: 'none',
-  model: 'claude-sonnet-5-5',
-  tools: ['Read'],
-  mcp_servers: [],
-};
-const login = { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'pro' };
-const end = {
-  type: 'result',
-  subtype: 'success',
-  is_error: false,
-  session_id: sid,
-  duration_api_ms: 0,
-  usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
-};
-const rows = ['session', 'weekly_all'].map((kind, i) => ({
-  kind,
-  group: i ? 'weekly' : 'session',
-  percent: 4,
-  is_active: true,
-  resets_at: new Date(Date.now() + (i + 1) * 3600000).toISOString(),
-}));
-const decide = ({
-  init = start,
-  auth = login,
-  limits = rows,
-  extra = { is_enabled: false },
-  result = end,
-  error = '',
-} = {}) => decideClaude(auth, init, { rate_limits: { limits, extra_usage: extra } }, result, error, 70);
 test('Claude gate requires matching subscription and zero API usage, no MCP, shell only through the sandbox hook', () => {
   assert.equal(decide().state, 'READY');
   const tree = mkdtempSync(join(tmpdir(), 'vmax-profile-'));

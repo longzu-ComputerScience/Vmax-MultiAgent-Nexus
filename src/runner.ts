@@ -9,7 +9,6 @@ import { applyTurn, next, outOfScope, prompt, releasable, stepOf, verified, type
 import { panel, selection, settle, type Delivery } from './panel.ts';
 import { mailbox } from './bridge.ts';
 import {
-  assertSnapshot,
   checkout,
   inspectCheckout,
   verifyRef,
@@ -19,7 +18,6 @@ import {
   treePath,
 } from './workspace.ts';
 import { verifyNative } from './checks.ts';
-import { verify } from './verify.ts';
 
 export function message(e: unknown) {
   if (e instanceof ZodError)
@@ -64,19 +62,8 @@ export async function reverify(s: Store, g: Goal, verifyChecks = verifyNative) {
     p = g.p;
   checkEvidence(s, g, scope);
   if (!p.native) {
-    const old = g as any;
-    if (p.route === 'research') {
-      const { plan, sources, files } = old.p;
-      if (hash({ scope, plan, sources, files }) !== p.current!.id) throw Error('changed citation evidence');
-      return { id: g.id, archived: true, verification: p.current };
-    }
-    assertSnapshot(treePath(s.home, g.id + '-v' + g.rev), p.commit!, old.p.files, old.brief);
-    return {
-      id: g.id,
-      commit: p.commit,
-      original: p.current!.id,
-      verification: await verify(old.p.files, old.brief.checks, scope),
-    };
+    if (p.current?.passed !== true) throw Error('unverified revision');
+    return { id: g.id, commit: p.commit, archived: true, verification: p.current };
   }
   if (!releasable(p)) throw Error('unverified revision');
   const r = authorize(globalPolicy(s.home), s.project(g.project).policy, g.brief);
