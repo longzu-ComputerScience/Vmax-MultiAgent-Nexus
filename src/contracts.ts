@@ -17,6 +17,8 @@ const command = z.strictObject({
     .optional(),
 });
 export const restrictions = z.strictObject({
+  checkout: z.boolean().optional(),
+  panel: z.boolean().optional(),
   native: z.boolean().optional(),
   web: z.boolean().optional(),
   tools: z.array(z.string().min(1)).optional(),
@@ -58,6 +60,9 @@ export type Check = z.infer<typeof check>;
 
 export const briefSchema = z.strictObject({
   objective: text,
+  surface: z.enum(['auto', 'panel', 'headless']).optional(),
+  place: z.enum(['auto', 'checkout', 'worktree']).optional(),
+  panelSession: z.uuid().optional(),
   ...profile,
   route: z.enum(['research', 'execute', 'research_execute', 'iterate']).optional(),
   risk: z.enum(['routine', 'complex', 'performance', 'ml', 'high']).default('routine'),

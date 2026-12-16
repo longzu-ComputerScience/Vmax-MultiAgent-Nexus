@@ -150,6 +150,12 @@ export function authorize(global: Policy, project: Policy, b: Brief) {
     project.write ?? [],
     ...[global, b.policy].flatMap((p) => (p.write ? [p.write] : [])),
   ];
+  if (b.place === 'checkout' && !research && (!project.checkout || layers.some((p) => p.checkout === false)))
+    throw Error('checkout permission required at project registration');
+  if (b.panelSession && (b.surface === 'headless' || b.session === 'new'))
+    throw Error('conflicting native session choice');
+  if ((b.surface === 'panel' || b.panelSession) && (!project.panel || layers.some((p) => p.panel === false)))
+    throw Error('native panel permission required at project registration');
   const rights = {
     plan,
     route: research

@@ -41,6 +41,16 @@ function recover(s: Store, g: Goal) {
     (g.pid ? alive(g.pid) && Date.now() - g.heartbeat < 15000 : Date.now() - g.heartbeat < 8000)
   )
     return;
+  if (g.p.delivery && active.includes(g.state) && g.effect === 'inference') {
+    if (Date.now() >= g.deadline) {
+      g.p.uncertain = true;
+    } else {
+      g.owner = null;
+      g.pid = null;
+      s.save(g, { ...next(g.p), reason: 'reconcile existing delivery' });
+      return;
+    }
+  }
   s.db.prepare("UPDATE runs SET state='LOST',ended=? WHERE goal=? AND state='RUNNING'").run(Date.now(), g.id);
   g.owner = null;
   g.pid = null;
@@ -68,11 +78,12 @@ function recover(s: Store, g: Goal) {
   );
 }
 function wake(s: Store, g: Goal, now: number) {
+  if (now >= g.deadline && g.p.delivery) g.p.uncertain = true;
   if (now >= g.deadline) return s.save(g, { state: 'EXHAUSTED', reason: 'wall budget exhausted' });
   if (g.state === 'WAITING_EXTERNAL' && now >= g.watchUntil)
     return s.save(g, { state: 'BLOCKED', reason: 'job timed out' });
   if (now < g.due) return;
-  if (g.state === 'WAITING_QUOTA') {
+  if (g.state === 'WAITING_QUOTA' || g.state === 'WAITING_SESSION') {
     g.due = 0;
     s.save(g, next(g.p));
   } else if (g.state === 'WAITING_EXTERNAL') {
@@ -166,7 +177,7 @@ export function serve(s: Store, entry = runner) {
         tick(s, (id, owner) => detach(s, entry, id, owner));
         idle = s.db
           .prepare(
-            `SELECT 1 FROM goals WHERE state IN ('QUEUED','WAITING_QUOTA','WAITING_EXTERNAL')
+            `SELECT 1 FROM goals WHERE state IN ('QUEUED','WAITING_QUOTA','WAITING_EXTERNAL','WAITING_SESSION')
            OR json_extract(data,'$.owner') IS NOT NULL LIMIT 1`,
           )
           .get()

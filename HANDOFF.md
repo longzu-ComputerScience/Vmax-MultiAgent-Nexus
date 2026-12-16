@@ -1,62 +1,52 @@
-# Bàn giao cho Agent B: phiên native, Hub 0.3
+# VMax Agent Hub 0.3
 
-**Agent A, 16/12/2026.** Bắt đầu từ `0075a81`. `src/` chưa đổi. Đọc [RESEARCH.md mục 11](RESEARCH.md) để biết bằng chứng, [phần cuối ARCHITECTURE.md](ARCHITECTURE.md) để biết thiết kế, và [poc/native](poc/native) để lấy mã đã chạy. Bàn giao 0.2 cùng các việc nghiệm thu còn mở nằm ở `git show 0075a81:HANDOFF.md`.
+**Đã tích hợp và thử live trên profile tách riêng. Nghiệm thu còn một phần.** Khởi điểm `bfbaffc`. Xem [sổ đo 0.3](evidence/production-0.3.json), [cách giao việc](README_FOR_CHATGPT.md), [kiến trúc](ARCHITECTURE.md) và [nghiên cứu 11](RESEARCH.md). Bàn giao trước ở `git show bfbaffc:HANDOFF.md`.
 
-**Kết quả cần có:** ChatGPT gửi Goal, việc chạy trong đúng phiên Codex hoặc Claude của VS Code, người dùng xem trực tiếp, Hub vẫn kiểm chứng và commit như 0.2. Headless vẫn dùng được khi không cần xem.
+## Kết quả ngày 16/12/2026
 
-## Đã có trong PoC
+Windows x64, Node 24.13.0, extension Codex 26.1212.32238 với CLI 0.178.0-alpha.5 và Claude Code 2.1.347. Hai Git repo thử `alpha` và `beta`, một SQLite chung. Tất cả Goal qua `node bin/vmax.mjs --home ABS goal submit`. Dùng `--profile ABS` khi mở VS Code thử. Chỉ cấp quyền đối với repo thử. Không đổi extension đã cài, ACL, thông tin đăng nhập hay cấu hình tài khoản. Đã đóng hai cửa sổ thử, endpoint debug đã dừng. Còn thư mục thử, worktree, DB và lịch sử native. Hash SHA-256 của cấu hình Codex trước và sau khớp.
 
-| File | Nội dung |
+Build đạt. `npm test` đạt 75/75, `node --test poc/native/bridge.test.mjs` đạt 6/6. Đã dùng Store ở `bfbaffc` tạo dữ liệu schema 2, nâng lên 3 rồi mở lại bản sao backup bằng đúng Store cũ. Goal `3dbf8b5024524463` vẫn PAUSED, cùng key vẫn trả duplicate và `integrity_check` trả ok.
+
+15 Goal gồm 11 hoàn tất và 4 đóng sau kiểm tra. Hai lượt hủy khi đang chạy, một lần bị chặn vì diễn đạt thông báo subscription khác dự kiến trước inference và một lần từ chối do sai model. Đã sửa mẫu câu, thử lại bằng phiên khác sau khi kiểm tra lượt đầu. Từng lượt dispatch có thể gồm nhiều request model. Chỉ đếm prompt của Hub bằng ID trong lịch sử gốc. Kiểm tra Claude đếm thêm request ID khác nhau của assistant. Không lưu transcript vào repo.
+
+| Tiêu chí | Kết quả quan sát |
 | --- | --- |
-| [codex-thread.mjs](poc/native/codex-thread.mjs) | Client app-server không gọi model: xếp hàng, xem, hủy, đọc, tạo, fork, xác định ai giữ phiên |
-| [vmax-bridge](poc/native/vmax-bridge/hooks/register.js) | Mod Claude: nhận việc, kiểm tra quyền, ghi receipt |
-| [claude-bridge.mjs](poc/native/claude-bridge.mjs) | Phía Hub của hộp thư |
-| [bridge.test.mjs](poc/native/bridge.test.mjs) | 6 test offline với Claude Code giả lập. Không thay cho nghiệm thu live |
+| 1. Dùng lại ngữ cảnh | Đạt với hai provider. [Codex](evidence/panel/codex-recovered.png) và [Claude](evidence/panel/claude-resume.png) nhớ `alpha-314`. Phiên thử ngắn. Chưa có cuộc hội thoại dài thực tế được phép thử |
+| 2. Hiện hoạt động | Đạt với [Codex đang chạy lệnh](evidence/panel/codex-tools.png) và [Claude đọc và sửa](evidence/panel/claude-approval.png) |
+| 3. Tạo, mở và tiếp tục | `session new beta` cho cả hai, có trong [lịch sử Codex](evidence/panel/cod-hist.png) và [lịch sử Claude](evidence/panel/cla-hist.png). Sau khi đóng và mở lại, cùng ID trả `beta-314` mà không gọi tool. Xem [Claude](evidence/panel/reopened.png) và [Codex](evidence/panel/claude-cancel.png) |
+| 4. Hai repo, nhiều phiên | Đạt. Bind hai ID của alpha vào beta đều bị từ chối. Alpha có nhiều phiên Claude. Beta có cả thread Codex nền và panel. [Lượt beta](evidence/panel/codex-beta.png) đọc đúng cache ignored |
+| 5. Bận, mất kết nối, hủy | Một phần. Cả hai chờ phiên khi cửa sổ đóng, không dispatch. Sau mở lại mỗi Goal nhận đúng một prompt. Codex từ chối ngắt chéo writer, [lệnh còn chạy](evidence/panel/codex-stop.png), dùng Stop trong panel rồi xác minh `interrupted`. [Claude](evidence/panel/claude-cancel.png) xác nhận `aborted` sau `goal cancel`, chỉ dùng Read. Chưa xác nhận kết thúc shell nền. Đã thử can thiệp qua hộp quyền Claude. Prompt người dùng tự do xen ngang và các nhánh busy chỉ có kiểm tra mô phỏng hoặc PoC trước |
+| 6. Crash, retry, publish | Đạt cho hai lượt sửa. Giết runner và daemon của home thử khi lượt đang chạy. Gửi lại cùng key rồi xác nhận quyền từng file. Mỗi ID xuất hiện một lần, một commit, kiểm chứng lại đạt. Thử key khi chờ, đang chạy và đã xong. Không tự gửi lại khi mất dấu |
+| 7a. Quyền | [Codex Allow once](evidence/panel/codex-approval.png), [Claude Yes](evidence/panel/claude-approval.png) và approval riêng của Hub đều hoạt động. Codex sai model có 0 dispatch, tổng token thread beta vẫn 46.373. Full access, bypassPermissions và model lạ được chặn trong mô phỏng. Không bật mode nguy hiểm trên máy thật nên số request live với hai mode này chưa được xác minh |
+| 7b. Billing | CLI xác nhận subscription và credits tắt. Claude nguội gọi `/usage` ngay trong panel trước prompt đầu, so khớp lời xác nhận subscription và cả hai tỷ lệ. Lần bị từ chối có 0 request ID assistant và 0 prompt Hub. Không chứng minh riêng được hai tiến trình cùng tài khoản nếu tỷ lệ trùng. Không có số liệu hóa đơn độc lập |
+| 8. Token | Xem bảng dưới. Trường không đo được ghi null. Không suy số token từ thay đổi quota |
 
-## Thứ tự làm
+### Git và recovery
 
-**1. Sửa cổng Claude của 0.2.** Claude 2.1.347 đôi khi phát thêm sự kiện `system/ui_invalidate` trước `init`. `preflightClaude` ném lỗi và báo BLOCKED dù billing hợp lệ. Đã gặp một lần, lần chạy sau không gặp. Bỏ qua sự kiện `system` có subtype lạ, giữ nguyên yêu cầu với `init`, usage và result. Thêm test có và không có sự kiện này.
+| Goal | Kết quả |
+| --- | --- |
+| `9b24205d114546bc` | Codex checkout alpha. Sau crash, `201c0aec37ee433370b01c5356ba629bb94daee4` |
+| `b8fbe8cc52c145ac` | Claude checkout beta. Sau crash, [ảnh](evidence/panel/claude-recovered.png), `57326591bdb213caf603b7682ddae9c04fb3b05d` |
+| `13b2031c69ca45a5` | Codex headless trong worktree khi checkout còn một lượt chưa đối chiếu. Checkout gốc sạch sau lượt cách ly |
+| `e9d2da8f8f99479a` và `b54355b32de74f06` | Research nền Codex và Claude. Các lượt research pilot dùng checkout thực, không thêm worktree |
 
-**2. Đưa giao việc vào adapter.** Thêm một module, ví dụ `src/panel.ts`, có cùng chữ ký với `infer` và trả về `Turn`. Runner, verifier và publish giữ nguyên. Claude trả kết quả và usage trong receipt. Codex trả kết quả qua `thread/read`, nhưng app-server không trả usage theo lượt cho tiến trình không giữ phiên. PoC đọc `token_count` trong file rollout để đo, đây là định dạng nội bộ. Khi không đọc được thì ghi `null`, và nới điều kiện `incomplete result` của runner cho riêng lượt panel. Lượt trong panel có thể dừng để hỏi người dùng, nên không tính thời gian chờ đó là treo.
+Hai checkout giữ HEAD ban đầu, index sạch, chỉ có `value.txt` thay đổi trên đĩa sau hành động được duyệt. Kiểm tra dữ liệu staged, unstaged, untracked kết hợp và rollback DB 0.2 dùng fixture tự động. Trước khi duyệt file thật, đối chiếu toàn bộ thay đổi với base vì không thể phân biệt chỉnh sửa đồng thời trên cùng file.
 
-**3. Liên kết phiên.** `user_version=3`, bảng `bindings`, có backup như lần trước. CLI: `session list P`, `session bind P ID`, `session unbind P`. Brief thêm `surface: auto | panel | headless`. Trạng thái mới `WAITING_SESSION` khi cần người dùng mở hoặc chọn phiên. Daemon kiểm tra lại với khoảng cách tăng dần, không gọi model.
+### Số đo
 
-**4. Phiên mới và worktree.** Làm theo bảng "Nơi ghi". Chuyển Codex headless từ `exec` sang app-server để phiên hiện trong lịch sử. Giữ `claude -p` cho việc nền và review.
+| Provider và model | Chế độ | Lượt đo | Input gồm cache | Đã cache | Output |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Codex GPT-6.2 Sol | Panel | 5 | 172.609 | 156.587 | 902 |
+| Codex GPT-6.2 Sol | Headless | 2 | 99.625 | 94.882 | 734 |
+| Claude Sonnet 5.5 | Panel | 5 | 578.096 | 509.011 | 1.234 |
+| Claude Sonnet 5.5 | Headless | 1 | 12.209 | 9.367 | 160 |
 
-**5. Báo cáo cuối.** Prompt 0.2 bắt agent trả JSON, khó đọc trong panel. Với panel, cho phép văn bản thường và một dòng cuối `VMAX: done | blocked | needs_user`. Thiếu dòng này thì hỏi người dùng, không tự coi là xong. Nội dung người dùng gõ thêm giữa lượt là hợp lệ.
+Bao gồm lượt hủy có số đo. Lượt Claude bị từ chối trước khi gọi model có usage unknown. Hai lượt Codex được đọc lại từ rollout theo ID sau khi sửa tiền tố đường dẫn Windows. Trường `promptChars` của pilot chưa tính 44 ký tự nhãn giao việc, mã hiện tại đã cộng phần đó. Lượt nhớ lại không dùng tool sau mở lại có input chưa cache 374 ở Codex và 978 ở Claude. Đây là chi phí của toàn bộ request, không tách được chi phí riêng của Hub. Không dùng bảng để so tốc độ hai provider vì công việc khác nhau. Mức dùng cửa sổ 5 giờ và tuần của Codex từ 65% và 10% lên 76% và 12% qua các snapshot thử. Claude từ 44% và 11% lên 45% và 11%. Có hoạt động khác trên cùng subscription. Dừng gửi Goal Codex khi thấy 76%. Lần `doctor --refresh` cuối không gọi model, trả `WAITING_QUOTA` ở 86% và 14%. Claude vẫn READY ở 45% và 11%.
 
-**6. Làm trong checkout của người dùng.** Làm sau cùng, mặc định tắt.
+### Cấu hình và kiểm tra lại
 
-## Quy tắc không được bỏ
-
-- Chạy cổng quota ngay trước khi giao. Việc chưa được nhận phải có hạn và bị xóa khi hết hạn, để không chạy lúc không ai chờ.
-- Đếm số request thật khi kiểm tra "không inference". Không tin vào receipt.
-- Codex: đóng server tạo thread trước khi xếp hàng. Nếu khóa không còn trong hàng đợi và cũng không có lượt tương ứng sau 15 giây thì coi là mất. Chỉ khi đó mới gửi lại.
-- Codex: chỉ gọi `thread/start` quyền ghi khi repo đã được người dùng tin cậy. So hash `~/.codex/config.toml` trước và sau trong test.
-- Claude: không `--resume` phiên đang mở. Kiểm tra `claude agents --json` ngay trước khi chạy headless.
-- Claude: mod chỉ có hiệu lực với phiên mở sau khi bật. Phiên đang mở phải tải lại cửa sổ.
-- Hủy lượt Claude có thể để lại lệnh shell chạy nền. Sau khi hủy, chờ cây file ổn định rồi mới kiểm tra hoặc xóa worktree.
-- Hộp thư là đường đưa lệnh vào agent. Đặt trong Hub home của người dùng, từ chối thư mục liên kết, không để trong repo.
-- Mở đúng cửa sổ trước khi gửi link. Claude cần cửa sổ của worktree, dùng `code <thư mục>` rồi mới mở link.
-
-## Nghiệm thu
-
-Chạy trên repo tạm và VS Code tách riêng như PoC, cho cả hai provider:
-
-1. Tám kịch bản ở mục 11.2 qua `vmax goal submit`, có ảnh lúc lượt đang chạy.
-2. Giết runner và daemon giữa lượt, khởi động lại: một lượt, một commit.
-3. Gửi lại cùng key khi việc đang chờ, đang chạy và đã xong: không thêm request.
-4. Phiên Full access, phiên `bypassPermissions`, model ngoài danh sách: 0 request, có lý do.
-5. Checkout có thay đổi chưa commit và file untracked: hash không đổi sau Goal.
-6. Bổ sung phần còn thiếu của PoC: hộp hỏi quyền Codex, dừng lượt Codex từ Hub, phiên có lịch sử dài.
-7. `npm test` cũ và `node --test poc/native/bridge.test.mjs` đều đạt. Chuyển test này vào `test/` khi mã vào `src/`.
-
-## Cần người dùng quyết định
-
-- **Bật mod Claude.** Thêm hai biến `CLAUDE_CODE_PLUGIN_DIRS` và `VMAX_BRIDGE_DIR` vào setting `claudeCode.environmentVariables` của VS Code. PoC chỉ làm việc này trong profile tách riêng. Không bật thì Claude chạy headless như 0.2.
-- Xác nhận mở link của hai extension ở lần đầu.
-- Phiên nào gắn với từng project, và project nào được phép sửa trực tiếp trong checkout.
-
-## Rủi ro còn lại
-
-Hàng đợi Codex là API experimental, link mở thread của Codex không có tài liệu, và Mods còn mới. Mỗi lần extension cập nhật phải chạy lại kịch bản 1 và 2. Nếu kiểm tra phiên bản hoặc lệnh giao việc thất bại, Hub chuyển sang `WAITING_SESSION`, không tự chạy headless trong một phiên đang mở.
+- Mod chung ở `C:\Users\asus\Documents\GITHUB PROJECT\Vmax Agent Hub\bridge`. Hộp thư đã thử ở `C:\Users\asus\Documents\vmax03-1797399316508\hub\bridge`. Profile thử đã chạy `bridge remove` và `bridge install` thành công.
+- Chưa bật profile chính vì chưa đạt toàn bộ điều kiện nghiệm thu. Khi đủ điều kiện, từ thư mục Hub chạy `node bin/vmax.mjs bridge paths` rồi `node bin/vmax.mjs bridge install`. Giá trị `CLAUDE_CODE_PLUGIN_DIRS` là thư mục mod ở trên, `VMAX_BRIDGE_DIR` mặc định `C:\Users\asus\.vmax-hub\bridge`. Giữ nguyên thư mục mã đã kiểm tra. Rollback bằng `node bin/vmax.mjs bridge remove` với cùng home. Mở phiên mới khi các cửa sổ đã rảnh. Không ép reload.
+- Trước khi đổi phiên bản extension, chạy `npm test` và `node --test poc/native/bridge.test.mjs`. Tạo repo tin cậy riêng, đăng ký `native:true, panel:true` và profile tách biệt. Thử `session new`, `session list`, sau đó `goal submit` một brief research đọc một marker. Kiểm tra hình ảnh prompt, tool, kết quả, số lần xuất hiện key và quota. Đóng rồi mở lại bằng `session open`. Giao Goal thứ hai hỏi lại marker không dùng tool. Nếu metadata, API hay proof thay đổi, chờ kiểm tra, không tự chuyển sang inference khác.
+- Sau pilot đã tăng kiểm tra với binding sai workspace, bảo vệ ignored files, xử lý trạng thái chờ và phân trang history. Đã thử API phân trang trên dữ liệu thật, kiểm tra lại bằng test offline. Chưa chạy lại toàn bộ chuỗi live trên đúng bản cuối.

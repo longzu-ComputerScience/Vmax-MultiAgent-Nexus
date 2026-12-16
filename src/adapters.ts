@@ -223,7 +223,7 @@ export async function preflight(
       child.once('error', () => reject(failure));
       child.once('spawn', resolve);
     });
-    await read(1, 'initialize', { clientInfo: { name: 'vmax-hub', version: '0.2.0' } });
+    await read(1, 'initialize', { clientInfo: { name: 'vmax-hub', version: '0.3.0' } });
     send({ method: 'initialized' });
     const a = await read(2, 'account/read');
     const limits = a?.account?.type === 'chatgpt' ? await read(3, 'account/rateLimits/read') : null;
@@ -464,10 +464,18 @@ export async function infer(
   audit(snapshot);
   if (snapshot.state !== 'READY' || !bin) return snapshot;
   r.signal.throwIfAborted();
+  if (
+    r.step.runtime === 'claude' &&
+    r.parent &&
+    (await import('./bridge.ts')).agents().some((a) => a.sessionId === r.parent!.id)
+  )
+    throw Error('Claude session already open. Close the panel before headless resume');
   dispatch();
   const result =
     r.step.runtime === 'codex'
-      ? await codex(bin.path, r)
+      ? r.step.role === 'review'
+        ? await codex(bin.path, r)
+        : await (await import('./codex-server.ts')).runCodex(r)
       : await (await import('./claude.ts')).inferenceClaude(bin.path, r);
   usage(result);
   if (!r.signal.aborted) audit((await gate(r.step, r.tree, r.dir, r.cap, r.signal, r.web)).snapshot, true);

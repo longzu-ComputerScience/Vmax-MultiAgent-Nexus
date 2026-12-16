@@ -156,6 +156,9 @@ function checkInit(e: unknown, tools: string[]) {
   if (parsed.tools.some((t) => !tools.includes(t))) throw Error('unexpected Claude tool');
   return parsed.session_id;
 }
+export function isUiEvent(e: { type?: string; subtype?: string; error?: unknown; is_error?: boolean }) {
+  return e.type === 'system' && e.subtype === 'ui_invalidate' && !e.error && !e.is_error;
+}
 export async function preflightClaude(
   bin: { path: string; version: string },
   tree: string,
@@ -196,6 +199,7 @@ export async function preflightClaude(
     30000,
     (e) => {
       if (end || e.is_error || e.error) throw Error();
+      if (isUiEvent(e)) return;
       if (e.type === 'system' && e.subtype === 'init' && !start) {
         checkInit(e, p.tools);
         start = e;
@@ -216,7 +220,7 @@ export function checkRate(info: any) {
   )
     throw Error('unknown or unsafe overage');
 }
-function claudeUsage(u: any): Usage | null {
+export function claudeUsage(u: any): Usage | null {
   const c = z.int().nonnegative();
   const v = z
     .object({

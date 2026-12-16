@@ -210,6 +210,93 @@ export function inspect(tree: string, repo: string, key: string, base: string, r
   changes.sort((a, b) => a.path.localeCompare(b.path));
   return { id: hash([base, changes]), changes };
 }
+
+export type Checkout = { ref: string; index: string; baseline: string; readOnly: boolean };
+function checkoutState(repo: string, base: string) {
+  if (
+    realpathSync(repo) !== resolve(repo) ||
+    head(repo) !== base ||
+    !lstatSync(join(repo, '.git')).isDirectory()
+  )
+    throw Error('checkout HEAD or root changed');
+  checkGit(repo);
+  const ref = git(repo, ['symbolic-ref', 'HEAD']).trim();
+  const index = hash([git(repo, ['ls-files', '--stage', '-z']), git(repo, ['ls-files', '-v', '-z'])]);
+  const files = manifest(repo, base);
+  const changes: Change[] = [];
+  const extra = git(repo, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean);
+  // Ignored data, venv and caches remain available locally. No ignored file enters a candidate.
+  for (const path of new Set([...files.keys(), ...extra])) {
+    const file = checkedPath(repo, path);
+    const entry = files.get(path);
+    const stat = lstatSync(file, { throwIfNoEntry: false });
+    if (stat && (!stat.isFile() || stat.size > 128 * 1024 * 1024)) throw Error('unsupported checkout file');
+    const oid = stat ? blob(readFileSync(file), base) : null;
+    if (oid !== entry?.oid) changes.push({ path, mode: entry?.mode ?? '100644', oid });
+  }
+  const id = hash([base, ref, index, changes]);
+  return { ref, index, candidate: { changes, id } };
+}
+export function checkout(repo: string, base: string, readOnly: boolean, r?: Rights): Checkout | undefined {
+  const { ref, index, candidate } = checkoutState(repo, base);
+  if (
+    !readOnly &&
+    (candidate.changes.length ||
+      git(repo, ['diff-index', '--cached', '--name-only', base, '--']).length ||
+      git(repo, ['ls-files', '-v', '-z'])
+        .split('\0')
+        .some((x) => x && !x.startsWith('H ')))
+  )
+    return;
+  if (!readOnly && r) {
+    // Existing ignored data is available for reads, never an implicit write target.
+    const ignored = git(repo, [
+      'ls-files',
+      '--others',
+      '--ignored',
+      '--exclude-standard',
+      '--directory',
+      '-z',
+    ])
+      .split('\0')
+      .filter(Boolean);
+    for (const entry of ignored) {
+      const path = entry.toLowerCase();
+      if (
+        r.write.every((layer) =>
+          layer.some((pattern) => {
+            const p = pattern.toLowerCase();
+            return (
+              p === '**' ||
+              p === path ||
+              (p.endsWith('/**') && path.startsWith(p.slice(0, -2))) ||
+              (path.endsWith('/') && p.startsWith(path))
+            );
+          }),
+        )
+      )
+        return;
+    }
+  }
+  return { ref, index, baseline: candidate.id, readOnly };
+}
+export function inspectCheckout(repo: string, base: string, r: Rights, pin: Checkout): Candidate {
+  const { ref, index, candidate } = checkoutState(repo, base);
+  if (ref !== pin.ref || index !== pin.index) throw Error('checkout branch or index changed');
+  if (pin.readOnly) {
+    if (candidate.id !== pin.baseline) throw Error('read-only checkout changed');
+    return { id: candidate.id, changes: [] };
+  }
+  for (const c of candidate.changes) {
+    writable(c.path, r);
+    if (c.oid) requireSafeText(readFileSync(checkedPath(repo, c.path), 'utf8'));
+  }
+  return candidate;
+}
+export function verifyRef(repo: string, key: string, commit: string) {
+  if (git(repo, ['rev-parse', '--verify', 'refs/heads/vmax/' + key]).trim() !== commit)
+    throw Error('goal ref changed');
+}
 export function publish(
   home: string,
   key: string,
@@ -217,10 +304,11 @@ export function publish(
   base: string,
   r: Rights,
   verified: Candidate,
+  direct?: Checkout,
 ) {
-  const tree = treePath(home, key);
-  if (inspect(tree, repo, key, base, r).id !== verified.id || !verified.changes.length)
-    throw Error('unverified diff');
+  const tree = direct ? repo : treePath(home, key);
+  const check = () => (direct ? inspectCheckout(repo, base, r, direct) : inspect(tree, repo, key, base, r));
+  if (check().id !== verified.id || !verified.changes.length) throw Error('unverified diff');
   const index = join(home, 'runs', key + '.index');
   git(tree, ['read-tree', base], undefined, index);
   for (const { path, oid, mode } of verified.changes) {
@@ -235,8 +323,18 @@ export function publish(
   }
   const root = git(tree, ['write-tree'], undefined, index).trim();
   const commit = git(tree, ['commit-tree', root, '-p', base, '-m', 'VMax goal ' + key]).trim();
-  if (inspect(tree, repo, key, base, r).id !== verified.id) throw Error('changed during publication');
-  git(repo, ['update-ref', '--no-deref', 'refs/heads/vmax/' + key, commit, base]);
+  if (check().id !== verified.id) throw Error('changed during publication');
+  git(repo, [
+    'update-ref',
+    '--no-deref',
+    'refs/heads/vmax/' + key,
+    commit,
+    direct ? '0'.repeat(base.length) : base,
+  ]);
+  if (direct) {
+    verifyRef(repo, key, commit);
+    return commit;
+  }
   git(tree, ['read-tree', commit]);
   if (inspect(tree, repo, key, commit, r).changes.length) throw Error('commit verification failed');
   return commit;

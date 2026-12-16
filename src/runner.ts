@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ZodError } from 'zod';
@@ -6,7 +6,18 @@ import { infer, weighted, type Turn, type Snapshot, type Request } from './adapt
 import { active, randomId, Store, type Goal } from './store.ts';
 import { authorize, checkedPath, globalPolicy, hash, redact } from './policy.ts';
 import { applyTurn, next, prompt, releasable, stepOf, verified, type Outcome } from './workflow.ts';
-import { assertSnapshot, inspect, publish, setup, treePath } from './workspace.ts';
+import { panel, selection, panelReport, type Delivery } from './panel.ts';
+import { mailbox } from './bridge.ts';
+import {
+  assertSnapshot,
+  checkout,
+  inspectCheckout,
+  verifyRef,
+  inspect,
+  publish,
+  setup,
+  treePath,
+} from './workspace.ts';
 import { verifyNative } from './checks.ts';
 import { verify } from './verify.ts';
 
@@ -71,8 +82,14 @@ export async function reverify(s: Store, g: Goal, verifyChecks = verifyNative) {
   const r = authorize(globalPolicy(s.home), s.project(g.project).policy, g.brief);
   if (hash(r) !== hash(p.rights)) throw Error('policy changed');
   if (p.route === 'research') return { id: g.id, archived: true, verification: p.current, answer: p.answer };
-  const tree = treePath(s.home, p.key);
+  const tree = p.checkout ? g.repo : treePath(s.home, p.key);
   const clean = () => {
+    if (p.checkout) {
+      verifyRef(tree, p.key, p.commit!);
+      if (inspectCheckout(tree, g.base, r, p.checkout).id !== p.candidate!.id)
+        throw Error('checkout changed since verification');
+      return;
+    }
     if (inspect(tree, g.repo, p.key, p.commit!, r).changes.length) throw Error('dirty committed worktree');
   };
   clean();
@@ -83,8 +100,8 @@ export async function reverify(s: Store, g: Goal, verifyChecks = verifyNative) {
 export async function run(s: Store, id: string, owner: string, invoke = infer, verifyChecks = verifyNative) {
   const g = s.goal(id);
   if (g.owner !== owner || g.pid) return;
-  const key = g.p.key,
-    tree = treePath(s.home, key);
+  const key = g.p.key;
+  let tree = g.p.checkout ? g.repo : treePath(s.home, key);
   const scope = scopeOf(g);
   const p = g.p,
     b = g.brief;
@@ -124,7 +141,10 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
     s.tx(() => persist());
     mkdirSync(root, { recursive: true });
 
-    const inspectNow = () => inspect(tree, g.repo, key, g.base, p.rights);
+    const inspectNow = () =>
+      p.checkout
+        ? inspectCheckout(tree, g.base, p.rights, p.checkout)
+        : inspect(tree, g.repo, key, g.base, p.rights);
     const unchanged = () => {
       if (inspectNow().id !== p.candidate?.id) throw Error('stale worktree, inspect diff and amend');
     };
@@ -133,8 +153,41 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
       checkPolicy(s, g);
       if (!p.native) throw Error('0.1 goal archived');
       if (p.stage === 'prepare') {
+        const policy = s.project(g.project).policy;
+        const research = p.route === 'research';
+        const direct =
+          research ||
+          (policy.checkout && b.policy.checkout !== false && globalPolicy(s.home).checkout !== false);
+        const explicit = b.place === 'checkout';
+        if (!p.place && direct && b.place !== 'worktree') {
+          let pin: ReturnType<typeof checkout>;
+          try {
+            pin = checkout(g.repo, g.base, research, p.rights);
+          } catch (e) {
+            if (explicit) throw e;
+          }
+          if (pin)
+            s.tx(() => {
+              const occupied = s.db
+                .prepare(
+                  `SELECT 1 FROM goals WHERE id<>? AND json_extract(data,'$.project')=?
+              AND json_extract(data,'$.p.place')='checkout' AND (state NOT IN ('CANCELLED','COMPLETED') OR json_extract(data,'$.p.delivery') IS NOT NULL)
+              AND (?=0 OR json_extract(data,'$.p.checkout.readOnly')=0)`,
+                )
+                .get(id, g.project, Number(research));
+              if (!occupied) {
+                p.place = 'checkout';
+                p.checkout = pin;
+                persist(next(p));
+              }
+            });
+        }
+        if (!p.checkout && explicit)
+          throw Error('checkout dirty, occupied or not authorized. Select isolation or resolve changes');
+        p.place ??= 'worktree';
         s.tx(() => persist(next(p)));
-        setup(s.home, key, g.repo, g.base);
+        if (p.checkout) tree = g.repo;
+        else setup(s.home, key, g.repo, g.base);
         p.candidate = inspectNow();
         if (p.candidate.changes.length) throw Error('unexpected changes before dispatch');
         p.stage = 'turn';
@@ -144,12 +197,12 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
         });
         continue;
       }
-      unchanged();
+      if (!p.delivery) unchanged();
       checkEvidence(s, g, scope);
       if (p.stage === 'publish') {
         if (!releasable(p)) throw Error('completion evidence missing or inconsistent');
         if (p.route !== 'research') {
-          if (p.rights.approval && !p.approved) {
+          if ((p.checkout || p.rights.approval) && !p.approved) {
             s.tx(() =>
               persist({
                 state: 'AWAITING_APPROVAL',
@@ -162,7 +215,7 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
           g.effect = 'publish';
           s.tx(() => persist(next(p)));
           checkPolicy(s, g);
-          p.commit = publish(s.home, key, g.repo, g.base, p.rights, p.candidate!);
+          p.commit = publish(s.home, key, g.repo, g.base, p.rights, p.candidate!, p.checkout);
         }
         g.effect = null;
         s.tx(() => {
@@ -193,25 +246,69 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
         role = step.role,
         provider = step.runtime;
       if (
-        p.calls + p.rights.plan.length - p.index > p.rights.maxCalls ||
-        (p.rounds.length >= p.rights.maxRounds && role !== 'review') ||
-        p.reviews >= 2
+        !p.delivery &&
+        (p.calls + p.rights.plan.length - p.index > p.rights.maxCalls ||
+          (p.rounds.length >= p.rights.maxRounds && role !== 'review') ||
+          p.reviews >= 2)
       ) {
         s.tx(() => persist({ state: 'EXHAUSTED', reason: 'call, round or review budget exhausted' }));
         return;
       }
+      const waiting = (reason: string) => {
+        g.interval = Math.min(Math.max(4000, g.interval * 2), 60000);
+        g.due = Date.now() + g.interval;
+        s.tx(() => persist({ state: 'WAITING_SESSION', reason }));
+      };
+      let selected;
+      try {
+        selected = selection(s, g, step, tree);
+      } catch {
+        return waiting('native discovery failed. Check the provider version and session metadata');
+      }
+      if (
+        selected &&
+        s.db
+          .prepare("SELECT 1 FROM goals WHERE id<>? AND json_extract(data,'$.p.delivery.session')=?")
+          .get(g.id, selected)
+      )
+        return waiting('another delivery owns this session. Inspect pending or interrupted goal');
+      if (selected === null) {
+        // Persist intent before launching VS Code. A crash must never open a second session.
+        (p.opening ??= {})[p.index] = true;
+        s.tx(() => persist());
+        try {
+          await (
+            await import('./session.ts')
+          ).sessions(s, 'new', g.project, undefined, provider, id, undefined, owner);
+        } catch (e) {
+          return waiting(message(e));
+        }
+        return waiting('opening new native session');
+      }
+      if (selected === '')
+        return waiting(
+          'select ' +
+            provider +
+            ' session once with session bind ' +
+            g.project +
+            ' ID --goal ' +
+            id +
+            ' or session new',
+        );
+      const isPanel = !!selected;
+      p.surface = isPanel ? 'panel' : 'headless';
       const parent = role === 'review' ? undefined : p.sessions[p.index];
-      const mode = parent ? (p.fork ? 'fork' : 'resume') : 'new';
-      const input = prompt(b, p);
-      attempt = randomId();
+      const mode = isPanel ? 'panel' : parent ? (p.fork ? 'fork' : 'resume') : 'new';
+      const input = prompt(b, p, isPanel);
+      attempt = p.delivery?.attempt ?? randomId();
       const dir = join(root, attempt);
-      mkdirSync(dir);
+      if (!p.delivery) mkdirSync(dir);
       const request: Request = {
         tree,
         dir,
         step,
         parent,
-        mode,
+        mode: mode === 'panel' ? 'resume' : mode,
         prompt: input,
         tools: p.rights.tools,
         web: p.rights.web,
@@ -231,18 +328,27 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
           s.set(provider === 'codex' ? 'quota' : 'quotaClaude', JSON.stringify(snapshot));
         });
       };
-      const dispatch = () => {
+      const dispatch = (delivery?: Delivery) => {
         if (before?.state !== 'READY') throw Error('missing preflight');
         unchanged();
         s.tx(() => {
           current();
           checkPolicy(s, g);
+          if (delivery) {
+            if (Date.now() - before!.at > 60000 || Date.now() >= delivery.expires)
+              throw Error('stale preflight or delivery');
+            if (selection(s, g, step, tree) !== delivery.session) throw Error('binding changed');
+            p.delivery = delivery;
+            s.db
+              .prepare('UPDATE bindings SET used=? WHERE project=? AND session=?')
+              .run(Date.now(), g.project, delivery.session);
+          }
           p.calls++;
           g.effect = 'inference';
           s.db
             .prepare(
-              `INSERT INTO runs(id,goal,rev,role,provider,started,state,mode,session,parent_session,model,effort,promptChars,quota_before)
-            VALUES(?,?,?,?,?,?,'RUNNING',?,?,?,?,?,?,?)`,
+              `INSERT INTO runs(id,goal,rev,role,provider,started,state,mode,session,parent_session,model,effort,promptChars,quota_before,surface,delivery)
+            VALUES(?,?,?,?,?,?,'RUNNING',?,?,?,?,?,?,?,?,?)`,
             )
             .run(
               attempt,
@@ -252,12 +358,14 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
               provider,
               Date.now(),
               mode,
-              parent?.id ?? null,
+              delivery?.session ?? parent?.id ?? null,
               parent?.id ?? null,
               step.model,
               step.effort,
-              input.length,
+              input.length + (delivery ? ('[VMax ' + delivery.key + ']\n').length : 0),
               JSON.stringify(before),
+              p.surface!,
+              delivery?.key ?? null,
             );
           // A dispatched session cannot be trusted for another delta until the final counters are known.
           delete p.sessions[p.index];
@@ -281,8 +389,19 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
             attempt,
           );
       };
-      const result = await invoke(request, audit, dispatch, recordUsage);
+      const result = selected
+        ? await panel(s, g, request, selected, attempt, audit, dispatch, recordUsage)
+        : await invoke(request, audit, dispatch, recordUsage);
       if ('state' in result) {
+        try {
+          rmdirSync(dir);
+        } catch {
+          /* keep provider diagnostics */
+        }
+        if (result.state === 'WAITING_SESSION') {
+          attempt = '';
+          return waiting(result.reason);
+        }
         g.due = result.reset ?? 0;
         s.tx(() => persist({ state: result.state, reason: result.reason }));
         attempt = '';
@@ -290,18 +409,32 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
       }
       current();
       checkPolicy(s, g);
-      if (result.failure || !result.total || !result.session || !result.usage)
+      if (result.failure || !result.session || (!isPanel && (!result.total || !result.usage)))
         throw Error(result.failure || 'incomplete result');
       const candidate = inspectNow();
       if (role !== 'implement' && candidate.id !== p.candidate?.id)
         throw Error('read-only step changed files');
       p.candidate = candidate;
-      if (role !== 'review') p.sessions[p.index] = { id: result.session, usage: result.total, step };
-      const out = applyTurn(b, p, result.report);
+      const delivered = p.delivery;
+      if (isPanel) {
+        (p.panels ??= {})[p.index] = result.session;
+        delete p.delivery;
+      } else if (role !== 'review') p.sessions[p.index] = { id: result.session, usage: result.total!, step };
+      const out = applyTurn(b, p, isPanel ? panelReport(result.report) : result.report);
       if (out.state === 'VERIFYING' && !candidate.changes.length) throw Error('no implementation diff');
       const evidence = join(dir, 'evidence.json');
       const entry = { scope, base: g.base, revision: g.rev, role, mode, ...result, candidate, out };
-      writeFileSync(evidence, JSON.stringify(entry, null, 2), { flag: 'wx', flush: true });
+      // A crash can occur after the evidence file was flushed but before SQLite commits.
+      try {
+        writeFileSync(evidence, JSON.stringify(entry, null, 2), { flag: 'wx', flush: true });
+      } catch (e) {
+        if (
+          !delivered ||
+          (e as NodeJS.ErrnoException).code !== 'EEXIST' ||
+          hash(JSON.parse(readFileSync(evidence, 'utf8'))) !== hash(entry)
+        )
+          throw e;
+      }
       g.effect = null;
       s.tx(() => {
         s.db
@@ -311,6 +444,13 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
         persist(out);
       });
       attempt = '';
+      if (delivered?.provider === 'claude') {
+        try {
+          mailbox(s.home).finish(delivered.key);
+        } catch {
+          s.record(g, 'maintenance', { action: 'manual bridge cleanup', id: delivered.key });
+        }
+      }
     }
   } catch (e) {
     s.tx(() => {
@@ -322,6 +462,7 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
         !active.includes(live.state)
       )
         return;
+      if (live.p.delivery) live.p.uncertain = true;
       const reason = live.effect === 'publish' ? 'uncertain commit, inspect branch and amend' : message(e);
       live.effect = null;
       const out: Outcome =
@@ -334,7 +475,7 @@ export async function run(s: Store, id: string, owner: string, invoke = infer, v
     clearInterval(heartbeat);
     s.tx(() => {
       const live = s.goal(id);
-      if (attempt)
+      if (attempt && live.owner === owner)
         s.db
           .prepare("UPDATE runs SET state='INTERRUPTED',ended=? WHERE id=? AND state='RUNNING'")
           .run(Date.now(), attempt);

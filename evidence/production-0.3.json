@@ -1,0 +1,634 @@
+{
+  "date": "2026-12-16",
+  "platform": "Windows x64, Node 24.13.0, isolated VS Code profile",
+  "codex": "26.1212.32238, CLI 0.178.0-alpha.5",
+  "claude": "2.1.347",
+  "source": "bin/vmax.mjs goal submit, SQLite run ledger, native user-message identifiers and counters for scratch sessions only",
+  "quotaUnits": [
+    "5h percent used",
+    "weekly percent used"
+  ],
+  "usage": "Input includes cache. Unknown is not zero. recoveredUsage was measured after the pilot via the matched rollout turn. One pre-inference rejection has no usage. A single dispatch may involve multiple model requests.",
+  "configSha256BeforeAndAfter": "ED6634A5653F172288D5E73577149B365E60F56BB8126F5BDD8A93B3CF393875",
+  "analytics": {
+    "claude/claude-sonnet-5-5/panel": {
+      "measured": 5,
+      "unknown": 1,
+      "input": 578096,
+      "cached": 509011,
+      "output": 1234
+    },
+    "codex/gpt-6.2-sol/panel": {
+      "measured": 5,
+      "unknown": 0,
+      "input": 172609,
+      "cached": 156587,
+      "output": 902
+    },
+    "codex/gpt-6.2-sol/headless": {
+      "measured": 2,
+      "unknown": 0,
+      "input": 99625,
+      "cached": 94882,
+      "output": 734
+    },
+    "claude/claude-sonnet-5-5/headless": {
+      "measured": 1,
+      "unknown": 0,
+      "input": 12209,
+      "cached": 9367,
+      "output": 160
+    },
+    "codex/gpt-6-luna/panel": {
+      "measured": 0,
+      "unknown": 0,
+      "input": 0,
+      "cached": 0,
+      "output": 0
+    }
+  },
+  "native": {
+    "0bb0b278-ed28-45e6-a032-192f1354a51c": {
+      "claudeDistinctAssistantRequestIds": 5,
+      "pluginPrompts": 2
+    },
+    "af518c3c-a2a3-4823-bff7-f51dbf312d4e": {
+      "claudeDistinctAssistantRequestIds": 0,
+      "pluginPrompts": 0
+    },
+    "63cc40da-f13c-4613-a539-b73e2b4924fd": {
+      "claudeDistinctAssistantRequestIds": 7,
+      "pluginPrompts": 3
+    }
+  },
+  "goals": [
+    {
+      "id": "55251fa416494eee",
+      "project": "alpha",
+      "role": "research",
+      "provider": "claude",
+      "model": "claude-sonnet-5-5",
+      "place": "checkout",
+      "surface": "panel",
+      "state": "CANCELLED",
+      "dispatches": 1,
+      "delivery": "61c1c693-8b91-4eba-8403-039784b18fc3",
+      "session": "af518c3c-a2a3-4823-bff7-f51dbf312d4e",
+      "modelUsage": null,
+      "items": null,
+      "promptChars": 646,
+      "quotaBefore": [
+        44,
+        11
+      ],
+      "quotaAfter": null,
+      "waiting": [],
+      "recovered": false,
+      "nativeTurns": 0
+    },
+    {
+      "id": "05cb35cd1af747f3",
+      "project": "alpha",
+      "role": "research",
+      "provider": "claude",
+      "model": "claude-sonnet-5-5",
+      "place": "checkout",
+      "surface": "panel",
+      "state": "COMPLETED",
+      "dispatches": 1,
+      "delivery": "0b332547-83df-451e-862f-a2982dee8dd5",
+      "session": "0bb0b278-ed28-45e6-a032-192f1354a51c",
+      "modelUsage": {
+        "input_tokens": 128411,
+        "cached_input_tokens": 95310,
+        "output_tokens": 435,
+        "cache_write_input_tokens": 33095
+      },
+      "items": {
+        "turn": 1
+      },
+      "promptChars": 646,
+      "quotaBefore": [
+        44,
+        11
+      ],
+      "quotaAfter": [
+        44,
+        11
+      ],
+      "verification": "62b84d5e00d1d45b1fc7db131236d2e9fa8c196d22ed8fb1686432cb82a7511f",
+      "waiting": [],
+      "recovered": false,
+      "nativeTurns": 1
+    },
+    {
+      "id": "5cae591b499f433a",
+      "project": "alpha",
+      "role": "research",
+      "provider": "codex",
+      "model": "gpt-6.2-sol",
+      "place": "checkout",
+      "surface": "panel",
+      "state": "COMPLETED",
+      "dispatches": 1,
+      "delivery": "e81cf532-b5e9-464e-be15-a28fea86879d",
+      "session": "01a27d5a-60b0-79d1-9972-55081253b2f9",
+      "modelUsage": null,
+      "items": {
+        "userMessage": 1,
+        "agentMessage": 2,
+        "commandExecution": 2
+      },
+      "promptChars": 646,
+      "quotaBefore": [
+        65,
+        10
+      ],
+      "quotaAfter": [
+        65,
+        10
+      ],
+      "verification": "d1acc0c3522c751876048a8f8e2596daee071a65c844b4c7e34be6b4f3f32ed0",
+      "waiting": [],
+      "recovered": false,
+      "nativeTurns": 1,
+      "nativeStatus": "completed",
+      "recoveredUsage": {
+        "input_tokens": 30536,
+        "cached_input_tokens": 26005,
+        "output_tokens": 250,
+        "reasoning_output_tokens": 0,
+        "cache_write_input_tokens": 0
+      }
+    },
+    {
+      "id": "e9d2da8f8f99479a",
+      "project": "beta",
+      "role": "research",
+      "provider": "codex",
+      "model": "gpt-6.2-sol",
+      "place": "checkout",
+      "surface": "headless",
+      "state": "COMPLETED",
+      "dispatches": 1,
+      "delivery": null,
+      "session": "01a27d67-0239-75e1-8fb6-78d95c4421c7",
+      "modelUsage": {
+        "input_tokens": 48997,
+        "cached_input_tokens": 46867,
+        "output_tokens": 281,
+        "reasoning_output_tokens": 0,
+        "cache_write_input_tokens": 0
+      },
+      "items": {
+        "userMessage": 1,
+        "agentMessage": 2,
+        "commandExecution": 3
+      },
+      "promptChars": 597,
+      "quotaBefore": [
+        65,
+        10
+      ],
+      "quotaAfter": [
+        66,
+        10
+      ],
+      "verification": "9d40289c9a3c2049287e8ea522043090279be72c2ddfe6d85a0ed0661d1f514b",
+      "waiting": [],
+      "recovered": false
+    },
+    {
+      "id": "13b2031c69ca45a5",
+      "project": "alpha",
+      "role": "implement",
+      "provider": "codex",
+      "model": "gpt-6.2-sol",
+      "place": "worktree",
+      "surface": "headless",
+      "state": "COMPLETED",
+      "dispatches": 1,
+      "delivery": null,
+      "session": "01a27d67-51ba-7bf1-9a55-62820bb9a071",
+      "modelUsage": {
+        "input_tokens": 50628,
+        "cached_input_tokens": 48015,
+        "output_tokens": 453,
+        "reasoning_output_tokens": 75,
+        "cache_write_input_tokens": 0
+      },
+      "items": {
+        "userMessage": 1,
+        "reasoning": 1,
+        "agentMessage": 2,
+        "commandExecution": 3
+      },
+      "promptChars": 697,
+      "quotaBefore": [
+        66,
+        10
+      ],
+      "quotaAfter": [
+        66,
+        10
+      ],
+      "commit": "4b05ee3085bd6873c5e271cdf2839d1c88161842",
+      "verification": "c68212707bcd8422c7daf0a6f68ffe31f8b59369f51134257d4a736b895e417c",
+      "approval": true,
+      "waiting": [],
+      "recovered": false,
+      "commitCount": 1,
+      "paths": "value.txt",
+      "originalHeadUnchanged": true,
+      "indexClean": true
+    },
+    {
+      "id": "b54355b32de74f06",
+      "project": "beta",
+      "role": "research",
+      "provider": "claude",
+      "model": "claude-sonnet-5-5",
+      "place": "checkout",
+      "surface": "headless",
+      "state": "COMPLETED",
+      "dispatches": 1,
+      "delivery": null,
+      "session": "f2afab08-09fc-4bc8-a2b6-f321f2fac263",
+      "modelUsage": {
+        "input_tokens": 12209,
+        "cached_input_tokens": 9367,
+        "output_tokens": 160,
+        "reasoning_output_tokens": 0,
+        "cache_write_input_tokens": 2838
+      },
+      "items": {
+        "Read": 1
+      },
+      "promptChars": 624,
+      "quotaBefore": [
+        45,
+        11
+      ],
+      "quotaAfter": [
+        45,
+        11
+      ],
+      "verification": "e90f410ed8e3bb9f54365720c040334c38a1ee5c0cc3f7872e4eba6223091cff",
+      "waiting": [],
+      "recovered": false
+    },
+    {
+      "id": "9b24205d114546bc",
+      "project": "alpha",
+      "role": "implement",
+      "provider": "codex",
+      "model": "gpt-6.2-sol",
+      "place": "checkout",
+      "surface": "panel",
+      "state": "COMPLETED",
+      "dispatches": 1,
+      "delivery": "6e432125-4214-4e56-a910-633342538b5e",
+      "session": "01a27d5a-60b0-79d1-9972-55081253b2f9",
+      "modelUsage": {
+        "input_tokens": 63328,
+        "cached_input_tokens": 62743,
+        "output_tokens": 265,
+        "reasoning_output_tokens": 0,
+        "cache_write_input_tokens": 0
+      },
+      "items": {
+        "userMessage": 1,
+        "agentMessage": 2,
+        "commandExecution": 2,
+        "fileChange": 1
+      },
+      "promptChars": 690,
+      "quotaBefore": [
+        67,
+        10
+      ],
+      "quotaAfter": [
+        67,
+        11
+      ],
+      "commit": "201c0aec37ee433370b01c5356ba629bb94daee4",
+      "verification": "db4fa0170ec215e32d209150eb9d30c3c97576e7dfaa7cd4f10942655f4114c9",
+      "approval": true,
+      "waiting": [],
+      "recovered": true,
+      "commitCount": 1,
+      "paths": "value.txt",
+      "originalHeadUnchanged": true,
+      "indexClean": true,
+      "nativeTurns": 1,
+      "nativeStatus": "completed"
+    },
+    {
+      "id": "784a125340ca4d35",
+      "project": "alpha",
+      "role": "research",
+      "provider": "codex",
+      "model": "gpt-6.2-sol",
+      "place": "checkout",
+      "surface": "panel",
+      "state": "CANCELLED",
+      "dispatches": 1,
+      "delivery": "5d8e2fa7-2165-47e4-9a13-01f79b2d621b",
+      "session": "01a27d5a-60b0-79d1-9972-55081253b2f9",
+      "modelUsage": null,
+      "items": null,
+      "promptChars": 641,
+      "quotaBefore": [
+        68,
+        11
+      ],
+      "quotaAfter": null,
+      "waiting": [],
+      "recovered": false,
+      "cancel": "interrupt unavailable. Use Stop in panel",
+      "nativeTurns": 1,
+      "nativeStatus": "interrupted",
+      "recoveredUsage": {
+        "input_tokens": 32631,
+        "cached_input_tokens": 32225,
+        "output_tokens": 128,
+        "reasoning_output_tokens": 0,
+        "cache_write_input_tokens": 0
+      }
+    },
+    {
+      "id": "2ad8dd4be0024732",
+      "project": "alpha",
+      "role": "research",
+      "provider": "claude",
+      "model": "claude-sonnet-5-5",
+      "place": "checkout",
+      "surface": "panel",
+      "state": "COMPLETED",
+      "dispatches": 1,
+      "delivery": "e5a002a5-dc54-4d10-ac24-ef09484e73c1",
+      "session": "0bb0b278-ed28-45e6-a032-192f1354a51c",
+      "modelUsage": {
+        "input_tokens": 106662,
+        "cached_input_tokens": 105566,
+        "output_tokens": 187,
+        "cache_write_input_tokens": 1090
+      },
+      "items": {
+        "turn": 1
+      },
+      "promptChars": 614,
+      "quotaBefore": [
+        45,
+        11
+      ],
+      "quotaAfter": [
+        45,
+        11
+      ],
+      "verification": "a8002f2a25d54898418499787ced19a4476114b63a4befd24d462870b3f2a75d",
+      "waiting": [],
+      "recovered": true,
+      "nativeTurns": 1
+    },
+    {
+      "id": "b8fbe8cc52c145ac",
+      "project": "beta",
+      "role": "implement",
+      "provider": "claude",
+      "model": "claude-sonnet-5-5",
+      "place": "checkout",
+      "surface": "panel",
+      "state": "COMPLETED",
+      "dispatches": 1,
+      "delivery": "592394e6-72bc-4e0f-bc58-e22876b76a63",
+      "session": "63cc40da-f13c-4613-a539-b73e2b4924fd",
+      "modelUsage": {
+        "input_tokens": 127964,
+        "cached_input_tokens": 95137,
+        "output_tokens": 356,
+        "cache_write_input_tokens": 32821
+      },
+      "items": {
+        "turn": 1,
+        "steps": 3
+      },
+      "promptChars": 685,
+      "quotaBefore": [
+        45,
+        11
+      ],
+      "quotaAfter": [
+        45,
+        11
+      ],
+      "commit": "57326591bdb213caf603b7682ddae9c04fb3b05d",
+      "verification": "293edaeaddc9833d055caa326483b5e6e4062187bc2fa575fcc210af2a2978a7",
+      "approval": true,
+      "waiting": [],
+      "recovered": true,
+      "commitCount": 1,
+      "paths": "value.txt",
+      "originalHeadUnchanged": true,
+      "indexClean": true,
+      "nativeTurns": 1
+    },
+    {
+      "id": "cdbf4ca60a3f45aa",
+      "project": "beta",
+      "role": "research",
+      "provider": "codex",
+      "model": "gpt-6.2-sol",
+      "place": "checkout",
+      "surface": "panel",
+      "state": "COMPLETED",
+      "dispatches": 1,
+      "delivery": "84d30c3f-498b-42f2-8ecc-8adf94f8f1f3",
+      "session": "01a27d6c-b92e-7631-83e9-6e233a4a1e53",
+      "modelUsage": {
+        "input_tokens": 30508,
+        "cached_input_tokens": 20382,
+        "output_tokens": 209,
+        "reasoning_output_tokens": 0,
+        "cache_write_input_tokens": 0
+      },
+      "items": {
+        "userMessage": 1,
+        "agentMessage": 2,
+        "commandExecution": 2
+      },
+      "promptChars": 646,
+      "quotaBefore": [
+        73,
+        11
+      ],
+      "quotaAfter": [
+        73,
+        11
+      ],
+      "verification": "3400b68d41c80f85f1e2f648e468b34b7d459ebf3fcb322fc380bdc5c04cc824",
+      "waiting": [],
+      "recovered": false,
+      "nativeTurns": 1,
+      "nativeStatus": "completed"
+    },
+    {
+      "id": "9091f81a0def4bce",
+      "project": "beta",
+      "role": "research",
+      "provider": "codex",
+      "model": "gpt-6.2-sol",
+      "place": "checkout",
+      "surface": "panel",
+      "state": "COMPLETED",
+      "dispatches": 1,
+      "delivery": "a01ea95f-b399-41cb-a40f-979da7aaf8b9",
+      "session": "01a27d6c-b92e-7631-83e9-6e233a4a1e53",
+      "modelUsage": {
+        "input_tokens": 15606,
+        "cached_input_tokens": 15232,
+        "output_tokens": 50,
+        "reasoning_output_tokens": 0,
+        "cache_write_input_tokens": 0
+      },
+      "items": {
+        "userMessage": 1,
+        "agentMessage": 1
+      },
+      "promptChars": 553,
+      "quotaBefore": [
+        75,
+        12
+      ],
+      "quotaAfter": [
+        75,
+        12
+      ],
+      "verification": "e5b7890a9471696901efad0f4ebd2d2ac962f40beb3398a3eec379e5d65fba07",
+      "waiting": [
+        "open the bound Codex session in VS Code"
+      ],
+      "recovered": false,
+      "nativeTurns": 1,
+      "nativeStatus": "completed"
+    },
+    {
+      "id": "3b62cca5e104437b",
+      "project": "beta",
+      "role": "research",
+      "provider": "claude",
+      "model": "claude-sonnet-5-5",
+      "place": "checkout",
+      "surface": "panel",
+      "state": "COMPLETED",
+      "dispatches": 1,
+      "delivery": "152dd20b-2dd4-4a72-a995-2fd4478ab611",
+      "session": "63cc40da-f13c-4613-a539-b73e2b4924fd",
+      "modelUsage": {
+        "input_tokens": 53006,
+        "cached_input_tokens": 52028,
+        "output_tokens": 101,
+        "cache_write_input_tokens": 974
+      },
+      "items": {
+        "turn": 1,
+        "steps": 1
+      },
+      "promptChars": 553,
+      "quotaBefore": [
+        45,
+        11
+      ],
+      "quotaAfter": [
+        45,
+        11
+      ],
+      "verification": "256fef5c2c5b1f9f913731eef5e82b78872068c73b318f8e8e61899297e29341",
+      "waiting": [
+        "open the bound Claude session with bridge enabled"
+      ],
+      "recovered": false,
+      "nativeTurns": 1
+    },
+    {
+      "id": "6ad1194c9a604a82",
+      "project": "beta",
+      "role": "research",
+      "provider": "claude",
+      "model": "claude-sonnet-5-5",
+      "place": "checkout",
+      "surface": "panel",
+      "state": "CANCELLED",
+      "dispatches": 1,
+      "delivery": "82180a58-36ac-4d29-881c-a55d29c65be3",
+      "session": "63cc40da-f13c-4613-a539-b73e2b4924fd",
+      "modelUsage": {
+        "input_tokens": 162053,
+        "cached_input_tokens": 160970,
+        "output_tokens": 155,
+        "cache_write_input_tokens": 1075
+      },
+      "items": null,
+      "promptChars": 630,
+      "quotaBefore": [
+        45,
+        11
+      ],
+      "quotaAfter": null,
+      "waiting": [],
+      "recovered": false,
+      "cancel": "abort requested. Check for running shell processes before reuse",
+      "nativeTurns": 1
+    },
+    {
+      "id": "3ebe924367744a78",
+      "project": "beta",
+      "role": "research",
+      "provider": "codex",
+      "model": "gpt-6-luna",
+      "place": "checkout",
+      "surface": "panel",
+      "state": "CANCELLED",
+      "dispatches": 0,
+      "modelUsage": null,
+      "items": null,
+      "quotaBefore": null,
+      "quotaAfter": null,
+      "waiting": [
+        "Codex model or effort mismatch"
+      ],
+      "recovered": false
+    }
+  ],
+  "finalDoctor": {
+    "inference": false,
+    "codex": {
+      "fiveHour": 86,
+      "weekly": 14,
+      "state": "WAITING_QUOTA",
+      "resetEpochMs": 1797416098000
+    },
+    "claude": {
+      "fiveHour": 45,
+      "weekly": 11,
+      "state": "READY"
+    }
+  },
+  "migration": {
+    "source": "bfbaffc",
+    "originalVersion": 2,
+    "upgradedVersion": 3,
+    "backupOpenedUsing": "bfbaffc",
+    "restoredVersion": 2,
+    "goal": "3dbf8b5024524463",
+    "state": "PAUSED",
+    "sameGoal": true,
+    "sameKeyDuplicate": true,
+    "integrity": "ok"
+  },
+  "tests": {
+    "build": true,
+    "offlinePassed": 75,
+    "pocPassed": 6
+  }
+}

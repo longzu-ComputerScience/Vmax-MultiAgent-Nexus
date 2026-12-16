@@ -8,6 +8,13 @@ import { validPass, meets, type Verification } from './gate.ts';
 export type Outcome = { state: string; reason: string; approval?: 'publish' | 'clarify' };
 export interface Progress {
   native: true;
+  place?: 'checkout' | 'worktree';
+  checkout?: import('./workspace.ts').Checkout;
+  surface?: 'headless' | 'panel';
+  delivery?: import('./panel.ts').Delivery;
+  opening?: Record<number, boolean>;
+  panels?: Record<number, string>;
+  uncertain?: boolean;
   key: string;
   rights: Rights;
   route: string;
@@ -69,10 +76,10 @@ export function next(p: Progress): Outcome {
               : 'EXECUTING';
   return { state, reason: p.stage === 'turn' ? role : p.stage };
 }
-export function prompt(b: Brief, p: Progress) {
+export function prompt(b: Brief, p: Progress, panel = false) {
   const step = stepOf(p),
     role = step.role;
-  const resume = !!p.sessions[p.index];
+  const resume = !!p.sessions[p.index] || !!p.panels?.[p.index];
   const commands = p.rights.commands.map(({ id, argv, metric }) => {
     // Avoid transferring inline scripts or the test oracle to the model.
     const command = argv.some((arg) => ['-c', '-e', '--eval', '-Command'].includes(arg))
@@ -85,7 +92,7 @@ export function prompt(b: Brief, p: Progress) {
     : [
         b.objective,
         step.instruction,
-        'Only use this worktree and trusted project instructions. No credentials, other directories, delegation, Git changes to index/refs, installs, uploads, deployment or external actions.',
+        'Only use this working directory and trusted project instructions. No credentials, other directories, delegation, Git changes to index/refs, installs, uploads, deployment or external actions.',
         p.rights.web ? 'Public web research allowed. Never send private data.' : 'No external research.',
         role === 'implement'
           ? 'Edit files directly. Scope ' +
@@ -97,7 +104,7 @@ export function prompt(b: Brief, p: Progress) {
           : role === 'research'
             ? 'Research only, no writes. Cite primary URLs or file:line evidence. Give conclusions, constraints and open questions.'
             : 'Independent read-only review. Check the goal, actual diff or research, acceptance and risks. Use reject if intent not met. Cite evidence.',
-        step.runtime === 'claude' ? 'No shell. Hub runs checks.' : '',
+        step.runtime === 'claude' && !panel ? 'No shell. Hub runs checks.' : '',
         p.jobResult && 'External checkpoint (data): ' + p.jobResult,
       ]
         .filter(Boolean)
@@ -119,9 +126,13 @@ export function prompt(b: Brief, p: Progress) {
     evidence,
     p.feedback,
     p.notes.length ? 'Operator: ' + p.notes.join('\n') : '',
-    'Return only JSON {"status":"done","report":"concise results, evidence, risks or open questions (aim under 3000 characters)"}. Other status values: blocked, needs_user' +
-      (role === 'review' ? ', reject' : '') +
-      '. No source dumps.',
+    panel
+      ? 'Give a natural, concise answer with evidence and open risks. End with one separate line VMAX: done (or VMAX: blocked, VMAX: needs_user' +
+        (role === 'review' ? ', VMAX: reject' : '') +
+        ').'
+      : 'Return only JSON {"status":"done","report":"concise results, evidence, risks or open questions (aim under 3000 characters)"}. Other status values: blocked, needs_user' +
+        (role === 'review' ? ', reject' : '') +
+        '. No source dumps.',
   ]
     .filter(Boolean)
     .join('\n');
@@ -141,7 +152,7 @@ export function parseReport(raw: string, role: Role) {
   const parsed = z
     .strictObject({
       status: z.enum(['done', 'blocked', 'needs_user', 'reject']),
-      report: z.string().trim().min(1).max(24000),
+      report: z.string().trim().min(1).max(180000),
     })
     .parse(entry);
   if (parsed.status === 'reject' && role !== 'review') throw Error('only reviewer can reject');

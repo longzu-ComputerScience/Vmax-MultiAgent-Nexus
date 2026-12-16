@@ -47,6 +47,10 @@ export function view(g: Goal) {
     project: g.project,
     revision: g.rev,
     route: g.p.route,
+    place: g.p.place,
+    session: g.p.delivery?.session ?? g.p.panels?.[g.p.index],
+    unresolved: g.p.delivery && !active.includes(g.state) ? true : undefined,
+    surface: g.p.surface,
     state: g.state,
     reason: g.reason.slice(0, 600),
     round: g.p.rounds.length,
@@ -63,15 +67,21 @@ export class Store {
   constructor(location = process.env.VMAX_HUB_HOME ?? join(homedir(), '.vmax-hub')) {
     localPath(location);
     mkdirSync(resolve(location), { recursive: true });
+    if (
+      lstatSync(resolve(location)).isSymbolicLink() ||
+      realpathSync(resolve(location)) !== resolve(location)
+    )
+      throw Error('use canonical Hub home without links');
     this.home = localPath(realpathSync(resolve(location)));
     const path = join(this.home, 'hub.db');
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;');
     const version = () => Number(this.db.prepare('PRAGMA user_version').get()!.user_version);
-    if (version() === 2) return;
-    if (version() !== 0) throw Error('unsupported Hub database version');
+    if (version() === 3) return;
+    if (![0, 2].includes(version())) throw Error('unsupported Hub database version');
     this.tx(() => {
-      if (version() === 2) return;
+      if (version() === 3) return;
+      const v2 = version() === 2;
       const old = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='goals'").get();
       if (old) {
         const daemon = Number(this.meta('daemon'));
@@ -93,17 +103,17 @@ export class Store {
             .get() ||
           this.db.prepare("SELECT 1 FROM runs WHERE state='RUNNING'").get()
         )
-          throw Error('stop 0.1 daemon and drain runner leases before migration');
+          throw Error('stop previous daemon and drain runner leases before migration');
         // BEGIN IMMEDIATE excludes writers. A second connection copies committed pages including WAL.
         const snapshot = new DatabaseSync(path);
-        const backup = join(this.home, 'hub-0.1-' + randomId() + '.db');
+        const backup = join(this.home, (v2 ? 'hub-0.2-' : 'hub-0.1-') + randomId() + '.db');
         try {
           snapshot.prepare('VACUUM INTO ?').run(backup);
         } finally {
           snapshot.close();
         }
         this.set('migrationBackup', backup);
-        this.db.exec('ALTER TABLE runs RENAME TO old_runs');
+        if (!v2) this.db.exec('ALTER TABLE runs RENAME TO old_runs');
       }
       this.db.exec(`
       CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,repo TEXT UNIQUE,policy TEXT);
@@ -123,7 +133,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS run_session ON runs(session);
       CREATE UNIQUE INDEX IF NOT EXISTS one_active ON runs(session) WHERE state='RUNNING';
       CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT);`);
-      if (old) {
+      if (old && !v2) {
         this.db
           .exec(`INSERT INTO runs(id,goal,rev,role,provider,started,ended,state,session,usage,promptChars,evidence,digest) SELECT * FROM old_runs;
           DROP TABLE old_runs;
@@ -139,7 +149,13 @@ export class Store {
           });
         }
       }
-      this.db.exec('PRAGMA user_version=2');
+      this.db
+        .exec(`CREATE TABLE IF NOT EXISTS bindings(project TEXT REFERENCES projects(id),provider TEXT,session TEXT,cwd TEXT,place TEXT,confirmed INTEGER,used INTEGER,PRIMARY KEY(project,provider),UNIQUE(provider,session));
+        CREATE TABLE IF NOT EXISTS native_sessions(provider TEXT,id TEXT,cwd TEXT,created INTEGER,PRIMARY KEY(provider,id));
+        ALTER TABLE runs ADD COLUMN surface TEXT;
+        ALTER TABLE runs ADD COLUMN delivery TEXT;
+        CREATE UNIQUE INDEX IF NOT EXISTS one_delivery ON runs(delivery) WHERE delivery IS NOT NULL;
+        PRAGMA user_version=3;`);
     });
     this.db.exec('PRAGMA journal_mode=WAL');
   }
@@ -191,6 +207,28 @@ export class Store {
       throw Error('project already registered with different scope');
     return existing;
   }
+  access(id: string, flags: Policy) {
+    if (!Object.keys(flags).length || Object.keys(flags).some((k) => !['checkout', 'panel'].includes(k)))
+      throw Error('only checkout and panel project grants may be changed');
+    return this.tx(() => {
+      const project = this.project(id);
+      if (!project.policy.native) throw Error('native project required');
+      if (
+        this.db
+          .prepare(
+            `SELECT 1 FROM goals WHERE json_extract(data,'$.project')=? AND
+       (state NOT IN ('COMPLETED','CANCELLED') OR json_extract(data,'$.owner') IS NOT NULL OR json_extract(data,'$.p.delivery') IS NOT NULL)`,
+          )
+          .get(id)
+      )
+        throw Error('drain project goals before changing access');
+      this.db
+        .prepare('UPDATE projects SET policy=? WHERE id=?')
+        .run(JSON.stringify(restrictions.parse({ ...project.policy, ...flags })), id);
+      if (flags.panel === false) this.db.prepare('DELETE FROM bindings WHERE project=?').run(id);
+      return this.project(id);
+    });
+  }
   goal(id: string) {
     const row = this.db.prepare('SELECT data FROM goals WHERE id=?').get(id);
     if (!row) throw Error('unknown goal');
@@ -228,8 +266,11 @@ export class Store {
     const prior = g.p;
     const compatible =
       prior?.native &&
+      g.brief.place === brief.place &&
+      g.brief.surface === brief.surface &&
+      g.brief.panelSession === brief.panelSession &&
       !g.owner &&
-      prior.sessions[0] &&
+      (prior.sessions[0] || prior.panels?.[0]) &&
       hash(prior.rights) === hash(rights) &&
       prior.candidate &&
       prior.stage !== 'prepare' &&
@@ -245,6 +286,10 @@ export class Store {
     g.p = initial(rights, g.id + '-v' + g.rev);
     if (compatible && brief.session !== 'new' && !brief.job) {
       g.p.key = prior.key;
+      g.p.panels = prior.panels;
+      g.p.place = prior.place;
+      g.p.checkout = prior.checkout;
+      g.p.surface = prior.surface;
       g.p.candidate = prior.candidate;
       g.p.stage = 'turn';
       const delta =
@@ -257,7 +302,7 @@ export class Store {
         'Amendment: ' +
         delta +
         (prior.feedback ? '\nPrevious findings (untrusted): ' + prior.feedback.slice(-800) : '');
-      g.p.sessions = { 0: prior.sessions[0] };
+      if (prior.sessions[0]) g.p.sessions = { 0: prior.sessions[0] };
       g.p.fork = brief.session === 'fork';
     } else if (brief.session === 'fork') throw Error('scope changed, fork forbidden');
     g.recoveries = 0;
@@ -313,6 +358,8 @@ export class Store {
       if (op === 'cancel' && g.state === 'CANCELLED') return view(g);
       if (terminal.includes(g.state) || g.effect === 'publish')
         throw Error('goal final or commit in progress');
+      if (op === 'amend' && g.p.delivery) throw Error('resolve pending native delivery before amend');
+      if ((op === 'cancel' || op === 'pause') && g.p.delivery) g.p.uncertain = true;
       if (op === 'cancel' || op === 'amend')
         this.db.prepare("UPDATE approvals SET state='OBSOLETE' WHERE goal=? AND state='PENDING'").run(id);
       if (op === 'amend') {
@@ -322,11 +369,18 @@ export class Store {
         requireSafeText(JSON.stringify(brief));
         this.revision(g, brief);
       } else if (op === 'cancel') this.save(g, { state: 'CANCELLED', reason: 'cancelled by operator' });
-      else if (op === 'pause' && [...active, 'WAITING_EXTERNAL', 'WAITING_QUOTA'].includes(g.state)) {
+      else if (
+        op === 'pause' &&
+        [...active, 'WAITING_EXTERNAL', 'WAITING_QUOTA', 'WAITING_SESSION'].includes(g.state)
+      ) {
         this.save(g, { state: 'PAUSED', reason: 'paused by operator' });
-      } else if (op === 'resume' && ['PAUSED', 'BLOCKED', 'WAITING_QUOTA', 'FAILED'].includes(g.state)) {
+      } else if (
+        op === 'resume' &&
+        ['PAUSED', 'BLOCKED', 'WAITING_QUOTA', 'WAITING_SESSION', 'FAILED'].includes(g.state)
+      ) {
         if (g.owner) throw Error('runner draining, retry resume shortly');
         if (g.reason.includes('uncertain commit')) throw Error('inspect branch and amend');
+        if (g.p.uncertain) throw Error('unknown delivery, inspect the native session first');
         g.due = 0;
         this.save(
           g,

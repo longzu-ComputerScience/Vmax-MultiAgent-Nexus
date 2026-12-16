@@ -1,4 +1,4 @@
-# VMax Agent Hub 0.2
+# VMax Agent Hub 0.3
 
 **Automate handoffs, save tokens, preserve agent capabilities.**
 
@@ -11,20 +11,20 @@ ChatGPT → Desktop Commander → bin/vmax.mjs → SQLite WAL
                                               ↕
                             daemon → runner giữ lease cho Goal
                                        ├─ preflight → native session → report
-                                       ├─ Git worktree → codex sandbox → checks
+                                       ├─ checkout hoặc worktree → codex sandbox → checks
                                        └─ review và approval nếu cần → nhánh Goal
 ```
 
 1. [CLI](src/cli.ts) xử lý từng lệnh ngắn. [Store](src/store.ts) khóa idempotency theo key và hash brief chuẩn hóa. Project ghi repo, quyền và argv cố định. Goal ghi base, revision, ngân sách, session, checkpoint và hash nội dung. Run ghi provider, model, effort, mode, promptChars, quota, usage, báo cáo và đường dẫn evidence. Hub không lưu transcript hay bản sao mã trong prompt. Runtime có lịch sử riêng.
-2. [Daemon](src/daemon.ts) dùng named pipe trên Windows, cấp tối đa hai lease trong transaction. [Runner](src/runner.ts) ghi heartbeat và đánh dấu trước inference, verification và publish. Mất runner trước dispatch được thử lại một lần. Mất runner giữa tác vụ có side effect chuyển sang `BLOCKED`, run đang chạy thành `LOST`. Hủy và pause ngắt tiến trình provider khi phát hiện mất lease. Không thể đảm bảo mọi tiến trình con của runtime chết theo khi hệ điều hành giết runner. Phải xem cây trước khi tiếp tục.
+2. [Daemon](src/daemon.ts) dùng named pipe trên Windows, cấp tối đa hai lease trong transaction. [Runner](src/runner.ts) ghi heartbeat và đánh dấu trước inference, verification và publish. Mất runner trước dispatch được thử lại một lần. Mất runner khi panel đang chạy sẽ nối lại bằng mã giao việc đã lưu. Mất runner giữa tác vụ khác có side effect chuyển sang `BLOCKED`, run đang chạy thành `LOST`. Hủy và pause ngắt tiến trình provider khi phát hiện mất lease. Không thể đảm bảo mọi tiến trình con của runtime chết theo khi hệ điều hành giết runner. Phải xem cây trước khi tiếp tục.
 3. [Policy](src/policy.ts) lấy giao phạm vi ghi và provider, hợp file được bảo vệ, ngân sách thấp nhất, yêu cầu approval từ bất kỳ tầng nào. Quyền tra cứu công khai phải có ở project. Brief chỉ tham chiếu check đã đăng ký. Thay đổi policy làm mất hiệu lực revision. `WAITING_EXTERNAL` chỉ đọc checkpoint với backoff tối đa 60 giây. `WAITING_QUOTA` kiểm tra lại sau thời gian reset.
-4. [Workspace](src/workspace.ts) duyệt manifest Git trước checkout. Chỉ hỗ trợ Git repo thường có `.git` tại gốc. Tắt hooks, fsmonitor và global config cho Git do Hub gọi. Chặn Git filter, include, đường dẫn nhạy cảm và liên kết. So sánh index với base và băm byte thực trên đĩa kể cả file ignored, untracked, skip-worktree. Từ chối mọi thay đổi đã stage. Kiểm tra HEAD, nhánh và con trỏ worktree. Cây lớn bị giới hạn bởi bộ đệm Git 8 MiB và 128 MiB mỗi file.
+4. [Workspace](src/workspace.ts) duyệt manifest Git trước checkout. Chỉ hỗ trợ Git repo thường có `.git` tại gốc. Tắt hooks, fsmonitor và global config cho Git do Hub gọi. Chặn Git filter, include, đường dẫn nhạy cảm và liên kết. Trong worktree, so sánh index với base và băm byte thực trên đĩa kể cả file ignored, untracked, skip-worktree. Từ chối mọi thay đổi đã stage. Kiểm tra HEAD, nhánh và con trỏ worktree. Cây lớn bị giới hạn bởi bộ đệm Git 8 MiB và 128 MiB mỗi file.
 5. [Checks](src/checks.ts) giải quyết executable từ PATH đã chọn, chạy worker Node cố định trong `codex sandbox -P :workspace`. Worker chạy argv không qua shell. Kết quả có nonce giúp phân biệt check thất bại với sandbox hoặc chương trình không khởi động được. Timeout mặc định 300 giây mỗi check. Lỗi sandbox chặn Goal. Không có nhánh chạy lệnh trên host khi thất bại. Test cần tạo file tạm phải tự dọn trước khi trả về. Hub kiểm tra lại snapshot sau bộ check, sau review và trước commit.
-6. Khi đủ bằng chứng, tạo cây Git từ base và đúng blob đã kiểm chứng bằng index riêng. `commit-tree` và `update-ref` chỉ cập nhật nhánh Goal nếu vẫn trỏ vào base. Cây đã duyệt bị sửa sẽ không được publish. Approval gắn với revision, mã kiểm tra và diff, tiêu thụ một lần. Kho gốc không bị đổi HEAD hay file làm việc. Git lưu thêm metadata worktree, object và ref.
+6. Khi đủ bằng chứng, tạo cây Git từ base và đúng blob đã kiểm chứng bằng index riêng. `commit-tree` và `update-ref` chỉ cập nhật nhánh Goal nếu vẫn trỏ vào base. Cây đã duyệt bị sửa sẽ không được publish. Approval gắn với revision, mã kiểm tra và diff, tiêu thụ một lần. Ở chế độ worktree, kho gốc giữ nguyên HEAD và file làm việc. Git lưu thêm metadata worktree, object và ref.
 
 ## Phiên và điều kiện dừng
 
-[Workflow](src/workflow.ts) mặc định một bước implement. Research chỉ đọc và trả nguồn, Hub không tự chứng nhận tính đúng của trích dẫn. A/B dùng hai phiên riêng để tách quyền đọc và ghi. Handoff chuyển báo cáo cuối, mục tiêu, ràng buộc và kết quả liên quan. Prompt yêu cầu báo cáo ngắn, parser giới hạn 24.000 ký tự, báo lỗi nếu vượt. Không cắt trang nguồn ở Hub. Tool của provider vẫn có thể giới hạn trang. Chỉ `status` trong JSON cuối quyết định `blocked` hoặc `needs_user`. Reviewer mới luôn chỉ đọc và có thể `reject` dù test đạt.
+[Workflow](src/workflow.ts) mặc định một bước implement. Research chỉ đọc và trả nguồn, Hub không tự chứng nhận tính đúng của trích dẫn. Khi cần cách ly đọc và ghi, chọn hai provider hoặc chạy headless. Các bước panel cùng provider có thể dùng cùng binding. Handoff chuyển báo cáo cuối, mục tiêu, ràng buộc và kết quả liên quan. Prompt yêu cầu báo cáo ngắn, parser giới hạn 180.000 ký tự, báo lỗi nếu vượt. Không cắt trang nguồn ở Hub. Tool của provider vẫn có thể giới hạn trang. Headless dùng `status` trong JSON cuối để xác định `blocked` hoặc `needs_user`. Reviewer mới luôn chỉ đọc và có thể `reject` dù test đạt.
 
 - Lỗi acceptance gửi lại chẩn đoán rút gọn, không gửi lại brief hoặc file. Mặc định một lần sửa, điều chỉnh bằng `maxFixes`. `amend` của revision rảnh, cùng base, phạm vi và kế hoạch có thể tái sử dụng cây và phiên đầu. Có thể yêu cầu `new` hoặc `fork`. Fork chỉ nhận phiên Codex do Hub đã ghi nhận trong chính Goal. Không nhận session ID bất kỳ. Không dùng đồng thời phiên đó bên ngoài Hub. Index unique một phần chặn hai lượt RUNNING cùng session trong DB.
 - `iterate` dùng research và implement. Các check phải thoát với mã 0. Thêm `"metric":{"key":"accuracy","direction":"maximize","target":0.9}` cho check in một object JSON ở dòng stdout cuối. Hỗ trợ `minimize`. Đo tiến bộ trên candidate đã đổi, cải thiện ít nhất một chỉ số và không làm xấu chỉ số khác. Thiếu metric khi exit 0 chặn Goal. Mặc định hai lần không tiến bộ mở lại các phiên một lần để đổi hướng, lặp lại thì `STAGNATED`.
@@ -32,13 +32,13 @@ ChatGPT → Desktop Commander → bin/vmax.mjs → SQLite WAL
 
 ## Subscription và token
 
-[Codex](src/adapters.ts) xác minh ChatGPT và quota qua app-server trước mỗi lượt. Cần bucket tương thích, ordinary usage, không có credits, cửa sổ 5 giờ và tuần hợp lệ. Dùng `exec --ignore-user-config --json`, tốc độ standard, ép đăng nhập ChatGPT, tắt apps, plugins, remote control và hooks. Research và review dùng read-only, implement dùng workspace-write. Giữ shell, patch, hướng dẫn và skill native. Web ở chế độ cached nếu project cho phép.
+[Codex](src/adapters.ts) xác minh ChatGPT và quota qua app-server trước mỗi lượt. Cần bucket tương thích, ordinary usage, không có credits, cửa sổ 5 giờ và tuần hợp lệ. Headless dùng App Server, trừ review tạm thời dùng `exec --ignore-user-config --json`. Cả hai yêu cầu tốc độ standard, ép đăng nhập ChatGPT, tắt apps, plugins, remote control và hooks. App Server vẫn có thể đọc cấu hình native của máy. Research và review dùng read-only, implement dùng workspace-write. Giữ shell, patch, hướng dẫn và skill native. Web ở chế độ cached nếu project cho phép.
 
-[Claude](src/claude.ts) chỉ chọn Sonnet 5.5. `auth status --json` phải xác nhận claude.ai firstParty và gói hỗ trợ. Cổng `/usage` và inference dùng cùng môi trường, cấu hình, model, effort và công cụ. Tắt hooks, bỏ settings do user hoặc repo cung cấp và MCP. Gate phải thoát thành công, đủ init, usage report và result, nguồn API key là none, credits tắt, API time và token bằng 0. Cửa sổ 0% chưa kích hoạt có thể chưa có reset. Schema lạ, timeout, dữ liệu không nhất quán hoặc overage trong stream đều chặn. Giới hạn công cụ theo worktree, không Bash, web chỉ khi được phép. Claude không có OS sandbox tương đương trên Windows. Xem [cảnh báo billing của Anthropic](https://code.claude.com/docs/en/model-config#fable-and-usage-credits).
+[Claude](src/claude.ts) chỉ chọn Sonnet 5.5. `auth status --json` phải xác nhận claude.ai firstParty và gói hỗ trợ. Với headless, cổng `/usage` và inference dùng cùng môi trường, cấu hình, model, effort và công cụ. Tắt hooks, bỏ settings do user hoặc repo cung cấp và MCP. Gate phải thoát thành công, đủ init, usage report và result, nguồn API key là none, credits tắt, API time và token bằng 0. Cửa sổ 0% chưa kích hoạt có thể chưa có reset. Schema lạ, timeout, dữ liệu không nhất quán hoặc overage trong stream đều chặn. Headless giới hạn công cụ theo thư mục làm việc, không Bash, web chỉ khi được phép. Claude không có OS sandbox tương đương trên Windows. Xem [cảnh báo billing của Anthropic](https://code.claude.com/docs/en/model-config#fable-and-usage-credits).
 
 Mỗi run ghi `quota_before` và khi có thể `quota_after`. Thay đổi ở provider giữa gate và inference vẫn có thể xảy ra. Không có bảo đảm tuyệt đối về hóa đơn. Bộ lọc môi trường không truyền API key từ tiến trình cha. Không mở tệp đăng nhập để kiểm tra. Các CLI chính thức dùng trạng thái đăng nhập của chúng.
 
-- `usage` là riêng lượt, `session_usage` là cộng dồn. Codex trả cộng dồn cả phần kế thừa sau resume và fork. Hub trừ bộ đếm phiên cha. Claude trả theo lần gọi, Hub cộng dồn và chuẩn hóa input bằng input mới cộng cache read và cache write. Reasoning nằm trong output nếu provider cung cấp. Trường thiếu là unknown, `null` hoặc vắng mặt. Lưu số đo trước khi xử lý báo cáo, kể cả lượt lỗi có usage.
+- `usage` là riêng lượt, `session_usage` là cộng dồn. Codex trả cộng dồn cả phần kế thừa sau resume và fork. Hub trừ bộ đếm phiên cha. Claude headless trả theo lần gọi, Hub cộng dồn và chuẩn hóa input bằng input mới cộng cache read và cache write. Reasoning nằm trong output nếu provider cung cấp. Trường thiếu là unknown, `null` hoặc vắng mặt. Lưu số đo trước khi xử lý báo cáo, kể cả lượt lỗi có usage.
 - Theo [bảng giá credits OpenAI](https://learn.chatgpt.com/docs/pricing) ngày 16/12/2026, giá input, cached, output trên một triệu token lần lượt là `50 / 2.5 / 250` cho GPT-6.2 Sol, `2.5 / 0.25 / 12.5` cho GPT-6 Luna. `weighted = round(input - cached + cached × giá_cached / giá_input + output × giá_output / giá_input)`. Đây là proxy theo đơn giá. Quota subscription được quan sát riêng. Không cộng các model dùng đơn vị khác nhau. Claude để `weighted: null`.
 
 ## Phạm vi tin cậy và tương thích
@@ -47,36 +47,31 @@ Chỉ dùng repo và dependency đã xem xét. Git config, skill, test, công c�
 
 Migration lưu toàn bộ run cũ. Goal 0.1 chưa xong chuyển BLOCKED, không tự dispatch. [QuickJS](src/verify.ts) chỉ phục vụ `goal verify` của hồ sơ cũ. Luật so khớp từ vựng, schema kế hoạch và thử nghiệm 0.1 chỉ còn trong PoC lịch sử. Brief kiểu `checks` cũ trả hướng dẫn chuyển sang `acceptance.commands`.
 
-## Phiên native, thiết kế cho 0.3 (chưa có trong `src/`)
+## Phiên native 0.3
 
-Căn cứ ở [RESEARCH.md mục 11](RESEARCH.md). VS Code giữ tiến trình agent, lịch sử và giao diện. Hub chỉ chọn phiên, giao việc, chờ kết quả và kiểm chứng.
+[CLI](src/session.ts) lưu một binding cho từng cặp project và provider trong DB chung. Cùng một ID không thể gắn cho hai project của cùng provider. `native_sessions` chỉ ghi ID, provider, cwd và thời điểm tạo. Worktree cũng phải khớp cwd. Không lưu cuộc trò chuyện. Dữ liệu lịch sử, quyền và phản hồi do extension giữ. [Adapter](src/panel.ts) dùng cùng sổ run, ngân sách và kiểm chứng với headless.
 
-```text
-runner → cổng quota → chọn phiên ┬ Codex: thread/queue/add → app-server của cửa sổ chạy lượt
-                                 ├ Claude: hộp thư → mod trong phiên → $.prompt.submit
-                                 └ không có cửa sổ: chạy headless như 0.2
-       ← khóa giao việc, trạng thái lượt ← inspect worktree → checks → commit như 0.2
-```
+| Trường hợp | Quyết định |
+| --- | --- |
+| Review, headless chỉ định hoặc không cấp panel | Chạy nền theo policy, review có phiên riêng |
+| Đã có lượt đang theo dõi | Chỉ tìm đúng delivery. Không chạy preflight để tạo lượt khác |
+| Có ID ghim hoặc binding đúng workspace | Xác minh phiên, nếu đóng hoặc bận thì chờ |
+| Chưa có binding nhưng có ứng viên | `WAITING_SESSION` để chọn một lần. Không đoán từ thời gian cập nhật |
+| Auto không có ứng viên | Chạy nền. Nếu đã chọn panel thì chờ khi capability lỗi |
+| Yêu cầu panel và chưa có ứng viên, hoặc yêu cầu panel mới | Lưu ý định trước khi mở VS Code một lần. Nếu mất kết nối, kiểm tra `session list` trước khi gắn |
 
-**Liên kết phiên.** Một bảng mới `bindings(project, provider, session, cwd, place, confirmed, used)`, khóa chính là project và provider. `place` là `worktree` hoặc `checkout`. Không lưu transcript, tiêu đề hay model. Model, effort, quyền và trạng thái bận được đọc lại trước mỗi lượt vì người dùng có thể đổi.
+### Giao việc và phục hồi
 
-**Chọn phiên**, theo thứ tự:
+- SQLite ghi `runs.state=RUNNING` cùng khóa UUID, lease, phiên, deadline, nonce và ngân sách trong transaction trước khi gửi. Một chỉ mục riêng ngăn hai run cùng giữ một phiên. Việc đang chờ được kiểm tra lại sau 4 đến 60 giây. Hết thời gian toàn Goal thì dừng, kể cả khi đang chờ phê duyệt trong panel. Khi daemon đổi chủ, chỉ đối chiếu lượt đã lưu. Sau crash lúc viết evidence, tệp đã có chỉ được chấp nhận nếu digest trùng.
+- [Codex](src/codex-server.ts) tạo thread read-only, cấu hình rồi đóng server tạo trước khi mở URI. Quyền ghi headless được yêu cầu trên `turn/start`. Panel cần thread cục bộ, nguồn VS Code, OpenAI, cùng ID và cwd. Đọc metadata đã lọc trong `state_5.sqlite` với quyền read-only. Chỉ nhận quyền managed hạn chế, mạng restricted và on-request. Không xác nhận được schema thì chờ. `thread/resume` báo active writer và hàng đợi trống là điều kiện gửi. Không có API xác nhận cửa sổ đang focus. Nếu effort không được lưu, adapter coi giá trị mặc định là medium như trên profile thử. Cần kiểm tra panel khi cấu hình mặc định thay đổi.
+- Gửi qua `thread/queue/add` một lần, khớp `clientUserMessageId` với `clientId` trong user message. Đọc tối đa hai lượt gần nhất qua `thread/turns/list`, quay về `thread/read` khi thiếu capability. Phân biệt đang chạy với Stop bằng `completedAt`. Lượt khác xen vào khiến Hub dừng đối chiếu để người dùng kiểm tra. Khi key biến mất quá 15 giây, dừng thay vì gửi lại. Runner xóa mục chờ hết hạn sau 45 giây. Hàng đợi native không có TTL độc lập nếu toàn bộ Hub ngừng chạy. `turn/interrupt` từ ngoài không được writer của VS Code chấp nhận trong pilot. Khi đó cần Stop trong panel. Rollout nội bộ chỉ dùng cho số đo, giới hạn 40 MiB, thiếu dữ liệu ghi unknown.
+- [Claude](bridge/hooks/register.js) kết hợp heartbeat của mod với `claude agents --json`, cùng ID, cwd và đúng một tiến trình interactive. Headless kiểm tra lại danh sách trước khi resume. [Mailbox](src/bridge.ts) dùng các thư mục chung trong Hub home. Kiểm tra đường dẫn thực, file thường, UUID, nonce trả về, TTL, claim bằng đổi tên và dấu đã kết thúc để ngăn replay. Dữ liệu tạm cũ được dọn khi giao việc Claude. Chỉ dùng với tài khoản hệ điều hành và plugin tin cậy. Cùng người dùng có thể sửa file nên nonce không phải chữ ký.
+- Trước khi gọi `$.prompt.submit`, mod gọi lệnh tích hợp `/usage` trong chính panel, yêu cầu thông báo subscription, hai tỷ lệ trùng CLI và dưới ngưỡng. Không dựa vào receipt hoặc trạng thái phiên trước. CLI riêng yêu cầu credits tắt. Khác tài khoản có cùng hai tỷ lệ vẫn có thể qua đối chiếu. Không có ID billing chung xác thực giữa hai tiến trình. Xem [API Mods](https://code.claude.com/docs/en/plugins/mods/api) và [tài khoản VS Code](https://code.claude.com/docs/en/vs-code#check-account-and-usage).
+- Claude kiểm tra mode trong `classic.UserPromptSubmit`, ghim model và effort ở `turn.step`, lọc công cụ theo vai trò trong `PreToolUse`, thu kết quả ở `turn.complete`. Quyền panel và MCP phụ thuộc môi trường native, không thể cô lập mọi hành động của shell. Kiểm chứng trên đĩa là điều kiện publish. Hủy chỉ nhắm tới turn đã nhận. `goal reconcile` yêu cầu ghi chú kiểm tra của người vận hành và hai snapshot cách nhau 3 giây. Đây là kiểm tra ổn định tạm thời. Shell nền ngủ lâu hơn vẫn có thể ghi sau đó. Hub không tự dọn cây dở.
+- Panel giữ báo cáo tự nhiên với một dòng cuối `VMAX: done`, `VMAX: blocked` hoặc `VMAX: needs_user`. Thiếu marker chuyển sang hỏi người dùng. Reviewer headless độc lập. Chỉ bằng chứng của run được lưu cùng mã kiểm tra. Usage Claude panel theo lượt, tổng phiên không rõ để null.
 
-1. Phiên brief chỉ định, hoặc phiên đã liên kết với project. Phải cùng repo. Không lấy phiên mới nhất chỉ vì nó mới.
-2. Chưa có liên kết: trả danh sách ngắn (ID, tiêu đề, thư mục, thời gian, trạng thái) để người dùng chọn một lần rồi lưu.
-3. Không có phiên phù hợp, ngữ cảnh đã khác việc mới, hoặc người dùng muốn tách: tạo phiên mới trên worktree và mở nó. Goal mới không tự kéo theo phiên mới.
+### Checkout trực tiếp
 
-**Nơi ghi.** Mặc định luôn là worktree của Goal.
+Quyền `checkout` thuộc từng project. Mọi lượt ghi cần pin HEAD, ref, hash của index và byte thực trong manifest. Nếu không chứng minh checkout sạch hoặc có vùng ignored trùng scope, auto chuyển worktree. Research có thể đọc checkout đang bẩn, giữ nguyên snapshot ban đầu. Ở chế độ này, Hub băm file tracked và untracked ngoài danh sách ignored. Thay đổi trong cache ignored không được tính vào commit hay đảm bảo phát hiện. Hub chỉ cấp một lượt ghi độc quyền trên checkout trong cùng DB. Không có khóa với trình soạn thảo ngoài Hub.
 
-| Cách | Giữ ngữ cảnh | Checkout của người dùng | Khi nào |
-| --- | --- | --- | --- |
-| Claude vào worktree bằng `EnterWorktree` rồi thoát | Có, cùng phiên | Không đổi | Mặc định khi đã có phiên. Đặt worktree trong `.claude/worktrees/` nếu không muốn bị hỏi mỗi lần |
-| Codex fork sang worktree | Có, phiên mới | Không đổi | Mặc định khi hội thoại ngắn |
-| Phiên mới trên worktree với brief ngắn | Không | Không đổi | Hội thoại dài hoặc đã lạc đề |
-| Làm ngay trong checkout | Có, cùng phiên, rẻ nhất với Codex | **Bị sửa** | Chỉ khi project được cấp quyền riêng `checkout: true`. Ghi lại hash của mọi thay đổi có sẵn. Sau lượt, thay đổi có sẵn phải còn nguyên, kiểm tra và commit vẫn làm ở worktree sạch |
-
-**Một người ghi tại một thời điểm.** Codex có khóa gốc. Với Claude, Hub phải tự giữ luật: không bao giờ `--resume` một phiên có trong `claude agents --json`. Hub không cắt ngang lượt của người dùng. Khi người dùng bấm Stop, việc kế tiếp bị giữ và Goal chờ quyết định.
-
-**Quyền.** Lượt trong panel dùng quyền, model và effort của phiên đó. Hub không đổi chúng. Nếu quyền rộng hơn mức project cho phép (Full access, `bypassPermissions`) hoặc model không nằm trong danh sách, Hub không giao việc và báo lý do.
-
-**Mất kết nối.** Khóa giao việc là `goal-rev-attempt`. Runner chết không làm mất lượt trong panel. Khi khởi động lại, Hub tìm khóa này trong hàng đợi, receipt và thread rồi nối tiếp, không gửi lại.
+Check, review và approval ràng buộc đúng candidate. Ghi trực tiếp bắt buộc duyệt diff để bảo vệ phần sửa đồng thời không thể truy nguồn bằng Git. Dùng index riêng từ base, so lại từng blob rồi tạo ref mới bằng compare-and-swap từ toàn số 0. Không thay đổi HEAD, branch hay index gốc. File sửa trên checkout vẫn còn. `goal verify` kiểm tra ref và candidate trước và sau khi chạy lại argv. Xem [kết quả thực tế](HANDOFF.md).

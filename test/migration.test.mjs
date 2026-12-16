@@ -96,7 +96,7 @@ test('0.1 backup includes WAL, old reports/verification survive, atomic upgrade 
   );
   assert.equal(report.verificationId, 'old-report');
   assert.equal(report.runs[0].evidence, path);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
   const after = new Store(home);
   assert.equal(after.meta('migrationBackup'), s.meta('migrationBackup'));
   assert.equal(readdirSync(home).filter((x) => x.startsWith('hub-0.1-')).length, 1);
