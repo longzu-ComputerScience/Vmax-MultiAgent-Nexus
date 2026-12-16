@@ -19,7 +19,7 @@ import {
 } from './codex-server.ts';
 import { models, type Provider } from './contracts.ts';
 import { globalPolicy, redact, type Step } from './policy.ts';
-import type { Goal, Store } from './store.ts';
+import { active, type Goal, type Store } from './store.ts';
 import { treePath } from './workspace.ts';
 
 export type Delivery = {
@@ -173,6 +173,15 @@ async function observe(s: Store, g: Goal, r: Request, d: Delivery, rpc?: Rpc): P
     last = stage + count;
     s.record(g, 'progress', { attempt: d.attempt, stage, count });
   };
+  let shown = '';
+  const tell = (reason: string) => {
+    if (shown === reason) return;
+    shown = reason;
+    s.tx(() => {
+      const live = s.goal(g.id);
+      if (live.owner === g.owner && active.includes(live.state)) s.save(live, { state: live.state, reason });
+    });
+  };
   for (;;) {
     if (r.signal.aborted || Date.now() >= r.deadline) throw Error('cancelled or expired');
     if (rpc) {
@@ -214,7 +223,15 @@ async function observe(s: Store, g: Goal, r: Request, d: Delivery, rpc?: Rpc): P
     } else {
       const receipt = mailbox(s.home).receipt(d, r.tree);
       if (receipt) progress(receipt.state, receipt.steps ?? 0);
-      if (receipt?.state === 'done')
+      if (receipt?.state === 'started') {
+        const now = mailbox(s.home).live(r.tree).find((v) => v.session === session)?.status;
+        tell(now === 'waiting' ? 'waiting for the user to approve or answer in the Claude panel' : 'working in the Claude panel');
+      }
+      if (receipt?.state === 'done') {
+        // A command left in the background would keep changing files during verification
+        // and later wake the model again. The turn is over, so its shells end with it.
+        const left = stopShells(d);
+        if (left) s.record(g, 'maintenance', { action: 'background commands still running', count: left });
         return {
           session,
           items: { turn: 1, ...(Number.isSafeInteger(receipt.steps) ? { steps: receipt.steps } : {}) },
@@ -223,6 +240,7 @@ async function observe(s: Store, g: Goal, r: Request, d: Delivery, rpc?: Rpc): P
           total: null,
           failure: receipt.reason !== 'answer' ? 'Claude turn ' + receipt.reason : undefined,
         };
+      }
       // Refused means the mod stopped before any model request, so trying again is safe.
       if (receipt?.state === 'refused') return wait('Claude panel: ' + receipt.reason, true);
       if (receipt?.state === 'held') throw Error('Claude panel: ' + receipt.reason);

@@ -117,6 +117,9 @@ export function prompt(b: Brief, p: Progress, panel = false) {
         step.runtime === 'claude' && !panel
           ? 'Bash, when available, runs in a sandbox: writes only inside this directory, no internet, each call starts at the project root. Start and stop any server within one call.'
           : '',
+        step.runtime === 'claude' && panel
+          ? 'Wait for background commands you need before reporting. The Hub stops the rest when the turn ends.'
+          : '',
         p.jobResult && 'External checkpoint (data): ' + p.jobResult,
       ]
         .filter(Boolean)

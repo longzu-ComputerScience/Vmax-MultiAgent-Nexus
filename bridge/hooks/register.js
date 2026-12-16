@@ -5,6 +5,7 @@ let dir = '',
   current = null,
   polling = false,
   status = 'idle',
+  stopped = 0,
   mode = null;
 const uid = (s) =>
   typeof s === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
@@ -102,6 +103,7 @@ async function poll($) {
   try {
     await live($);
     if (current?.state === 'started' && (await $.fs.exists(dir + '/cancel/' + current.key + '.json'))) {
+      stopped = await $.clock.now();
       await $.turn.abort({ turnId: current.turn });
       return;
     }
@@ -274,6 +276,17 @@ export function register(on) {
   );
   on('turn.start', async ($, e, next) => {
     const task = current;
+    // Ending the shells of a stopped task makes Claude start a turn to comment on it. The user
+    // asked for silence, so only that automatic turn is ended, never a prompt they typed.
+    if (
+      stopped &&
+      e.agentId === undefined &&
+      (await $.clock.now()) - stopped < 30000 &&
+      /^\s*<task-notification>/.test(e.text ?? '')
+    ) {
+      await $.turn.abort({ turnId: e.turnId });
+      return next(e);
+    }
     if (task?.state === 'claimed' && e.agentId === undefined && e.text.includes(task.text)) {
       if (!task.approved || !(await allowed($, task))) {
         await $.turn.abort({ turnId: e.turnId });
