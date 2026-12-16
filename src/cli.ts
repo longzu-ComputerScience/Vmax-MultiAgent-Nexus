@@ -150,7 +150,7 @@ function pending(s: Store) {
 function guide(s: Store) {
   const quota = (key: string) => {
     const q = JSON.parse(s.meta(key) ?? 'null') as Snapshot | null;
-    return q && { state: q.state, fiveHour: q.fiveHour, weekly: q.weekly, minutesOld: Math.round((Date.now() - q.at) / 60000) };
+    return q && { state: q.state, used5h: q.fiveHour === undefined ? null : q.fiveHour + '%', usedWeek: q.weekly === undefined ? null : q.weekly + '%', stopsAt: '80%', minutesOld: Math.round((Date.now() - q.at) / 60000) };
   };
   return {
     start:
@@ -163,12 +163,12 @@ function guide(s: Store) {
       acceptance: { criteria: 'behaviour that must hold', commands: ['named check from the project'] },
     },
     routing:
-      'One implementer is the default. route research for questions without edits. review:true for security, data loss, money or ML validity. steps only when two providers are really needed. Omit model and effort unless there is a reason.',
+      'Stop at the first that fits: answer yourself, status, goal amend for follow-up work, one agent for the whole task (default, also long work), steps only when the user asks or the first result decides the second. Agent: user choice, then who holds the context, then quota. Judge the report yourself. review:true only for hard to undo work that the checks do not cover.',
     register: 'project detect --repo ABS proposes a policy and the questions to ask. Then project add P --repo ABS --policy-file ABS.json.',
     follow:
       'status, goal report G [--full], goal events G --since N, inbox --since N, wait G --timeout 1. Never ask an agent for progress.',
     control:
-      'goal amend G --note-file ABS.txt (also after COMPLETED, same session and branch), goal accept G (fast-forward the user branch, ask first), goal pause|resume|cancel G, approvals, approve|deny ID. STOPPING means the native turn may still be running.',
+      'goal amend G --note-file ABS.txt (also after COMPLETED, same session and branch), goal accept G (fast-forward the user branch, ask first), goal pause|resume|cancel G, goal skip-review G when only the review waits, approvals, approve|deny ID. STOPPING means the native turn may still be running.',
     sessions: 'session list|bind|new|open|unbind P [ID] --provider codex|claude. Needs panel:true.',
     upkeep: 'doctor --refresh after an update or login problem, clean to remove finished worktrees.',
     projects: s.db.prepare('SELECT id FROM projects ORDER BY id').all().map((r) => r.id),

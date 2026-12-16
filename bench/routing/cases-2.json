@@ -1,0 +1,11 @@
+{
+  "context": { "projects": { "shop": { "checks": ["test"], "write": "src, tests, docs, content", "web": true }, "ml": { "checks": ["pytest"], "write": "churn, tests", "web": false } }, "quota": { "codex": { "state": "READY", "fiveHour": 30, "weekly": 20 }, "claude": { "state": "READY", "fiveHour": 30, "weekly": 20 } }, "recent": [], "pending": [] },
+  "cases": [
+    { "id": "s01-quota", "user": "Trang danh mục của shop phân trang sai, trang 2 lặp lại sản phẩm trang 1. Sửa giúp.", "context": { "quota": { "codex": { "state": "READY", "fiveHour": 77, "weekly": 52 }, "claude": { "state": "READY", "fiveHour": 9, "weekly": 18 } } }, "accept": { "action": ["submit"], "agents": 1, "runtime": ["claude"], "review": false } },
+    { "id": "s02-user-choice", "user": "Giao Claude viết lại README của shop cho dễ hiểu hơn.", "context": { "quota": { "codex": { "state": "READY", "fiveHour": 5, "weekly": 8 }, "claude": { "state": "READY", "fiveHour": 66, "weekly": 40 } } }, "accept": { "action": ["submit"], "agents": 1, "runtime": ["claude"], "review": false } },
+    { "id": "s03-access", "user": "Trong shop, cho nhân viên kho xem được đơn của chi nhánh mình nhưng không xem được chi nhánh khác, sửa cả API lẫn chỗ lưu quyền đã có. Test hiện không có gì về phân quyền.", "accept": { "action": ["submit"], "review": true } },
+    { "id": "s04-tests", "user": "Viết thêm test cho phần giỏ hàng của shop, chưa đổi gì trong mã chạy thật.", "accept": { "action": ["submit"], "agents": 1, "review": false } },
+    { "id": "s05-leak", "user": "Xem giúp mô hình churn trong project ml có bị rò rỉ dữ liệu không, giải thích cho mình, chưa sửa gì.", "accept": { "action": ["submit"], "agents": 1, "research": true } },
+    { "id": "s06-big", "user": "Làm hẳn phần đánh giá sản phẩm cho shop: lưu vào DB, API, giao diện viết và xem đánh giá, test. Làm trọn gói nhé.", "accept": { "action": ["submit"], "agents": 1, "review": false } }
+  ]
+}
