@@ -1,0 +1,24 @@
+{
+  "id": "h2-clinic-ui",
+  "category": "ui",
+  "type": "greenfield frontend against a given API",
+  "checks": {
+    "test": [
+      "npm",
+      "run",
+      "--silent",
+      "test"
+    ]
+  },
+  "write": [
+    "public/**",
+    "README.md"
+  ],
+  "turns": [
+    "Làm trang đặt lịch khám cho phòng khám của tôi trong thư mục public/ (HTML, CSS, JS thuần, không thư viện, không tài nguyên từ mạng ngoài). API và cách chạy thử nằm trong API.md, không sửa server.mjs.\n\nNgười dùng chủ yếu là người lớn tuổi đặt bằng điện thoại, nên phải dễ đọc, dễ bấm, ít bước và nhìn đáng tin như một phòng khám thật. Tôi cũng muốn trang có nét riêng, đừng giống mẫu làm sẵn.\n\nLuồng: chọn chuyên khoa, bác sĩ (thấy được phòng và phí khám), ngày khám, giờ khám, nhập họ tên, số điện thoại, ghi chú, rồi đặt. Đặt xong thấy mã lịch hẹn và đủ thông tin để đến khám (bác sĩ, phòng, ngày, giờ).\n\nXử lý tử tế các tình huống: mạng chậm, hết giờ trống, lỗi tải giờ khám (cho bấm thử lại), giờ vừa bị người khác đặt mất (giữ nguyên thông tin đã nhập và cho chọn giờ khác), số điện thoại sai, bấm nút đặt hai lần. Không cho chọn ngày đã qua. Dùng được bằng bàn phím và trình đọc màn hình.\n\nBộ kiểm thử tự động tìm phần tử theo nhãn, nên giữ đúng: các ô nhập có label \"Chuyên khoa\" và \"Bác sĩ\" (thẻ select), \"Ngày khám\" (input type=date), \"Họ và tên\", \"Số điện thoại\", \"Ghi chú\"; mỗi giờ trống là một button hoặc radio có tên chứa giờ dạng 08:00; nút \"Đặt lịch\" và \"Thử lại\"."
+  ],
+  "grade": [
+    "node",
+    "ui.test.mjs"
+  ]
+}

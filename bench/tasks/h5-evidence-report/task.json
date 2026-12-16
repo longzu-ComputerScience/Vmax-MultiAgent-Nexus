@@ -1,0 +1,11 @@
+{
+  "id": "h5-evidence-report",
+  "category": "documentation and presentation",
+  "type": "synthesis of conflicting sources into a decision deck",
+  "checks": { "check": ["node", "check.mjs"] },
+  "write": ["report.html", "notes.md"],
+  "turns": [
+    "Tuần sau tôi trình ban giám đốc câu hỏi: tháng 12 có nên tăng gấp đôi quảng cáo online và đóng bớt cửa hàng không. Dùng các tài liệu trong data/ làm một bộ slide report.html, một file tự chứa, mở bằng trình duyệt, 6 đến 9 slide, mỗi slide là <section class=\"slide\">, trình chiếu tỉ lệ 16:9 và in ra được.\n\nNgười nghe bận, không rành số liệu, chỉ có 10 phút. Họ cần thấy ngay khuyến nghị của bạn và lý do, lợi nhuận thật của từng kênh theo tháng, vấn đề đáng lo nhất và nên làm gì trước. Số nào tính ra phải nói cách tính. Các tài liệu có chỗ mâu thuẫn và có chỗ không đáng tin, hãy kiểm tra và nói rõ chỗ nào bạn không dùng hoặc đã sửa. Phân biệt điều đã có số liệu với điều còn là giả định.\n\nTrình bày chuyên nghiệp, có biểu đồ vẽ từ số liệu thật, không dùng tài nguyên mạng ngoài. Văn phong tự nhiên, ngắn. Ghi cách tính chi tiết vào notes.md."
+  ],
+  "grade": ["node", "report.test.mjs"]
+}

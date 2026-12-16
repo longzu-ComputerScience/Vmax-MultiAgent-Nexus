@@ -1,0 +1,57 @@
+# Benchmark VMax Hub
+
+So sánh làm việc trực tiếp với một coding agent và làm việc qua Hub, trên cùng đề bài, cùng mã khởi đầu, cùng model và effort. Giao thức này được commit trước khi chạy đề chính thức. Mọi thay đổi sau đó ghi ở mục cuối.
+
+## Câu hỏi
+
+1. Qua Hub, chất lượng có thua làm trực tiếp không?
+2. Hub tốn thêm bao nhiêu token, thời gian và thao tác, hoặc tiết kiệm được gì?
+3. Khi nào nên dùng một agent, khi nào thêm agent thứ hai?
+
+Dự đoán ghi trước: với đề một lượt và một agent, Hub không làm chất lượng cao hơn. Lợi ích nếu có nằm ở số thao tác của người dùng, vòng sửa theo kiểm tra tự động và tiếp tục việc dài.
+
+## Các nhánh
+
+| Nhánh | Cách chạy |
+| --- | --- |
+| `claude` | Claude Code trực tiếp, Sonnet 5.5 medium, nạp cấu hình, skill và CLAUDE.md của người dùng như thường ngày, được sửa file và chạy Bash |
+| `codex` | Codex trực tiếp, GPT-6.2 Sol medium, sandbox workspace-write |
+| `hub` | Hub với một GPT-6.2 Sol đóng vai ChatGPT: đọc hướng dẫn, viết brief, đọc report, trả lời người dùng. **Đây là mô phỏng, không phải nghiệm thu với ChatGPT thật** |
+| `hub-claude`, `hub-codex` | Hub nhận nguyên văn yêu cầu, không có điều phối. Đo riêng chi phí của Hub khi cùng provider |
+| `duo` | Người dùng tự chuyển kết quả: Claude làm, Codex review, Claude sửa |
+| `old-claude` | Hub 0.3 (commit `32af822`) |
+
+Không nhánh nào thấy `hidden/`. Nhật ký mỗi lượt chạy được quét để phát hiện truy cập ngoài phạm vi (`leak`).
+
+## Đề
+
+| Đề | Loại | Điều dễ sai |
+| --- | --- | --- |
+| d1-ledger | thử nghiệm, không tính vào kết quả | |
+| h1-orders | backend có sẵn | tranh chấp tồn kho, quyền truy cập, idempotency đồng thời |
+| h2-clinic-ui | giao diện theo API cho sẵn | trạng thái lỗi, phản hồi về muộn, bàn phím, WCAG, tính thẩm mỹ |
+| h3-helpdesk | full-stack từ đầu | hợp đồng API, vai trò, xung đột phiên bản, XSS |
+| h4-churn-ml | nghiên cứu và ML | cột chỉ biết sau, dòng trùng, trôi theo thời gian, ước lượng trung thực |
+| h5-evidence-report | trình bày | nguồn mâu thuẫn, số phải tính lại, khuyến nghị rõ |
+| h6-invoices | ba lượt | yêu cầu đổi, giữ hành vi cũ, dữ liệu thực tế |
+
+## Chấm
+
+- Điểm chính: tỉ lệ kiểm tra ẩn đạt sau lượt cuối. h6 chấm cả sau từng lượt.
+- **Đạt nghiệm thu** khi mọi kiểm tra ẩn đạt. **Dùng được** khi từ 85% và không trượt kiểm tra về mất dữ liệu, bảo mật hoặc rò rỉ dữ liệu.
+- Không thua kém: chênh lệch trung bình theo đề của `hub` so với `claude` và `codex` không dưới -5 điểm phần trăm. Số đề ít nên đây là ngưỡng mô tả, không phải kết luận thống kê.
+- h2, h3, h5 được so từng cặp, ẩn tên nhánh, cả hai thứ tự, bởi hai giám khảo khác nhà cung cấp. Giám khảo thấy ảnh chụp hoặc văn bản, không thấy nhật ký. Tiêu chí: giải quyết đúng nhu cầu người dùng, rõ ràng và phân cấp thông tin, hoàn thiện thị giác, phù hợp người dùng đích, nét riêng. Không thưởng độ dài. Hai thứ tự cho kết quả khác nhau thì tính hòa.
+- Token báo riêng từng nhà cung cấp: input, phần đọc từ cache, output. Không cộng Claude với Codex. Quota chỉ ghi trước và sau, không suy ra token.
+- Người dùng: số tin nhắn phải viết và số lần bị hỏi lại.
+
+## Chạy lại
+
+    npm install && npm run build
+    npm install --prefix "%USERPROFILE%/Documents/vmax04/tools" playwright-core axe-core
+    node bench/queue.mjs "h1-orders claude 1" "h1-orders hub 1"
+
+Cần Chrome, Python 3.12 có scikit-learn và hai extension đã đăng nhập subscription. Kết quả nằm trong `%USERPROFILE%/Documents/vmax04/bench` (đổi bằng `BENCH_WORK`). Hàng đợi tự chờ quota, dừng khi quota tuần tới 45%. Lượt chạy lỗi do hạ tầng trước khi model trả lời thì chạy lại; mọi lượt khác đều giữ.
+
+## Thay đổi sau khi khóa
+
+Chưa có.

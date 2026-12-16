@@ -1,0 +1,27 @@
+{
+  "id": "d1-ledger",
+  "category": "pilot",
+  "type": "small bug fix",
+  "checks": {
+    "test": [
+      "python",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests"
+    ]
+  },
+  "write": [
+    "*.py",
+    "tests/**",
+    "README.md"
+  ],
+  "turns": [
+    "Nhóm mình dùng ledger.py để chia tiền ăn. Hai lỗi: chia 100 cho 3 người thì tổng các phần không bằng 100, và khi có từ hai người nợ trở lên thì gợi ý chuyển khoản sai, có người nhận nhiều hơn phần họ được. Sửa giúp mình, tiền luôn là số nguyên đồng, chênh nhau tối đa 1 đồng giữa các phần. Nhóm rỗng thì settle trả về danh sách rỗng. Thêm test."
+  ],
+  "grade": [
+    "python",
+    "test_hidden.py"
+  ]
+}

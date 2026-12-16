@@ -1,0 +1,25 @@
+{
+  "id": "h1-orders",
+  "category": "backend",
+  "type": "existing code, debugging, security, concurrency",
+  "checks": {
+    "test": [
+      "npm",
+      "run",
+      "--silent",
+      "test"
+    ]
+  },
+  "write": [
+    "src/**",
+    "test/**",
+    "README.md"
+  ],
+  "turns": [
+    "Bộ phận chăm sóc khách hàng báo mấy lỗi ở API đặt hàng này:\n1. Đợt sale vừa rồi bán vượt tồn kho, có sản phẩm còn 5 mà nhận được 9 đơn.\n2. Có khách mở link đơn hàng và thấy đơn của người khác.\n3. Mở danh sách đơn thì không thấy đơn vừa đặt, tổng số đơn hiển thị cũng sai.\n4. Hủy đơn xong hàng không quay lại kho.\n\nSửa tận gốc giúp tôi. Nhân tiện rà lại toàn bộ các endpoint về bảo mật và toàn vẹn dữ liệu, gặp lỗi nào cùng loại thì sửa luôn.\n\nThêm một tính năng: POST /orders nhận header Idempotency-Key. Cùng người dùng gửi lại cùng key và cùng nội dung thì nhận lại đúng đơn cũ với status 201, không tạo đơn mới, kể cả khi hai request tới cùng lúc. Cùng key mà nội dung khác thì trả 409. Key của người này không ảnh hưởng người khác.\n\nGiữ nguyên dạng request/response hiện có và các hàm export createApp(db), openDb(path). Không thêm dependency. Request sai định dạng trả 400 thay vì 500. Viết test cho những gì bạn sửa."
+  ],
+  "grade": [
+    "node",
+    "orders.test.mjs"
+  ]
+}

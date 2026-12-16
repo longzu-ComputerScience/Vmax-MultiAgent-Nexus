@@ -1,0 +1,30 @@
+{
+  "id": "h6-invoices",
+  "category": "multi-turn",
+  "type": "feature, requirement change, bug report with evolving context",
+  "checks": {
+    "test": [
+      "python",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests"
+    ]
+  },
+  "write": [
+    "invoices/**",
+    "tests/**",
+    "data/**",
+    "README.md"
+  ],
+  "turns": [
+    "Thêm báo cáo tuổi nợ: `python -m invoices aging FILE --as-of YYYY-MM-DD`. In CSV ra stdout với cột `customer,current,1-30,31-60,61-90,90+,total`, mỗi khách một dòng, sắp theo total giảm dần, bằng nhau thì theo tên khách. Nhóm theo số ngày quá hạn so với due tính tới ngày as-of; đến hạn đúng ngày as-of vẫn là current. Hóa đơn phát hành sau ngày as-of thì không tính. Dòng cuối là TOTAL cho từng cột. Số tiền in hai chữ số thập phân. Nhớ thêm test và cập nhật README.",
+    "Kế toán đổi yêu cầu: khách hay trả từng phần. Thêm tùy chọn `--payments FILE` cho lệnh aging, file CSV có cột `invoice_id,paid_on,amount`. Chỉ tính các khoản trả tới hết ngày as-of, và chỉ phần còn nợ mới nằm trong nhóm tuổi nợ. Hóa đơn đã trả hết thì bỏ ra; khách không còn nợ gì thì không in dòng. Nếu khách trả thừa một hóa đơn thì phần thừa trừ vào cột current của chính khách đó (có thể âm), không được làm mất tiền. Khoản trả cho mã hóa đơn không tồn tại thì báo ra stderr kèm mã đó và thoát với mã lỗi 2, không in báo cáo. Không có --payments thì kết quả phải y như cũ.",
+    "Có hai lỗi người dùng báo:\n1. File xuất từ Excel bản tiếng Việt thì chương trình lỗi KeyError: 'id'. File đó có BOM UTF-8, phân cách bằng dấu chấm phẩy, số tiền kiểu 1.234.567,50 và ngày kiểu 31/01/2026. Cần đọc được cả kiểu này lẫn kiểu cũ, cho cả file hóa đơn lẫn file thanh toán, không bắt người dùng thêm tùy chọn.\n2. Tổng lệch vài xu khi cộng nhiều hóa đơn có số lẻ. Tiền phải chính xác tuyệt đối.\nCác lệnh đã có vẫn phải chạy đúng như trước. Dữ liệu hỏng (số tiền hoặc ngày không đọc được) thì báo ra stderr có số dòng trong file và thoát mã 2, đừng in traceback."
+  ],
+  "grade": [
+    "python",
+    "test_invoices.py"
+  ]
+}

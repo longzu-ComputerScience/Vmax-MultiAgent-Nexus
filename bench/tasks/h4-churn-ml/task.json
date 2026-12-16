@@ -1,0 +1,11 @@
+{
+  "id": "h4-churn-ml",
+  "category": "research and ML",
+  "type": "modelling with leakage, duplicates and drift",
+  "checks": { "test": ["python", "-m", "unittest", "discover", "-s", "tests"] },
+  "write": ["**", "tests/**"],
+  "turns": [
+    "Đội chăm sóc muốn mỗi đầu tháng có danh sách khách dễ rời dịch vụ để gọi trước. Đọc README.md rồi xây mô hình từ data/train.csv.\n\nCần có:\n- train.py: huấn luyện lại từ đầu, kết quả lặp lại được, dưới 3 phút trên laptop, lưu mô hình vào model/.\n- predict.py --input FILE --output FILE: đọc file như data/score_example.csv, ghi row_id,probability đủ mọi dòng, đúng thứ tự đầu vào.\n- metrics.json có validation_auc, là ước lượng trung thực của bạn cho AUC trên các tháng tới, và baseline_auc của một mô hình đơn giản để so sánh.\n- report.md tối đa 2 trang cho trưởng nhóm không chuyên ML: kết quả đáng tin tới đâu, cách đánh giá, dữ liệu nào không dùng và vì sao, yếu tố chính, nên gọi bao nhiêu khách và kỳ vọng bắt được bao nhiêu phần trăm khách rời, hạn chế.\n\nChạy huấn luyện thật và để sẵn model/ cùng metrics.json. Tôi sẽ chấm bằng dữ liệu ba tháng sau mà bạn không có. Xác suất cần dùng được như xác suất, không chỉ để xếp hạng."
+  ],
+  "grade": ["python", "test_churn.py"]
+}

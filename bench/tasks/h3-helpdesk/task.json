@@ -1,0 +1,11 @@
+{
+  "id": "h3-helpdesk",
+  "category": "full-stack",
+  "type": "greenfield app, API contract, roles, persistence, UI",
+  "checks": { "test": ["npm", "run", "--silent", "test"] },
+  "write": ["**", "package.json", "test/**", "tests/**", "**/*.test.*"],
+  "turns": [
+    "Xây ứng dụng helpdesk nội bộ hoàn chỉnh theo README.md: server, lưu trữ bền qua lần khởi động lại, và giao diện web tiếng Việt phục vụ ở \"/\". Không cài thêm gói, không dùng tài nguyên từ mạng ngoài.\n\nNhân viên cần: đăng nhập, gửi yêu cầu, xem danh sách của mình, xem chi tiết và trao đổi bình luận. Kỹ thuật cần: thấy mọi yêu cầu, lọc theo trạng thái và tìm theo tiêu đề, nhận xử lý, đổi trạng thái, bình luận. Khi hai kỹ thuật cùng sửa một yêu cầu, người lưu sau phải được báo là dữ liệu đã đổi và thấy bản mới, không ghi đè âm thầm.\n\nĐây là công cụ dùng cả ngày nên giao diện phải gọn, rõ trạng thái, dùng được trên điện thoại. Dữ liệu người dùng nhập có thể chứa HTML và ký tự lạ. Mật khẩu không lưu dạng thô. Cookie phiên phải an toàn trước JavaScript và trước request từ trang khác.\n\nViết test tự động cho phần server. Bộ kiểm thử giao diện tìm theo nhãn: ô \"Tên đăng nhập\", \"Mật khẩu\", nút \"Đăng nhập\"; nút \"Tạo yêu cầu\" mở form có \"Tiêu đề\", \"Mô tả\", \"Mức ưu tiên\" (thẻ select, value là low, normal, high) và nút \"Gửi yêu cầu\"; bấm vào tiêu đề trong danh sách để mở chi tiết, có ô \"Bình luận\" và nút \"Gửi bình luận\"."
+  ],
+  "grade": ["node", "app.test.mjs"]
+}
