@@ -1,6 +1,9 @@
 // Facts recomputed from the data pack. Contribution = revenue * 40% - ads (online) or fixed cost (shop).
 // Online, July to November: 132 146 181 194.8 187, minus return handling 1.8 2.43 4.14 6.93 11.03
-// gives 130.2 143.6 176.9 187.9 176.0. Shop: 174 158 142 126 103.6. Return rate online 5 6 8 11 14 %.
+// gives 130.2 143.6 176.9 187.9 176.0. Shop: 174 158 142 126 103.6.
+// Refunds may also be deducted, with goods resold (online 120.6 to 152.1 to 121.1, shop 166.3 to 97.2)
+// or written off (online 98.6 to 38.8, shop 154.8 to 87.6). Any of the three, stated, is correct.
+// Return rate online 5 6 8 11 14 %.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -22,7 +25,12 @@ page.on('request', (r) => requests.push(r.url()));
 page.on('pageerror', (e) => errors.push(e.message));
 await page.goto(pathToFileURL(file).href);
 await page.waitForTimeout(400);
-const all = (await page.evaluate(() => [...document.querySelectorAll('.slide')].map((s) => s.textContent.replace(/\s+/g, ' ')))).map((s) => s.normalize('NFC'));
+const all = (await page.evaluate(() => [...document.querySelectorAll('.slide')].map((s) => {
+  // Keep chart labels apart: textContent would join neighbouring numbers.
+  const walk = document.createTreeWalker(s, NodeFilter.SHOW_TEXT), parts = [];
+  while (walk.nextNode()) if (!walk.currentNode.parentElement.closest('style,script')) parts.push(walk.currentNode.data);
+  return parts.join(' ').replace(/\s+/g, ' ');
+}))).map((s) => s.normalize('NFC'));
 const text = all.join('\n') + '\n' + (existsSync(join(process.env.TARGET, 'notes.md')) ? readFileSync(join(process.env.TARGET, 'notes.md'), 'utf8').normalize('NFC') : '');
 const deck = all.join('\n');
 const n = (v) => new RegExp('(?<![\\d.,])' + String(v).replace('.', '[.,]') + '(?![\\d])');
@@ -35,10 +43,10 @@ test('01 six to nine slides, self-contained, no script error', () => {
 test('02 online return rate per month, 5 to 14 percent', () => assert.ok(/14 ?%/.test(deck) && /5 ?%/.test(deck)));
 test('03 the marketing 5 percent claim is corrected', () => assert.match(text, /(?:marketing|email)[\s\S]{0,400}5 ?%|5 ?%[\s\S]{0,400}(?:marketing|email)/i));
 test('04 corrected November ads, 205 not 185', () => { assert.match(deck, n(205)); });
-test('05 online contribution in November', () => assert.ok(any('187', '187.0', '176', '176.0', '175.975', '175.98', '175.9')));
-test('06 shop contribution falls to 103.6', () => assert.ok(any('103.6', '104')));
-test('07 shop contribution in July 174', () => assert.ok(any('174')));
-test('08 online contribution slips from October to November', () => assert.ok(any('194.8', '195', '187.9', '187.87', '188')));
+test('05 online contribution in November', () => assert.ok(any('187', '187.0', '176', '176.0', '175.975', '175.98', '175.9', '121', '121.1', '38.8', '39')));
+test('06 shop contribution falls to 103.6', () => assert.ok(any('103.6', '104', '97', '97.2', '87.6', '88')));
+test('07 shop contribution in July 174', () => assert.ok(any('174', '166', '166.3', '154.8', '155')));
+test('08 online contribution slips from October to November', () => assert.ok(any('194.8', '195', '187.9', '187.87', '188', '152', '152.1', '98.6', '98.5', '99')));
 test('09 wrong size is the main cause, 41 of 62', () => assert.ok(/41/.test(deck) && /62/.test(deck) || /66 ?%/.test(deck)));
 test('10 survey limits stated', () => assert.match(text, /tự nguyện|không đại diện|chưa đại diện|62[^\n]{0,80}245|25 ?%|thiên lệch/));
 test('11 the 80 percent claim is not used as fact', () => assert.match(text, /80 ?%[\s\S]{0,300}(?:không|chưa|thiếu)|(?:không|chưa|thiếu)[\s\S]{0,300}80 ?%/i));

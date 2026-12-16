@@ -55,3 +55,4 @@ Cần Chrome, Python 3.12 có scikit-learn và hai extension đã đăng nhập 
 ## Thay đổi sau khi khóa
 
 - 16/12 15:50: bộ chấm h2 và h3 tìm theo nhãn bắt nhầm thẻ `section` có `aria-labelledby`, và đếm cả `h1` đang ẩn. Sửa thành chỉ tìm trong ô nhập và `h1` đang hiện. Phát hiện ở lượt h2 đầu tiên, trước khi có kết quả của nhánh khác. Chấm lại từ sản phẩm đã lưu, không chạy lại model.
+- 16/12 16:10: đáp án h5 chỉ nhận cách tính chưa trừ tiền hoàn. Bài của `claude` trừ cả tiền hoàn, chặt chẽ hơn và đúng với tài liệu nguồn. Nhận cả ba cách tính nhất quán. Chữ trong biểu đồ được tách trước khi tìm số. Sửa trước khi nhánh khác có kết quả h5.
