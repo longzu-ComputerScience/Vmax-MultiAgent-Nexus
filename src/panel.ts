@@ -321,7 +321,9 @@ export async function panel(
       const text = '[VMax ' + delivery.key + ']\n' + r.prompt;
       r.signal.throwIfAborted();
       committing = true;
-      dispatch(delivery, step);
+      // The bridge cannot read the effort of the open session. Record that instead of a guess.
+      const own = provider === 'claude' && r.step.keep?.effort;
+      dispatch(delivery, own ? { ...step, effort: 'session' as Step['effort'] } : step);
       d = delivery;
       if (Date.now() >= d.expires) throw Error('delivery expired before enqueue');
       if (rpc) await enqueue(rpc, session, text, d.key);
