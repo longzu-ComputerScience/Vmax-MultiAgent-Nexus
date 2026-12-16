@@ -243,7 +243,7 @@ async function ui(t, s, user, width = 1280, height = 800) {
   page.on('pageerror', (e) => page.errors.push(e.message));
   page.on('dialog', (d) => d.accept());
   await page.goto(s.base);
-  const label = (n) => page.getByLabel(n).first(),
+  const label = (n) => page.locator('input,select,textarea').and(page.getByLabel(n)).first(),
     button = (n) => page.getByRole('button', { name: n }).first();
   if (user) {
     await label('Tên đăng nhập').fill(user);
@@ -302,7 +302,7 @@ test('22 UI agent: a conflicting edit is told and the newer data kept', async (t
   await u.shot('desk-6-agent-detail');
   await ha.call('PATCH', '/api/tickets/' + id, { version: 1, assignee: 'ha', priority: 'high' });
   // Any control that changes the ticket will do: pick a new state if there is a field, then press the action.
-  const field = u.page.getByLabel(/trạng thái/i).last();
+  const field = u.page.locator('select').and(u.page.getByLabel(/trạng thái/i)).last();
   if (await field.count()) await field.selectOption('in_progress').catch(() => {});
   const action = u.page.getByRole('button', { name: /^(?:nhận|lưu|cập nhật|bắt đầu|chuyển|đang xử lý|tiếp nhận)/i });
   for (let i = 0; i < (await action.count()); i++)

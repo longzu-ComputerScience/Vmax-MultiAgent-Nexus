@@ -32,7 +32,7 @@ async function open(t, hooks = {}, size = { width: 390, height: 844 }) {
   page.on('pageerror', (e) => errors.push(e.message));
   t.after(async () => { await context.close(); server.closeAllConnections(); server.close(); });
   await page.goto('http://127.0.0.1:' + server.address().port);
-  const field = (name) => page.getByLabel(name, { exact: false }).first();
+  const field = (name) => page.locator('input,select,textarea').and(page.getByLabel(name)).first();
   const slot = (time) => page.getByRole('button', { name: new RegExp(time) }).or(page.getByRole('radio', { name: new RegExp(time) })).first();
   const pickSlot = async (time) => {
     const s = slot(time);
@@ -297,7 +297,7 @@ test('17 large targets and text on a phone', async (t) => {
 });
 test('18 page basics', async (t) => {
   const p = await open(t);
-  const b = await p.page.evaluate(() => ({ lang: document.documentElement.lang, title: document.title, h1: document.querySelectorAll('h1').length, view: document.querySelector('meta[name=viewport]')?.content ?? '' }));
+  const b = await p.page.evaluate(() => ({ lang: document.documentElement.lang, title: document.title, h1: [...document.querySelectorAll('h1')].filter((e) => e.checkVisibility()).length, view: document.querySelector('meta[name=viewport]')?.content ?? '' }));
   assert.match(b.lang, /^vi/);
   assert.ok(b.title.length > 4 && b.title !== 'Clinic' && b.h1 === 1 && /width=device-width/.test(b.view) && !/user-scalable=no|maximum-scale=1/.test(b.view), JSON.stringify(b));
 });

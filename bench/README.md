@@ -50,8 +50,8 @@ Không nhánh nào thấy `hidden/`. Nhật ký mỗi lượt chạy được qu
     npm install --prefix "%USERPROFILE%/Documents/vmax04/tools" playwright-core axe-core
     node bench/queue.mjs "h1-orders claude 1" "h1-orders hub 1"
 
-Cần Chrome, Python 3.12 có scikit-learn và hai extension đã đăng nhập subscription. Kết quả nằm trong `%USERPROFILE%/Documents/vmax04/bench` (đổi bằng `BENCH_WORK`). Hàng đợi tự chờ quota, dừng khi quota tuần tới 45%. Lượt chạy lỗi do hạ tầng trước khi model trả lời thì chạy lại; mọi lượt khác đều giữ.
+Cần Chrome, Python 3.12 có scikit-learn và hai extension đã đăng nhập subscription. `node bench/regrade.mjs h2-clinic-ui` chấm lại sản phẩm đã lưu khi bộ chấm thay đổi. Kết quả nằm trong `%USERPROFILE%/Documents/vmax04/bench` (đổi bằng `BENCH_WORK`). Hàng đợi tự chờ quota, dừng khi quota tuần tới 45%. Lượt chạy lỗi do hạ tầng trước khi model trả lời thì chạy lại; mọi lượt khác đều giữ.
 
 ## Thay đổi sau khi khóa
 
-Chưa có.
+- 16/12 15:50: bộ chấm h2 và h3 tìm theo nhãn bắt nhầm thẻ `section` có `aria-labelledby`, và đếm cả `h1` đang ẩn. Sửa thành chỉ tìm trong ô nhập và `h1` đang hiện. Phát hiện ở lượt h2 đầu tiên, trước khi có kết quả của nhánh khác. Chấm lại từ sản phẩm đã lưu, không chạy lại model.
