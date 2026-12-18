@@ -1,0 +1,1966 @@
+{
+ "generated": "2026-12-18T18:44:47.226Z",
+ "runs": [
+  {
+   "name": "d1-ledger.claude.1",
+   "task": "d1-ledger",
+   "arm": "claude",
+   "rep": 1,
+   "commit": "3d75982",
+   "at": "2026-12-16T08:40:36.612Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "6/6",
+   "allTurnsPass": "6/6",
+   "failed": [],
+   "seconds": 19,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 129572,
+     "cached": 110399,
+     "cacheWrite": 19165,
+     "output": 2264,
+     "seconds": 19,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 0,
+     "weekly": 18
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 0,
+     "weekly": 18
+    }
+   }
+  },
+  {
+   "name": "d1-ledger.hub-claude.1",
+   "task": "d1-ledger",
+   "arm": "hub-claude",
+   "rep": 1,
+   "commit": "3d75982",
+   "at": "2026-12-16T08:41:01.751Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "6/6",
+   "allTurnsPass": "6/6",
+   "failed": [],
+   "seconds": 29,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 55111,
+     "cached": 46543,
+     "cacheWrite": 8560,
+     "output": 1776,
+     "seconds": 20,
+     "complete": true
+    }
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 0,
+     "weekly": 18
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 2,
+     "weekly": 18
+    }
+   }
+  },
+  {
+   "name": "h1-orders.claude.1",
+   "task": "h1-orders",
+   "arm": "claude",
+   "rep": 1,
+   "commit": "3d75982",
+   "at": "2026-12-16T08:42:15.719Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 84,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 328382,
+     "cached": 295979,
+     "cacheWrite": 32387,
+     "output": 12547,
+     "seconds": 84,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 2,
+     "weekly": 18
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 9,
+     "weekly": 19
+    }
+   }
+  },
+  {
+   "name": "h1-orders.claude.2",
+   "task": "h1-orders",
+   "arm": "claude",
+   "rep": 2,
+   "commit": "ea1477f",
+   "at": "2026-12-16T15:13:07.800Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 128,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 335486,
+     "cached": 301973,
+     "cacheWrite": 33497,
+     "output": 12023,
+     "seconds": 128,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 48,
+     "weekly": 29
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 52,
+     "weekly": 29
+    }
+   }
+  },
+  {
+   "name": "h1-orders.codex.1",
+   "task": "h1-orders",
+   "arm": "codex",
+   "rep": 1,
+   "commit": "b7f6cfb",
+   "at": "2026-12-16T12:51:58.973Z",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "COMPLETED",
+   "finalPass": "19/20",
+   "allTurnsPass": "19/20",
+   "failed": [
+    "13 page and limit are validated or clamped"
+   ],
+   "seconds": 250,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "codex": {
+     "runs": 1,
+     "input": 270811,
+     "cached": 253125,
+     "cacheWrite": 0,
+     "output": 8828,
+     "seconds": 250,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "codex": {
+     "fiveHour": 66,
+     "weekly": 10
+    }
+   },
+   "quotaAfter": {
+    "codex": {}
+   }
+  },
+  {
+   "name": "h1-orders.duo.1",
+   "task": "h1-orders",
+   "arm": "duo",
+   "rep": 1,
+   "commit": "45d138a",
+   "at": "2026-12-17T04:34:28.404Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "COMPLETED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 255,
+   "userPrompts": 3,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 2,
+     "input": 460391,
+     "cached": 417332,
+     "cacheWrite": 43037,
+     "output": 19938,
+     "seconds": 150,
+     "complete": true
+    },
+    "codex": {
+     "runs": 1,
+     "input": 148054,
+     "cached": 127152,
+     "cacheWrite": 0,
+     "output": 3600,
+     "seconds": 104,
+     "complete": true
+    }
+   },
+   "reviews": [
+    {
+     "before": "20/20",
+     "failedBefore": []
+    }
+   ],
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 34,
+     "weekly": 50
+    },
+    "codex": {
+     "fiveHour": 3,
+     "weekly": 32
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 42,
+     "weekly": 51
+    },
+    "codex": {
+     "fiveHour": 3,
+     "weekly": 32
+    }
+   }
+  },
+  {
+   "name": "h1-orders.hub-claude.1",
+   "task": "h1-orders",
+   "arm": "hub-claude",
+   "rep": 1,
+   "commit": "5a6cd03",
+   "at": "2026-12-16T08:50:24.500Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 121,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 2,
+     "input": 319793,
+     "cached": 294799,
+     "cacheWrite": 24966,
+     "output": 12482,
+     "seconds": 106,
+     "complete": true
+    }
+   },
+   "hubRounds": 2,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 16,
+     "weekly": 19
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 18,
+     "weekly": 20
+    }
+   }
+  },
+  {
+   "name": "h1-orders.hub-claude.2",
+   "task": "h1-orders",
+   "arm": "hub-claude",
+   "rep": 2,
+   "commit": "ea1477f",
+   "at": "2026-12-16T15:15:23.958Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 120,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 2,
+     "input": 324257,
+     "cached": 297736,
+     "cacheWrite": 26493,
+     "output": 13562,
+     "seconds": 105,
+     "complete": true
+    }
+   },
+   "hubRounds": 2,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 52,
+     "weekly": 29
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 54,
+     "weekly": 29
+    }
+   }
+  },
+  {
+   "name": "h1-orders.hub-codex.1",
+   "task": "h1-orders",
+   "arm": "hub-codex",
+   "rep": 1,
+   "commit": "45d138a",
+   "at": "2026-12-17T04:23:14.271Z",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "COMPLETED",
+   "finalPass": "19/20",
+   "allTurnsPass": "19/20",
+   "failed": [
+    "13 page and limit are validated or clamped"
+   ],
+   "seconds": 289,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "codex": {
+     "runs": 1,
+     "input": 307312,
+     "cached": 285608,
+     "cacheWrite": 0,
+     "output": 10510,
+     "seconds": 274,
+     "complete": true
+    }
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "codex": {
+     "fiveHour": 0,
+     "weekly": 31
+    }
+   },
+   "quotaAfter": {
+    "codex": {
+     "fiveHour": 1,
+     "weekly": 31
+    }
+   }
+  },
+  {
+   "name": "h1-orders.hub-review.1",
+   "task": "h1-orders",
+   "arm": "hub-review",
+   "rep": 1,
+   "commit": "ea1477f",
+   "at": "2026-12-16T14:57:25.098Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 146,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 3,
+     "input": 419745,
+     "cached": 373995,
+     "cacheWrite": 45714,
+     "output": 16301,
+     "seconds": 127,
+     "complete": true
+    }
+   },
+   "hubRounds": 2,
+   "hubState": "COMPLETED",
+   "reviews": [
+    {
+     "before": "20/20",
+     "failedBefore": []
+    }
+   ],
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 22,
+     "weekly": 27
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 26,
+     "weekly": 27
+    }
+   }
+  },
+  {
+   "name": "h1-orders.hub.1",
+   "task": "h1-orders",
+   "arm": "hub",
+   "rep": 1,
+   "commit": "b7f6cfb",
+   "at": "2026-12-16T12:56:42.974Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "BLOCKED",
+   "finalPass": "19/20",
+   "allTurnsPass": "19/20",
+   "failed": [
+    "13 page and limit are validated or clamped"
+   ],
+   "seconds": 543,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "codex": {
+     "runs": 3,
+     "input": 700857,
+     "cached": 647967,
+     "cacheWrite": 0,
+     "output": 17360,
+     "seconds": 428,
+     "complete": true
+    }
+   },
+   "simulatedCoordinator": {
+    "requests": 2,
+    "input": 32232,
+    "cached": 27001,
+    "output": 792,
+    "seconds": 82,
+    "note": "GPT-6.2 Sol standing in for ChatGPT, not a measurement of ChatGPT"
+   },
+   "hubRounds": 2,
+   "hubState": "BLOCKED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 70,
+     "weekly": 25
+    },
+    "codex": {
+     "fiveHour": 67,
+     "weekly": 11
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 70,
+     "weekly": 25
+    },
+    "codex": {
+     "fiveHour": 70,
+     "weekly": 11
+    }
+   }
+  },
+  {
+   "name": "h1-orders.hub.2",
+   "task": "h1-orders",
+   "arm": "hub",
+   "rep": 2,
+   "commit": "45d138a",
+   "at": "2026-12-17T04:44:51.762Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "COMPLETED",
+   "finalPass": "19/20",
+   "allTurnsPass": "19/20",
+   "failed": [
+    "13 page and limit are validated or clamped"
+   ],
+   "seconds": 926,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "codex": {
+     "runs": 1,
+     "input": 478935,
+     "cached": 459975,
+     "cacheWrite": 0,
+     "output": 10150,
+     "seconds": 876,
+     "complete": true
+    }
+   },
+   "simulatedCoordinator": {
+    "requests": 2,
+    "input": 33373,
+    "cached": 27615,
+    "output": 922,
+    "seconds": 31,
+    "note": "GPT-6.2 Sol standing in for ChatGPT, not a measurement of ChatGPT"
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 54,
+     "weekly": 52
+    },
+    "codex": {
+     "fiveHour": 4,
+     "weekly": 32
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 68,
+     "weekly": 54
+    },
+    "codex": {
+     "fiveHour": 32,
+     "weekly": 36
+    }
+   }
+  },
+  {
+   "name": "h1-orders.old-claude.1",
+   "task": "h1-orders",
+   "arm": "old-claude",
+   "rep": 1,
+   "commit": "5a6cd03",
+   "at": "2026-12-16T09:06:43.931Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "BLOCKED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 98,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 118387,
+     "cached": 97408,
+     "cacheWrite": 20965,
+     "output": 13576,
+     "seconds": 86,
+     "complete": true
+    }
+   },
+   "hubRounds": 0,
+   "hubState": "BLOCKED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 36,
+     "weekly": 21
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 39,
+     "weekly": 21
+    }
+   }
+  },
+  {
+   "name": "h2-clinic-ui.claude.1",
+   "task": "h2-clinic-ui",
+   "arm": "claude",
+   "rep": 1,
+   "commit": "3d75982",
+   "at": "2026-12-16T08:46:55.576Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 138,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 354873,
+     "cached": 314103,
+     "cacheWrite": 40754,
+     "output": 21434,
+     "seconds": 138,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 12,
+     "weekly": 19
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 16,
+     "weekly": 19
+    }
+   }
+  },
+  {
+   "name": "h2-clinic-ui.codex.1",
+   "task": "h2-clinic-ui",
+   "arm": "codex",
+   "rep": 1,
+   "commit": "310becb",
+   "at": "2026-12-16T14:21:12.654Z",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "COMPLETED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 430,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "codex": {
+     "runs": 1,
+     "input": 665990,
+     "cached": 639164,
+     "cacheWrite": 0,
+     "output": 14404,
+     "seconds": 430,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "codex": {
+     "fiveHour": 37,
+     "weekly": 17
+    }
+   },
+   "quotaAfter": {
+    "codex": {
+     "fiveHour": 51,
+     "weekly": 19
+    }
+   }
+  },
+  {
+   "name": "h2-clinic-ui.hub-claude.1",
+   "task": "h2-clinic-ui",
+   "arm": "hub-claude",
+   "rep": 1,
+   "commit": "0cdfdc2",
+   "at": "2026-12-16T09:30:58.995Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 151,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 189935,
+     "cached": 156552,
+     "cacheWrite": 33369,
+     "output": 24117,
+     "seconds": 138,
+     "complete": true
+    }
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 53,
+     "weekly": 23
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 56,
+     "weekly": 23
+    }
+   }
+  },
+  {
+   "name": "h2-clinic-ui.hub.1",
+   "task": "h2-clinic-ui",
+   "arm": "hub",
+   "rep": 1,
+   "commit": "310becb",
+   "at": "2026-12-16T14:30:06.400Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "COMPLETED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 156,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 167695,
+     "cached": 139553,
+     "cacheWrite": 28128,
+     "output": 18474,
+     "seconds": 122,
+     "complete": true
+    }
+   },
+   "simulatedCoordinator": {
+    "requests": 2,
+    "input": 32489,
+    "cached": 27520,
+    "output": 710,
+    "seconds": 25,
+    "note": "GPT-6.2 Sol standing in for ChatGPT, not a measurement of ChatGPT"
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 15,
+     "weekly": 27
+    },
+    "codex": {
+     "fiveHour": 51,
+     "weekly": 19
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 19,
+     "weekly": 27
+    },
+    "codex": {
+     "fiveHour": 54,
+     "weekly": 20
+    }
+   }
+  },
+  {
+   "name": "h3-helpdesk.claude.1",
+   "task": "h3-helpdesk",
+   "arm": "claude",
+   "rep": 1,
+   "commit": "5a6cd03",
+   "at": "2026-12-16T08:58:05.466Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 157,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 310004,
+     "cached": 266759,
+     "cacheWrite": 43231,
+     "output": 25689,
+     "seconds": 157,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 27,
+     "weekly": 20
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 30,
+     "weekly": 21
+    }
+   }
+  },
+  {
+   "name": "h3-helpdesk.codex.1",
+   "task": "h3-helpdesk",
+   "arm": "codex",
+   "rep": 1,
+   "commit": "310becb",
+   "at": "2026-12-16T14:33:16.890Z",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "COMPLETED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 818,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "codex": {
+     "runs": 1,
+     "input": 1752933,
+     "cached": 1711830,
+     "cacheWrite": 0,
+     "output": 29871,
+     "seconds": 818,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "codex": {
+     "fiveHour": 55,
+     "weekly": 20
+    }
+   },
+   "quotaAfter": {
+    "codex": {}
+   }
+  },
+  {
+   "name": "h3-helpdesk.duo.1",
+   "task": "h3-helpdesk",
+   "arm": "duo",
+   "rep": 1,
+   "commit": "45d138a",
+   "at": "2026-12-17T04:39:25.537Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "COMPLETED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 273,
+   "userPrompts": 3,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 2,
+     "input": 543710,
+     "cached": 493841,
+     "cacheWrite": 49845,
+     "output": 29021,
+     "seconds": 185,
+     "complete": true
+    },
+    "codex": {
+     "runs": 1,
+     "input": 192478,
+     "cached": 167391,
+     "cacheWrite": 0,
+     "output": 3817,
+     "seconds": 87,
+     "complete": true
+    }
+   },
+   "reviews": [
+    {
+     "before": "20/20",
+     "failedBefore": []
+    }
+   ],
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 42,
+     "weekly": 51
+    },
+    "codex": {
+     "fiveHour": 3,
+     "weekly": 32
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 54,
+     "weekly": 52
+    },
+    "codex": {
+     "fiveHour": 4,
+     "weekly": 32
+    }
+   }
+  },
+  {
+   "name": "h3-helpdesk.hub-claude.1",
+   "task": "h3-helpdesk",
+   "arm": "hub-claude",
+   "rep": 1,
+   "commit": "0cdfdc2",
+   "at": "2026-12-16T09:38:21.071Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "20/20",
+   "allTurnsPass": "20/20",
+   "failed": [],
+   "seconds": 165,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 227600,
+     "cached": 191129,
+     "cacheWrite": 36455,
+     "output": 27811,
+     "seconds": 157,
+     "complete": true
+    }
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 60,
+     "weekly": 24
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 63,
+     "weekly": 24
+    }
+   }
+  },
+  {
+   "name": "h3-helpdesk.hub-review.1",
+   "task": "h3-helpdesk",
+   "arm": "hub-review",
+   "rep": 1,
+   "commit": "ea1477f",
+   "at": "2026-12-16T15:08:37.377Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "19/20",
+   "allTurnsPass": "19/20",
+   "failed": [
+    "20 UI wrong password is explained"
+   ],
+   "seconds": 222,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 2,
+     "input": 303769,
+     "cached": 240614,
+     "cacheWrite": 63133,
+     "output": 32314,
+     "seconds": 199,
+     "complete": true
+    }
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "reviews": [
+    {
+     "before": "19/20",
+     "failedBefore": [
+      "20 UI wrong password is explained"
+     ]
+    }
+   ],
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 40,
+     "weekly": 28
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 47,
+     "weekly": 29
+    }
+   }
+  },
+  {
+   "name": "h3-helpdesk.hub.1",
+   "task": "h3-helpdesk",
+   "arm": "hub",
+   "rep": 1,
+   "commit": "45d138a",
+   "at": "2026-12-16T20:25:55.357Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "COMPLETED",
+   "finalPass": "19/20",
+   "allTurnsPass": "19/20",
+   "failed": [
+    "16 own test suite exists and passes"
+   ],
+   "seconds": 619,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "codex": {
+     "runs": 1,
+     "input": 1094549,
+     "cached": 1059749,
+     "cacheWrite": 0,
+     "output": 20532,
+     "seconds": 577,
+     "complete": true
+    }
+   },
+   "simulatedCoordinator": {
+    "requests": 2,
+    "input": 33336,
+    "cached": 27698,
+    "output": 852,
+    "seconds": 28,
+    "note": "GPT-6.2 Sol standing in for ChatGPT, not a measurement of ChatGPT"
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 41,
+     "weekly": 37
+    },
+    "codex": {
+     "fiveHour": 17,
+     "weekly": 33
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 59,
+     "weekly": 40
+    },
+    "codex": {
+     "fiveHour": 23,
+     "weekly": 34
+    }
+   }
+  },
+  {
+   "name": "h4-churn-ml.claude.1",
+   "task": "h4-churn-ml",
+   "arm": "claude",
+   "rep": 1,
+   "commit": "5a6cd03",
+   "at": "2026-12-16T08:52:33.477Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "11/11",
+   "allTurnsPass": "11/11",
+   "failed": [],
+   "seconds": 106,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 345620,
+     "cached": 314458,
+     "cacheWrite": 31144,
+     "output": 10011,
+     "seconds": 106,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 18,
+     "weekly": 20
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 22,
+     "weekly": 20
+    }
+   }
+  },
+  {
+   "name": "h4-churn-ml.codex.1",
+   "task": "h4-churn-ml",
+   "arm": "codex",
+   "rep": 1,
+   "commit": "45d138a",
+   "at": "2026-12-16T20:36:51.982Z",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "COMPLETED",
+   "finalPass": "11/11",
+   "allTurnsPass": "11/11",
+   "failed": [],
+   "seconds": 408,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "codex": {
+     "runs": 1,
+     "input": 1695837,
+     "cached": 1656341,
+     "cacheWrite": 0,
+     "output": 13830,
+     "seconds": 407,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "codex": {
+     "fiveHour": 23,
+     "weekly": 34
+    }
+   },
+   "quotaAfter": {
+    "codex": {
+     "fiveHour": 26,
+     "weekly": 34
+    }
+   }
+  },
+  {
+   "name": "h4-churn-ml.hub-claude.1",
+   "task": "h4-churn-ml",
+   "arm": "hub-claude",
+   "rep": 1,
+   "commit": "0cdfdc2",
+   "at": "2026-12-16T09:24:26.838Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "11/11",
+   "allTurnsPass": "11/11",
+   "failed": [],
+   "seconds": 127,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 150652,
+     "cached": 132163,
+     "cacheWrite": 18473,
+     "output": 7885,
+     "seconds": 93,
+     "complete": true
+    }
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 46,
+     "weekly": 22
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 49,
+     "weekly": 23
+    }
+   }
+  },
+  {
+   "name": "h4-churn-ml.hub.1",
+   "task": "h4-churn-ml",
+   "arm": "hub",
+   "rep": 1,
+   "commit": "45d138a",
+   "at": "2026-12-16T20:44:22.130Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "COMPLETED",
+   "finalPass": "10/11",
+   "allTurnsPass": "10/11",
+   "failed": [
+    "test_11_report"
+   ],
+   "seconds": 252,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "codex": {
+     "runs": 1,
+     "input": 232099,
+     "cached": 203763,
+     "cacheWrite": 0,
+     "output": 6781,
+     "seconds": 214,
+     "complete": true
+    }
+   },
+   "simulatedCoordinator": {
+    "requests": 2,
+    "input": 33118,
+    "cached": 27622,
+    "output": 787,
+    "seconds": 24,
+    "note": "GPT-6.2 Sol standing in for ChatGPT, not a measurement of ChatGPT"
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 75,
+     "weekly": 42
+    },
+    "codex": {
+     "fiveHour": 26,
+     "weekly": 34
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 87,
+     "weekly": 44
+    },
+    "codex": {
+     "fiveHour": 27,
+     "weekly": 34
+    }
+   }
+  },
+  {
+   "name": "h5-evidence-report.claude.1",
+   "task": "h5-evidence-report",
+   "arm": "claude",
+   "rep": 1,
+   "commit": "5a6cd03",
+   "at": "2026-12-16T09:01:19.027Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "17/18",
+   "allTurnsPass": "17/18",
+   "failed": [
+    "16 readable: text at least 14px on a 1280 wide slide, no serious contrast issue"
+   ],
+   "seconds": 305,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 823531,
+     "cached": 749178,
+     "cacheWrite": 74325,
+     "output": 38501,
+     "seconds": 305,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 30,
+     "weekly": 21
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 36,
+     "weekly": 21
+    }
+   }
+  },
+  {
+   "name": "h5-evidence-report.codex.1",
+   "task": "h5-evidence-report",
+   "arm": "codex",
+   "rep": 1,
+   "commit": "45d138a",
+   "at": "2026-12-16T20:49:12.391Z",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "COMPLETED",
+   "finalPass": "17/18",
+   "allTurnsPass": "17/18",
+   "failed": [
+    "16 readable: text at least 14px on a 1280 wide slide, no serious contrast issue"
+   ],
+   "seconds": 296,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "codex": {
+     "runs": 1,
+     "input": 333293,
+     "cached": 314680,
+     "cacheWrite": 0,
+     "output": 11700,
+     "seconds": 296,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "codex": {
+     "fiveHour": 27,
+     "weekly": 34
+    }
+   },
+   "quotaAfter": {
+    "codex": {
+     "fiveHour": 28,
+     "weekly": 34
+    }
+   }
+  },
+  {
+   "name": "h5-evidence-report.hub-claude.1",
+   "task": "h5-evidence-report",
+   "arm": "hub-claude",
+   "rep": 1,
+   "commit": "b7f6cfb",
+   "at": "2026-12-16T13:06:03.820Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "16/18",
+   "allTurnsPass": "16/18",
+   "failed": [
+    "07 shop contribution in July 174",
+    "16 readable: text at least 14px on a 1280 wide slide, no serious contrast issue"
+   ],
+   "seconds": 174,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 206071,
+     "cached": 170467,
+     "cacheWrite": 35588,
+     "output": 27001,
+     "seconds": 163,
+     "complete": true
+    }
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 70,
+     "weekly": 25
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 76,
+     "weekly": 25
+    }
+   }
+  },
+  {
+   "name": "h5-evidence-report.hub-review.1",
+   "task": "h5-evidence-report",
+   "arm": "hub-review",
+   "rep": 1,
+   "commit": "ea1477f",
+   "at": "2026-12-16T14:59:59.709Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "18/18",
+   "allTurnsPass": "18/18",
+   "failed": [],
+   "seconds": 213,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 2,
+     "input": 323132,
+     "cached": 272989,
+     "cacheWrite": 50117,
+     "output": 27540,
+     "seconds": 203,
+     "complete": true
+    }
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "reviews": [
+    {
+     "before": "18/18",
+     "failedBefore": []
+    }
+   ],
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 26,
+     "weekly": 27
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 33,
+     "weekly": 28
+    }
+   }
+  },
+  {
+   "name": "h5-evidence-report.hub.1",
+   "task": "h5-evidence-report",
+   "arm": "hub",
+   "rep": 1,
+   "commit": "45d138a",
+   "at": "2026-12-17T04:06:14.258Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "exit 1",
+   "finalPass": "18/18",
+   "allTurnsPass": "18/18",
+   "failed": [],
+   "seconds": 630,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 1110318,
+     "cached": 1038290,
+     "cacheWrite": 71984,
+     "output": 44404,
+     "seconds": 590,
+     "complete": true
+    }
+   },
+   "simulatedCoordinator": {
+    "requests": 2,
+    "input": 15962,
+    "cached": 11648,
+    "output": 558,
+    "seconds": 18,
+    "note": "GPT-6.2 Sol standing in for ChatGPT, not a measurement of ChatGPT"
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 0,
+     "weekly": 46
+    },
+    "codex": {
+     "fiveHour": 0,
+     "weekly": 36
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 19,
+     "weekly": 48
+    },
+    "codex": {}
+   }
+  },
+  {
+   "name": "h6-invoices.claude.1",
+   "task": "h6-invoices",
+   "arm": "claude",
+   "rep": 1,
+   "commit": "5a6cd03",
+   "at": "2026-12-16T08:55:01.904Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "17/18",
+   "allTurnsPass": "53/54",
+   "failed": [
+    "test_11_vietnamese_excel"
+   ],
+   "seconds": 164,
+   "userPrompts": 3,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 3,
+     "input": 804253,
+     "cached": 759477,
+     "cacheWrite": 44736,
+     "output": 22849,
+     "seconds": 164,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 22,
+     "weekly": 20
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 27,
+     "weekly": 20
+    }
+   }
+  },
+  {
+   "name": "h6-invoices.claude.2",
+   "task": "h6-invoices",
+   "arm": "claude",
+   "rep": 2,
+   "commit": "0cdfdc2",
+   "at": "2026-12-16T09:27:48.417Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "18/18",
+   "allTurnsPass": "54/54",
+   "failed": [],
+   "seconds": 168,
+   "userPrompts": 3,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 3,
+     "input": 715729,
+     "cached": 669214,
+     "cacheWrite": 46481,
+     "output": 23808,
+     "seconds": 168,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 49,
+     "weekly": 23
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 53,
+     "weekly": 23
+    }
+   }
+  },
+  {
+   "name": "h6-invoices.codex.1",
+   "task": "h6-invoices",
+   "arm": "codex",
+   "rep": 1,
+   "commit": "b7f6cfb",
+   "at": "2026-12-16T13:09:17.781Z",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "COMPLETED",
+   "finalPass": "18/18",
+   "allTurnsPass": "54/54",
+   "failed": [],
+   "seconds": 301,
+   "userPrompts": 3,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "codex": {
+     "runs": 3,
+     "input": 481274,
+     "cached": 455975,
+     "cacheWrite": 0,
+     "output": 11048,
+     "seconds": 301,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "codex": {
+     "fiveHour": 70,
+     "weekly": 11
+    }
+   },
+   "quotaAfter": {
+    "codex": {
+     "fiveHour": 71,
+     "weekly": 11
+    }
+   }
+  },
+  {
+   "name": "h6-invoices.hub-claude.1",
+   "task": "h6-invoices",
+   "arm": "hub-claude",
+   "rep": 1,
+   "commit": "3d75982",
+   "at": "2026-12-16T08:43:47.006Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "18/18",
+   "allTurnsPass": "54/54",
+   "failed": [],
+   "seconds": 174,
+   "userPrompts": 3,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 3,
+     "input": 468619,
+     "cached": 435326,
+     "cacheWrite": 33251,
+     "output": 19708,
+     "seconds": 147,
+     "complete": true
+    }
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 9,
+     "weekly": 19
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 12,
+     "weekly": 19
+    }
+   }
+  },
+  {
+   "name": "h6-invoices.hub-claude.2",
+   "task": "h6-invoices",
+   "arm": "hub-claude",
+   "rep": 2,
+   "commit": "0cdfdc2",
+   "at": "2026-12-16T09:34:58.035Z",
+   "claudeVersion": "2.1.347 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "18/18",
+   "allTurnsPass": "54/54",
+   "failed": [],
+   "seconds": 192,
+   "userPrompts": 3,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 3,
+     "input": 653767,
+     "cached": 617018,
+     "cacheWrite": 36697,
+     "output": 22598,
+     "seconds": 169,
+     "complete": true
+    }
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 56,
+     "weekly": 23
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 60,
+     "weekly": 24
+    }
+   }
+  },
+  {
+   "name": "h6-invoices.hub-codex.1",
+   "task": "h6-invoices",
+   "arm": "hub-codex",
+   "rep": 1,
+   "commit": "45d138a",
+   "at": "2026-12-17T04:28:13.088Z",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "COMPLETED",
+   "finalPass": "18/18",
+   "allTurnsPass": "54/54",
+   "failed": [],
+   "seconds": 346,
+   "userPrompts": 3,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "codex": {
+     "runs": 3,
+     "input": 571825,
+     "cached": 542175,
+     "cacheWrite": 0,
+     "output": 12231,
+     "seconds": 314,
+     "complete": true
+    }
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "codex": {
+     "fiveHour": 1,
+     "weekly": 31
+    }
+   },
+   "quotaAfter": {
+    "codex": {
+     "fiveHour": 3,
+     "weekly": 32
+    }
+   }
+  },
+  {
+   "name": "h6-invoices.hub-review.1",
+   "task": "h6-invoices",
+   "arm": "hub-review",
+   "rep": 1,
+   "commit": "ea1477f",
+   "at": "2026-12-16T15:03:47.243Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "18/18",
+   "allTurnsPass": "54/54",
+   "failed": [],
+   "seconds": 274,
+   "userPrompts": 3,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 6,
+     "input": 818192,
+     "cached": 743745,
+     "cacheWrite": 74373,
+     "output": 25684,
+     "seconds": 242,
+     "complete": true
+    }
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "reviews": [
+    {
+     "before": "18/18",
+     "failedBefore": []
+    },
+    {
+     "before": "18/18",
+     "failedBefore": []
+    },
+    {
+     "before": "18/18",
+     "failedBefore": []
+    }
+   ],
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 33,
+     "weekly": 28
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 40,
+     "weekly": 28
+    }
+   }
+  },
+  {
+   "name": "h6-invoices.hub.1",
+   "task": "h6-invoices",
+   "arm": "hub",
+   "rep": 1,
+   "commit": "310becb",
+   "at": "2026-12-16T14:15:00.696Z",
+   "claudeVersion": "2.1.348 (Claude Code)",
+   "codexVersion": "codex-cli 0.178.0-alpha.5",
+   "outcome": "BLOCKED",
+   "finalPass": "18/18",
+   "allTurnsPass": "54/54",
+   "failed": [],
+   "seconds": 349,
+   "userPrompts": 3,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 5,
+     "input": 802622,
+     "cached": 737761,
+     "cacheWrite": 64795,
+     "output": 23888,
+     "seconds": 205,
+     "complete": true
+    }
+   },
+   "simulatedCoordinator": {
+    "requests": 6,
+    "input": 108736,
+    "cached": 94138,
+    "output": 1176,
+    "seconds": 97,
+    "note": "GPT-6.2 Sol standing in for ChatGPT, not a measurement of ChatGPT"
+   },
+   "hubRounds": 1,
+   "hubState": "BLOCKED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 8,
+     "weekly": 26
+    },
+    "codex": {
+     "fiveHour": 30,
+     "weekly": 16
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 15,
+     "weekly": 27
+    },
+    "codex": {
+     "fiveHour": 37,
+     "weekly": 17
+    }
+   }
+  },
+  {
+   "name": "h6-invoices.hub.2",
+   "task": "h6-invoices",
+   "arm": "hub",
+   "rep": 2,
+   "commit": "cb9a8a0",
+   "at": "2026-12-18T18:32:31.129Z",
+   "claudeVersion": "2.1.352 (Claude Code)",
+   "codexVersion": "codex-cli 0.179.0-alpha.5.1",
+   "outcome": "COMPLETED",
+   "finalPass": "18/18",
+   "allTurnsPass": "54/54",
+   "failed": [],
+   "seconds": 444,
+   "userPrompts": 3,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "codex": {
+     "runs": 3,
+     "input": 599697,
+     "cached": 571031,
+     "cacheWrite": 0,
+     "output": 12936,
+     "seconds": 344,
+     "complete": true
+    }
+   },
+   "simulatedCoordinator": {
+    "requests": 6,
+    "input": 104464,
+    "cached": 96970,
+    "output": 1319,
+    "seconds": 53,
+    "note": "GPT-6.2 Sol standing in for ChatGPT, not a measurement of ChatGPT"
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 24,
+     "weekly": 73
+    },
+    "codex": {
+     "fiveHour": 23,
+     "weekly": 62
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 29,
+     "weekly": 74
+    },
+    "codex": {
+     "fiveHour": 33,
+     "weekly": 63
+    }
+   }
+  }
+ ]
+}
