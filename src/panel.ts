@@ -69,6 +69,9 @@ export function compatible(row: ReturnType<typeof codexRows>[number], step: Step
     (step.role !== 'implement' && access !== 'read')
   )
     return 'Codex session has Full access or unknown permissions. Switch the panel to a restricted on-request mode, or use surface headless';
+  // Same rule as the Claude panel: a model outside the subscription list is never sent to.
+  if (!models.codex.includes(String(row.model)))
+    return 'Codex session uses ' + row.model + ', the Hub sends only to ' + models.codex.join(', ');
   if (
     !step.keep?.model && row.model !== step.model ||
     (!step.keep?.effort && (row.effort ?? 'medium') !== step.effort)

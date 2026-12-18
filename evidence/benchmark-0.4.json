@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-18T18:44:47.226Z",
+ "generated": "2026-12-18T19:11:05.460Z",
  "runs": [
   {
    "name": "d1-ledger.claude.1",
@@ -1337,6 +1337,50 @@
    }
   },
   {
+   "name": "h5-evidence-report.claude.2",
+   "task": "h5-evidence-report",
+   "arm": "claude",
+   "rep": 2,
+   "commit": "c86f5aa",
+   "at": "2026-12-18T19:02:41.735Z",
+   "claudeVersion": "2.1.352 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "16/18",
+   "allTurnsPass": "16/18",
+   "failed": [
+    "15 nothing clipped, slides are 16:9 at 1280x720",
+    "16 readable: text at least 14px on a 1280 wide slide, no serious contrast issue"
+   ],
+   "seconds": 267,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 865608,
+     "cached": 801778,
+     "cacheWrite": 63800,
+     "output": 31879,
+     "seconds": 267,
+     "complete": true
+    }
+   },
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 62,
+     "weekly": 77
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 70,
+     "weekly": 77
+    }
+   }
+  },
+  {
    "name": "h5-evidence-report.codex.1",
    "task": "h5-evidence-report",
    "arm": "codex",
@@ -1422,6 +1466,49 @@
     "claude": {
      "fiveHour": 76,
      "weekly": 25
+    }
+   }
+  },
+  {
+   "name": "h5-evidence-report.hub-claude.2",
+   "task": "h5-evidence-report",
+   "arm": "hub-claude",
+   "rep": 2,
+   "commit": "c86f5aa",
+   "at": "2026-12-18T18:53:05.881Z",
+   "claudeVersion": "2.1.352 (Claude Code)",
+   "outcome": "COMPLETED",
+   "finalPass": "18/18",
+   "allTurnsPass": "18/18",
+   "failed": [],
+   "seconds": 460,
+   "userPrompts": 1,
+   "questionsAsked": 0,
+   "waitedQuota": false,
+   "agents": {
+    "claude": {
+     "runs": 1,
+     "input": 910659,
+     "cached": 861190,
+     "cacheWrite": 49423,
+     "output": 36106,
+     "seconds": 444,
+     "complete": true
+    }
+   },
+   "hubRounds": 1,
+   "hubState": "COMPLETED",
+   "leak": false,
+   "quotaBefore": {
+    "claude": {
+     "fiveHour": 47,
+     "weekly": 75
+    }
+   },
+   "quotaAfter": {
+    "claude": {
+     "fiveHour": 58,
+     "weekly": 76
     }
    }
   },

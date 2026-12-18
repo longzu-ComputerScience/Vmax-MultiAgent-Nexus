@@ -413,3 +413,14 @@ Mỗi ô là một lượt đo trên hội thoại ngắn, không phải trung b
 Phiên thật có lịch sử dài hoặc đã compact. Hộp hỏi quyền của Codex phát sinh từ việc Hub giao. Hub dừng lượt Codex đang chạy trong panel. Khởi động lại máy giữa lượt. Tổ chức Team hoặc Enterprise, nơi chính sách có thể chặn mod. VS Code bản Insiders, Remote và WSL. Toàn bộ luồng ChatGPT, Hub, panel, kiểm tra, commit: PoC chứng minh từng mắt xích, chưa ghép vào Hub.
 
 Nguồn: mã `openai/codex` tag `rust-v0.178.0-alpha.5` (`ext/queue/src/service.rs`, `thread_processor.rs`), [VS Code](https://code.claude.com/docs/en/vs-code), [Mods API](https://code.claude.com/docs/en/plugins/mods/api), [kiểu dữ liệu của mod](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts), [nhắn giữa các phiên](https://code.claude.com/docs/en/cross-session-messaging).
+
+## 12. Vòng 4: hoàn thiện 0.4 và benchmark (2026-12-19)
+
+Báo cáo đầy đủ, số liệu và phán quyết ở [HANDOFF.md](HANDOFF.md). Giao thức benchmark ở [bench/README.md](bench/README.md), số liệu thô gọn ở [evidence/benchmark-0.4.json](evidence/benchmark-0.4.json), tái lập bằng `node bench/summarize.mjs` và `node bench/analyze.mjs`.
+
+Những điều học được có giá trị cho thiết kế:
+
+- Hub làm cầu nối không làm giảm điểm kiểm tra ẩn, và với Claude dùng ít input hơn. Nhưng giám khảo mù vẫn thích bài trực tiếp trên hai đề trình bày. Điểm kiểm tra ẩn không đủ để kết luận chất lượng tương đương với việc có phần thiết kế và truyền đạt.
+- Mọi câu giới hạn trong prompt của Hub đều có thể lấy mất một năng lực của agent. Câu "chỉ làm trong thư mục này" đã chặn Claude tự xem slide của mình, dù sandbox cho phép ghi vào thư mục tạm.
+- Review cùng model trên việc thường không sửa được gì ở 4 đề đo, tăng chi phí và thời gian. Một lỗi thật ở h3 đã lọt qua review.
+- Giao diện panel của extension là bề mặt không ổn định. Bản Codex 26.1215 ngừng nhận lượt xếp hàng từ client khác. Hub phát hiện và chờ an toàn, nhưng tính năng mất cho đến khi có cách được hỗ trợ.

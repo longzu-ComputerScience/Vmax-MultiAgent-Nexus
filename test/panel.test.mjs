@@ -76,11 +76,13 @@ test('Codex Full access, writes during research, unknown permissions, effort and
     assert.ok(compatible({ ...row, ...patch }, step));
   // Without an explicit choice in the brief the open session keeps its own model and effort.
   const loose = { ...step, keep: { model: true, effort: true } };
-  const other = { ...row, model: 'gpt-6.3-astra', effort: 'high' };
+  const other = { ...row, model: 'gpt-6-luna', effort: 'high' };
   assert.equal(compatible(other, loose), undefined);
-  assert.deepEqual([adopt(loose, other).model, adopt(loose, other).effort], ['gpt-6.3-astra', 'high']);
+  assert.deepEqual([adopt(loose, other).model, adopt(loose, other).effort], ['gpt-6-luna', 'high']);
   assert.equal(adopt(step, other).model, step.model);
   assert.ok(compatible({ ...other, approval: 'never' }, loose));
+  // A model outside the subscription list is refused even when the session keeps its own choice.
+  assert.match(compatible({ ...other, model: 'gpt-6.3-astra' }, loose), /sends only to/);
 });
 function granted() {
   const f = fixture();

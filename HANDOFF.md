@@ -1,52 +1,101 @@
-# VMax Agent Hub 0.3
+# VMax Agent Hub 0.4: báo cáo nghiệm thu
 
-**Đã tích hợp và thử live trên profile tách riêng. Nghiệm thu còn một phần.** Khởi điểm `bfbaffc`. Xem [sổ đo 0.3](evidence/production-0.3.json), [cách giao việc](README_FOR_CHATGPT.md), [kiến trúc](ARCHITECTURE.md) và [nghiên cứu 11](RESEARCH.md). Bàn giao trước ở `git show bfbaffc:HANDOFF.md`.
+**Phán quyết: PARTIAL.** Hub chạy được, an toàn với quota và billing, giữ được việc qua reboot, và đã bật cho profile VS Code chính. Chưa thể gọi là READY vì ba lý do: giao việc vào panel Codex hỏng với extension Codex hiện tại, giám khảo mù vẫn thích bài Claude làm trực tiếp trên hai đề trình bày, và chưa có lượt nghiệm thu bằng chính ChatGPT trong hội thoại mới trên bản 0.4.
 
-## Kết quả ngày 16/12/2026
+Ngày 19/12/2026. Bàn giao 0.3 ở `git show 8cc0783:HANDOFF.md`.
 
-Windows x64, Node 24.13.0, extension Codex 26.1212.32238 với CLI 0.178.0-alpha.5 và Claude Code 2.1.347. Hai Git repo thử `alpha` và `beta`, một SQLite chung. Tất cả Goal qua `node bin/vmax.mjs --home ABS goal submit`. Dùng `--profile ABS` khi mở VS Code thử. Chỉ cấp quyền đối với repo thử. Không đổi extension đã cài, ACL, thông tin đăng nhập hay cấu hình tài khoản. Đã đóng hai cửa sổ thử, endpoint debug đã dừng. Còn thư mục thử, worktree, DB và lịch sử native. Hash SHA-256 của cấu hình Codex trước và sau khớp.
+## 1. Đã làm được gì
 
-Build đạt. `npm test` đạt 75/75, `node --test poc/native/bridge.test.mjs` đạt 6/6. Đã dùng Store ở `bfbaffc` tạo dữ liệu schema 2, nâng lên 3 rồi mở lại bản sao backup bằng đúng Store cũ. Goal `3dbf8b5024524463` vẫn PAUSED, cùng key vẫn trả duplicate và `integrity_check` trả ok.
+| Phần | Trạng thái | Bằng chứng |
+| --- | --- | --- |
+| Test tự động | 87/87 `npm test`, 6/6 `poc/native/bridge.test.mjs` trên commit cuối | chạy lại bằng hai lệnh đó |
+| Panel Claude (Claude Code 2.1.352) | Giao việc, hiện hộp duyệt quyền trong panel, hủy khi đang chờ duyệt: STOPPING rồi CANCELLED, lệnh chưa chạy | [xong](evidence/panel/claude-2.1.352-done.png), [hủy](evidence/panel/claude-2.1.352-cancel.png) |
+| Panel Codex (extension 26.1215, codex-cli 0.179) | **Hỏng do provider.** Panel hiện đúng thread nhưng không nhận lượt Hub xếp hàng. Hub phát hiện sau mỗi lần, gỡ khỏi hàng đợi, không tính lượt gọi, chờ ở `WAITING_SESSION`. Hủy từ trạng thái này về CANCELLED trong khoảng 4 giây | goal thử `73f19210490848f3` |
+| Chạy nền (headless) Claude và Codex | Toàn bộ benchmark chạy qua đường này | [benchmark](evidence/benchmark-0.4.json) |
+| Khôi phục sau reboot thật | Lượt 3 của h6 tiếp tục đúng phiên, không lặp, đạt 18/18 | `bench/README.md`, mục 16/12 20:18 |
+| Quota gate, subscription-only | Dừng ở 80%, đọc lại khi không đọc được quota, không bao giờ gửi khi chưa xác minh. Chờ quota không còn tính vào trần thời gian | test `gate`, `integration` |
+| Tách "đã làm xong" khỏi "lỗi kết nối" | `work` trong báo cáo goal, `goal skip-review` khi chỉ còn review chờ | test `integration` |
+| Cầu nối Claude trong profile chính | Đã bật, chỉ thêm `claudeCode.environmentVariables`, 20 mục khác giữ nguyên. Không reload cửa sổ nào | mục 5 |
+| ChatGPT gọi CLI | Desktop Commander chạy `vmax.mjs guide routing` trên máy này, trả bản 0.4.0 và quota mới | mục 5 |
 
-15 Goal gồm 11 hoàn tất và 4 đóng sau kiểm tra. Hai lượt hủy khi đang chạy, một lần bị chặn vì diễn đạt thông báo subscription khác dự kiến trước inference và một lần từ chối do sai model. Đã sửa mẫu câu, thử lại bằng phiên khác sau khi kiểm tra lượt đầu. Từng lượt dispatch có thể gồm nhiều request model. Chỉ đếm prompt của Hub bằng ID trong lịch sử gốc. Kiểm tra Claude đếm thêm request ID khác nhau của assistant. Không lưu transcript vào repo.
+## 2. Benchmark
 
-| Tiêu chí | Kết quả quan sát |
-| --- | --- |
-| 1. Dùng lại ngữ cảnh | Đạt với hai provider. [Codex](evidence/panel/codex-recovered.png) và [Claude](evidence/panel/claude-resume.png) nhớ `alpha-314`. Phiên thử ngắn. Chưa có cuộc hội thoại dài thực tế được phép thử |
-| 2. Hiện hoạt động | Đạt với [Codex đang chạy lệnh](evidence/panel/codex-tools.png) và [Claude đọc và sửa](evidence/panel/claude-approval.png) |
-| 3. Tạo, mở và tiếp tục | `session new beta` cho cả hai, có trong [lịch sử Codex](evidence/panel/cod-hist.png) và [lịch sử Claude](evidence/panel/cla-hist.png). Sau khi đóng và mở lại, cùng ID trả `beta-314` mà không gọi tool. Xem [Claude](evidence/panel/reopened.png) và [Codex](evidence/panel/claude-cancel.png) |
-| 4. Hai repo, nhiều phiên | Đạt. Bind hai ID của alpha vào beta đều bị từ chối. Alpha có nhiều phiên Claude. Beta có cả thread Codex nền và panel. [Lượt beta](evidence/panel/codex-beta.png) đọc đúng cache ignored |
-| 5. Bận, mất kết nối, hủy | Một phần. Cả hai chờ phiên khi cửa sổ đóng, không dispatch. Sau mở lại mỗi Goal nhận đúng một prompt. Codex từ chối ngắt chéo writer, [lệnh còn chạy](evidence/panel/codex-stop.png), dùng Stop trong panel rồi xác minh `interrupted`. [Claude](evidence/panel/claude-cancel.png) xác nhận `aborted` sau `goal cancel`, chỉ dùng Read. Chưa xác nhận kết thúc shell nền. Đã thử can thiệp qua hộp quyền Claude. Prompt người dùng tự do xen ngang và các nhánh busy chỉ có kiểm tra mô phỏng hoặc PoC trước |
-| 6. Crash, retry, publish | Đạt cho hai lượt sửa. Giết runner và daemon của home thử khi lượt đang chạy. Gửi lại cùng key rồi xác nhận quyền từng file. Mỗi ID xuất hiện một lần, một commit, kiểm chứng lại đạt. Thử key khi chờ, đang chạy và đã xong. Không tự gửi lại khi mất dấu |
-| 7a. Quyền | [Codex Allow once](evidence/panel/codex-approval.png), [Claude Yes](evidence/panel/claude-approval.png) và approval riêng của Hub đều hoạt động. Codex sai model có 0 dispatch, tổng token thread beta vẫn 46.373. Full access, bypassPermissions và model lạ được chặn trong mô phỏng. Không bật mode nguy hiểm trên máy thật nên số request live với hai mode này chưa được xác minh |
-| 7b. Billing | CLI xác nhận subscription và credits tắt. Claude nguội gọi `/usage` ngay trong panel trước prompt đầu, so khớp lời xác nhận subscription và cả hai tỷ lệ. Lần bị từ chối có 0 request ID assistant và 0 prompt Hub. Không chứng minh riêng được hai tiến trình cùng tài khoản nếu tỷ lệ trùng. Không có số liệu hóa đơn độc lập |
-| 8. Token | Xem bảng dưới. Trường không đo được ghi null. Không suy số token từ thay đổi quota |
+Giao thức, nhánh, đề và mọi thay đổi sau khi khóa ở [bench/README.md](bench/README.md). Tất cả dùng Sonnet 5.5 hoặc GPT-6.2 Sol, effort medium, subscription, không phát sinh phí. Tái lập: `node bench/summarize.mjs evidence/benchmark-0.4.json` rồi `node bench/analyze.mjs`. Chi phí dưới đây là trọng số theo bảng giá công bố để so sánh, không phải tiền đã trả. Token Claude và Codex không bao giờ cộng với nhau.
 
-### Git và recovery
+### 2.1 Claude qua Hub so với Claude trực tiếp (9 cặp, h1 đến h6)
 
-| Goal | Kết quả |
-| --- | --- |
-| `9b24205d114546bc` | Codex checkout alpha. Sau crash, `201c0aec37ee433370b01c5356ba629bb94daee4` |
-| `b8fbe8cc52c145ac` | Claude checkout beta. Sau crash, [ảnh](evidence/panel/claude-recovered.png), `57326591bdb213caf603b7682ddae9c04fb3b05d` |
-| `13b2031c69ca45a5` | Codex headless trong worktree khi checkout còn một lượt chưa đối chiếu. Checkout gốc sạch sau lượt cách ly |
-| `e9d2da8f8f99479a` và `b54355b32de74f06` | Research nền Codex và Claude. Các lượt research pilot dùng checkout thực, không thêm worktree |
+- Kiểm tra ẩn: Hub tốt hơn 2, bằng 6, kém 1.
+- Input -29%, output -4%, chi phí -14%, thời gian +11%. Cặp h5 thứ hai có cả bản sửa ở `c86f5aa`, nên chi phí của Hub trên đề đó tăng lên ngang bài trực tiếp.
+- Giám khảo mù, 2 provider, đổi thứ tự (4 phiếu mỗi đề): h2 Claude trực tiếp thắng 4/4, h3 chia 2/2, h5 Claude trực tiếp thắng 4/4.
 
-Hai checkout giữ HEAD ban đầu, index sạch, chỉ có `value.txt` thay đổi trên đĩa sau hành động được duyệt. Kiểm tra dữ liệu staged, unstaged, untracked kết hợp và rollback DB 0.2 dùng fixture tự động. Trước khi duyệt file thật, đối chiếu toàn bộ thay đổi với base vì không thể phân biệt chỉnh sửa đồng thời trên cùng file.
+Kết luận: Hub giữ được phần kiểm tra được bằng máy và rẻ hơn. Chất lượng trình bày theo giám khảo thì thấp hơn trên h2 và h5. Một nguyên nhân đã tìm ra: prompt của Hub cấm thư mục ngoài project, nên Claude không tự render và xem slide như khi chạy trực tiếp. Đã sửa ở `c86f5aa`, sandbox vẫn giữ nguyên. Lượt h5 sau khi sửa xem 12 ảnh và đạt 18/18 kiểm tra ẩn, nhưng vẫn thua 4/4 trước Claude trực tiếp lượt 1. Một lượt Claude trực tiếp mới (`claude.2`) chỉ đạt 16/18 kiểm tra ẩn (một slide bị cắt, chữ nhỏ) nhưng vẫn thắng 4/4 trước lượt Hub đã sửa. Trên h5, Claude trực tiếp thắng 12 trên 12 phiếu ở ba lần so. Các giám khảo nêu cùng một kiểu khác biệt: bài trực tiếp mở bằng khuyến nghị và con số lớn, có bảng cách tính, đối chiếu nhiều cách tính hoàn hàng và chốt việc cần duyệt. Giả thuyết chưa kiểm chứng: phần khung của Hub trong prompt (giới hạn phạm vi, yêu cầu báo cáo ngắn) làm agent làm gọn hơn mức người đọc cần. Cách kiểm tra: so prompt Hub đầy đủ với prompt chỉ có yêu cầu gốc trên một đề trình bày chưa dùng, mỗi bên ít nhất 2 lượt, chấm mù.
 
-### Số đo
+### 2.2 Các thành phần chi phí
 
-| Provider và model | Chế độ | Lượt đo | Input gồm cache | Đã cache | Output |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Codex GPT-6.2 Sol | Panel | 5 | 172.609 | 156.587 | 902 |
-| Codex GPT-6.2 Sol | Headless | 2 | 99.625 | 94.882 | 734 |
-| Claude Sonnet 5.5 | Panel | 5 | 578.096 | 509.011 | 1.234 |
-| Claude Sonnet 5.5 | Headless | 1 | 12.209 | 9.367 | 160 |
+| Thành phần | Cặp | Chất lượng | Chi phí | Thời gian |
+| --- | ---: | --- | ---: | ---: |
+| Cầu nối Hub với Claude | 9 | như trên | -14% | +11% |
+| Cầu nối Hub với Codex | 2 | bằng nhau | +16% | +15% |
+| Thêm review cùng model | 4 | không lượt nào đổi điểm so với bản trước review; bỏ lọt một lỗi thật ở h3 | +35% | +35% |
+| Hai agent có review (`duo`) | 2 | bằng nhau | +30% phía Claude, cộng thêm token Codex | +119% |
 
-Bao gồm lượt hủy có số đo. Lượt Claude bị từ chối trước khi gọi model có usage unknown. Hai lượt Codex được đọc lại từ rollout theo ID sau khi sửa tiền tố đường dẫn Windows. Trường `promptChars` của pilot chưa tính 44 ký tự nhãn giao việc, mã hiện tại đã cộng phần đó. Lượt nhớ lại không dùng tool sau mở lại có input chưa cache 374 ở Codex và 978 ở Claude. Đây là chi phí của toàn bộ request, không tách được chi phí riêng của Hub. Không dùng bảng để so tốc độ hai provider vì công việc khác nhau. Mức dùng cửa sổ 5 giờ và tuần của Codex từ 65% và 10% lên 76% và 12% qua các snapshot thử. Claude từ 44% và 11% lên 45% và 11%. Có hoạt động khác trên cùng subscription. Dừng gửi Goal Codex khi thấy 76%. Lần `doctor --refresh` cuối không gọi model, trả `WAITING_QUOTA` ở 86% và 14%. Claude vẫn READY ở 45% và 11%.
+Codex làm trực tiếp chậm hơn Claude 2,6 đến 5 lần trên h2, h3, h4, chất lượng kiểm tra ẩn gần như bằng. Mẫu nhỏ, chỉ nên dùng làm hướng.
 
-### Cấu hình và kiểm tra lại
+### 2.3 Điều phối (ChatGPT mô phỏng bằng GPT-6.2 Sol)
 
-- Mod chung ở `C:\Users\asus\Documents\GITHUB PROJECT\Vmax Agent Hub\bridge`. Hộp thư đã thử ở `C:\Users\asus\Documents\vmax03-1797399316508\hub\bridge`. Profile thử đã chạy `bridge remove` và `bridge install` thành công.
-- Chưa bật profile chính vì chưa đạt toàn bộ điều kiện nghiệm thu. Khi đủ điều kiện, từ thư mục Hub chạy `node bin/vmax.mjs bridge paths` rồi `node bin/vmax.mjs bridge install`. Giá trị `CLAUDE_CODE_PLUGIN_DIRS` là thư mục mod ở trên, `VMAX_BRIDGE_DIR` mặc định `C:\Users\asus\.vmax-hub\bridge`. Giữ nguyên thư mục mã đã kiểm tra. Rollback bằng `node bin/vmax.mjs bridge remove` với cùng home. Mở phiên mới khi các cửa sổ đã rảnh. Không ép reload.
-- Trước khi đổi phiên bản extension, chạy `npm test` và `node --test poc/native/bridge.test.mjs`. Tạo repo tin cậy riêng, đăng ký `native:true, panel:true` và profile tách biệt. Thử `session new`, `session list`, sau đó `goal submit` một brief research đọc một marker. Kiểm tra hình ảnh prompt, tool, kết quả, số lần xuất hiện key và quota. Đóng rồi mở lại bằng `session open`. Giao Goal thứ hai hỏi lại marker không dùng tool. Nếu metadata, API hay proof thay đổi, chờ kiểm tra, không tự chuyển sang inference khác.
-- Sau pilot đã tăng kiểm tra với binding sai workspace, bảo vệ ignored files, xử lý trạng thái chờ và phân trang history. Đã thử API phân trang trên dữ liệu thật, kiểm tra lại bằng test offline. Chưa chạy lại toàn bộ chuỗi live trên đúng bản cuối.
+Quyết định điều phối, đo riêng không chạy agent. Mỗi lượt v1 dùng hướng dẫn `b7f6cfb`, v2 dùng `45d138a`:
+
+| Điều phối viên | Tình huống đã khóa (14) | Tình huống mới (6) |
+| --- | --- | --- |
+| Claude | v1 11, v2 12 và 14 | v1 5, v2 6 |
+| Codex | v1 11, v2 13 | v1 5, v2 6 |
+
+Lượt `hub` đầy đủ: h2 20/20, h1 19/20, h3 19/20, h4 10/11, h5 18/18 (bộ chạy lỗi đăng nhập ở câu trả lời cuối, Hub đã xong), h6 18/18. Với v2, điều phối viên chọn Codex cho 4 trên 5 đề vì quota Codex dùng ít hơn. Các lượt đó chậm hơn Claude trực tiếp và 2 lượt mất 1 điểm. Đổi quy tắc chọn agent là một thí nghiệm riêng trên đề chưa dùng, chưa làm.
+
+Token của ChatGPT thật chưa đo được. Số của điều phối viên mô phỏng ở `simulatedCoordinator` trong file benchmark chỉ là ước lượng thay thế.
+
+## 3. Cải tiến giữ lại và bỏ đi
+
+Giữ:
+- Đọc lại quota khi lỗi tạm thời, trạng thái chờ không tiêu thời gian, `work` và `skip-review`, hướng dẫn điều phối v2 (một agent làm trọn việc là mặc định), đổi tên trường quota thành `used5h` và `usedWeek` sau khi điều phối viên đọc nhầm là phần còn lại.
+- Cho agent ghi nháp vào thư mục tạm và tự xem kết quả trực quan (`c86f5aa`): khôi phục một năng lực, chưa chứng minh được là tăng chất lượng.
+- Dọn tiến trình và thư mục của `doctor --refresh` (`8cc0783`).
+- Panel Codex chỉ nhận model trong danh sách subscription.
+
+Bỏ hoặc không khuyến nghị:
+- Review cùng model cho việc thường. Hướng dẫn v2 chỉ dùng review khi sai sót khó đảo ngược và check chưa phủ.
+- Chia A rồi B mặc định. Chỉ chia khi người dùng yêu cầu hoặc kết quả phần đầu quyết định phần sau.
+- QuickJS checker cũ đã bỏ từ trước.
+
+## 4. Lỗi và giới hạn còn mở
+
+1. Panel Codex 26.1215 không nhận lượt từ Hub. Tạm thời dùng Codex chạy nền (`panel:false`) hoặc panel Claude. Không có cách được hỗ trợ để ép panel nhận lượt, nên không vá.
+2. Model mặc định mới của panel Codex là GPT-6.3 Astra. Trước đây Hub chấp nhận model của phiên Codex đang mở nếu brief không chỉ định, kể cả model ngoài danh sách subscription. Đã sửa để Hub chờ và nêu lý do, giống panel Claude. Chưa xác minh Astra nằm trong subscription, nên chưa thêm vào danh sách.
+3. Khoảng cách chất lượng trình bày so với Claude trực tiếp (mục 2.1).
+4. Bộ đếm `calls` vẫn ghi 1 khi lượt đã bị gỡ khỏi hàng đợi trước khi chạy. Chỉ là số hiển thị, quota không bị dùng.
+5. `session new --provider claude` báo không tìm thấy panel mới khi cửa sổ đã có sẵn một tab Claude mới. `session bind` với ID từ `session list` vẫn dùng được.
+6. Bộ chấm h3 yêu cầu ít nhất 5 test, chặt hơn đề. Giữ vì đã khóa.
+
+## 5. Cấu hình đã bật trên máy
+
+- `C:\Users\asus\AppData\Roaming\Code\User\settings.json` (profile mặc định, mọi cửa sổ đang dùng profile này) có thêm:
+  - `CLAUDE_CODE_PLUGIN_DIRS` = `C:\Users\asus\Documents\GITHUB PROJECT\Vmax Agent Hub\bridge`
+  - `VMAX_BRIDGE_DIR` = `C:\Users\asus\.vmax-hub\bridge`
+- Bản sao trước khi sửa: `C:\Users\asus\.vmax-hub\vscode-settings-before-bridge-20261219.json`. Gỡ bằng `node bin/vmax.mjs bridge remove`, hoặc chép lại bản sao.
+- Chỉ phiên Claude mở sau thời điểm này mới nạp cầu nối. Không cần reload cửa sổ đang chạy agent. Không đổi hay di chuyển thư mục Hub, vì cầu nối trỏ vào thư mục `bridge` của nó.
+
+## 6. Việc người dùng cần làm để đóng phần còn thiếu
+
+1. Mở hội thoại ChatGPT mới có Desktop Commander, nói: "Đọc `C:\Users\asus\Documents\GITHUB PROJECT\Vmax Agent Hub\README_FOR_CHATGPT.md` rồi cho tôi biết trạng thái Hub". Đạt nếu ChatGPT tự chạy `guide` và báo quota mà không cần thêm hướng dẫn.
+2. Giao một việc nhỏ trên một repo thử. Đạt nếu goal tới COMPLETED và ChatGPT tóm tắt đúng `work` trong báo cáo.
+3. Khi extension Codex cập nhật, chạy `doctor --refresh` và thử lại một goal panel Codex trên repo thử.
+
+## 7. Sai sót của tôi trong đợt này
+
+Ngày 19/12 khoảng 01:32, tôi chạy `session open alpha --provider codex` thiếu `--profile`, làm VS Code chính của bạn mở thêm một cửa sổ "alpha" của repo thử. Không có prompt nào được gửi. Tôi đã tạm dừng goal và đóng đúng cửa sổ đó qua UI Automation, không đọc tiêu đề cửa sổ khác. Ngoài ra, ảnh chụp cửa sổ thử có lúc hiện tên các cuộc chat Codex thật của bạn (do mọi profile dùng chung `~/.codex`), tôi đã xóa ngay, không lưu làm bằng chứng.
+
+Bảng ghi giao thức từng sai về phiên bản hướng dẫn dùng cho các lượt `hub`. Đã đính chính trong `bench/README.md`.
+
+## 8. Dọn dẹp
+
+Đã xóa: bản VS Code thử (951 MB), các extension chép vào profile thử, thư mục `doctor-*` cũ ở cả ba home, thư mục probe. Giữ lại để tái lập: `C:\Users\asus\Documents\vmax04\bench` (sản phẩm từng lượt và ảnh chấm), `vmax04\routing`, `vmax04\frozen`, profile thử `vmax03-1797399316508` (repo `alpha`, `beta`, hub thử) và `vmax-pilot02-1797392315511` của Agent B (1,3 MB). Có thể xóa hai thư mục cuối khi không cần chạy lại thử nghiệm panel.
