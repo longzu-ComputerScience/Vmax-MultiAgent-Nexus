@@ -244,7 +244,7 @@ export async function preflight(
   });
   const lines = createInterface({ input: child.stdout });
   const failure = new Error('Codex account/quota preflight unavailable');
-  const abort = () => child.kill();
+  const abort = () => killTree(child);
   // The provider's routing and quota calls were seen taking 25 seconds.
   const timeout = setTimeout(abort, 45000);
   signal?.addEventListener('abort', abort, { once: true });
@@ -282,7 +282,7 @@ export async function preflight(
     clearTimeout(timeout);
     signal?.removeEventListener('abort', abort);
     lines.close();
-    child.kill();
+    killTree(child);
   }
 }
 

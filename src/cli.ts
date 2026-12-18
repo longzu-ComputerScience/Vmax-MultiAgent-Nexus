@@ -263,7 +263,10 @@ async function main() {
         80,
         new AbortController().signal,
       );
-      rmSync(dir, { recursive: true, force: true });
+      // Windows keeps a folder busy for a moment after the provider exits. Never fail the check on it.
+      try {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+      } catch {}
       s.set(key, JSON.stringify(snapshot));
       return snapshot;
     };
