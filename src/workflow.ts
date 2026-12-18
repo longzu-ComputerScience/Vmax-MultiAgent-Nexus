@@ -102,7 +102,7 @@ export function prompt(b: Brief, p: Progress, panel = false) {
     : [
         b.objective,
         step.instruction,
-        'Work only in this directory and follow its project instructions. No credentials, other directories, delegation, commits or other Git ref/index changes, package installs, uploads, deployment or external actions.',
+        'Work only in this directory and follow its project instructions. Scratch files such as rendered previews may go in the system temp folder. No credentials, other directories, delegation, commits or other Git ref/index changes, package installs, uploads, deployment or external actions.',
         p.rights.web ? 'Public web research allowed. Never send private data.' : 'No external research.',
         role === 'implement'
           ? 'Edit files directly. Writable: ' +
@@ -112,7 +112,7 @@ export function prompt(b: Brief, p: Progress, panel = false) {
               ...p.rights.protected,
               'any test, config, manifest or dotfile not named in the writable list',
             ].join(', ') +
-            '. Run the relevant checks yourself before finishing. ' +
+            '. Run the relevant checks yourself before finishing. If the result is visual, render it and look at the images. ' +
             (commands.length
               ? 'The Hub then runs: ' + commands.join(', ')
               : 'The Hub has no automated check here, so verify the result yourself and report how.')
@@ -120,7 +120,7 @@ export function prompt(b: Brief, p: Progress, panel = false) {
             ? 'Research only, no writes. Cite primary URLs or file:line evidence. Give conclusions, constraints and open questions.'
             : 'Independent read-only review. Check the goal, actual diff or research, acceptance and risks. Use reject if intent not met. Cite evidence.',
         step.runtime === 'claude' && !panel
-          ? 'Bash, when available, runs in a sandbox: writes only inside this directory, no internet, each call starts at the project root. Start and stop any server within one call.'
+          ? 'Bash, when available, runs in a sandbox: writes only inside this directory, no internet, each call starts at the project root. Start and stop any server within one call. A headless browser needs --no-sandbox here.'
           : '',
         step.runtime === 'claude' && panel
           ? 'Wait for background commands you need before reporting. The Hub stops the rest when the turn ends.'

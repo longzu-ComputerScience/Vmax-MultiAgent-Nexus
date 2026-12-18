@@ -80,6 +80,7 @@ Lệnh thêm hai biến `CLAUDE_CODE_PLUGIN_DIRS` và `VMAX_BRIDGE_DIR` vào cà
 - Phiên đang mở giữ nguyên model và effort bạn đã chọn.
 - Chọn phiên: `session list P`, `session bind P ID --provider claude`. Tạo mới: `session new P --provider codex`. Không mở cùng một phiên Claude ở hai cửa sổ.
 - Hủy việc: trạng thái `STOPPING` nghĩa là lượt trong VS Code có thể chưa dừng. Claude thường dừng trong vài giây. Với Codex, bấm Stop trong panel.
+- Giới hạn đã biết (19/12): với extension Codex 26.1215 (codex-cli 0.179), panel đang mở hiện đúng phiên nhưng không nhận lượt Hub xếp vào hàng đợi của phiên. Hub thấy điều này, gỡ lượt khỏi hàng đợi, không tính lượt gọi và chờ ở `WAITING_SESSION`. Khi gặp, giao cho Codex chạy nền (`panel: false`) hoặc dùng panel Claude. Bản 26.1212 trước đó nhận lượt bình thường.
 
 ## Nâng cấp và quay lại bản cũ
 
