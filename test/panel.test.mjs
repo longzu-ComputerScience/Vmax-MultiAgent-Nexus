@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { recentTurns } from '../dist/codex-server.js';
+import { recentTurns, nativeSettings } from '../dist/codex-server.js';
 import { Store } from '../dist/store.js';
 import { tick } from '../dist/daemon.js';
 import { reverify } from '../dist/runner.js';
@@ -250,4 +250,31 @@ test('bounded Codex observation checks workspace, order and read-only compatibil
   assert.equal((await recentTurns(rpc, id, cwd)).turns.length, 2000);
   await assert.rejects(recentTurns(rpc, id, cwd + '-other'), /mismatch/);
   assert.deepEqual([...new Set(methods)], ['thread/read', 'thread/turns/list']);
+});
+test('a delivery cancelled before it started returns its call to the budget', async () => {
+  const { s, submit } = fixture(),
+    id = submit(research),
+    g = s.goal(id);
+  g.p.delivery = { attempt: 'b', key: randomUUID(), session: randomUUID(), provider: 'codex', owner: true };
+  g.p.calls = 1;
+  g.effect = 'inference';
+  s.db.prepare("INSERT INTO runs(id,goal,state) VALUES('b',?,'RUNNING')").run(id);
+  s.save(g);
+  assert.equal(s.control(id, 'cancel').state, 'STOPPING');
+  const jobs = [];
+  tick(s, (goal, owner) => jobs.push(run(s, goal, owner, undefined, undefined, async () => ({ ended: true, reason: 'removed before it started', unstarted: true }))), Date.now() + 61000);
+  await Promise.all(jobs);
+  const over = s.goal(id);
+  assert.equal(over.state, 'CANCELLED');
+  assert.equal(over.p.calls, 0);
+  assert.equal(s.db.prepare("SELECT state FROM runs WHERE id='b'").get().state, 'REFUSED');
+});
+test('a resumed Codex session gets its own approval, permissions, model and effort back', () => {
+  const t = { approvalPolicy: 'on-request', approvalsReviewer: 'user', sandbox: { type: 'readOnly' }, model: 'gpt-6.2-sol', reasoningEffort: 'high', serviceTier: null };
+  assert.deepEqual(nativeSettings('t1', { ...t, activePermissionProfile: { id: ':workspace', extends: null } }), {
+    threadId: 't1', approvalPolicy: 'on-request', approvalsReviewer: 'user', permissions: ':workspace', model: 'gpt-6.2-sol', effort: 'high', serviceTier: null,
+  });
+  const legacy = nativeSettings('t1', { ...t, activePermissionProfile: null });
+  assert.deepEqual(legacy.sandboxPolicy, { type: 'readOnly' });
+  assert.equal('permissions' in legacy, false);
 });

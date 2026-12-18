@@ -123,7 +123,28 @@ export async function createThread(s: Rpc, cwd: string, step: Step, name: string
   });
   return threadId;
 }
+// The thread's own approval, permissions, model and effort, as thread/resume reports them.
+export function nativeSettings(threadId: string, t: any) {
+  const profile = t.activePermissionProfile?.id;
+  return {
+    threadId,
+    approvalPolicy: t.approvalPolicy,
+    approvalsReviewer: t.approvalsReviewer,
+    ...(typeof profile === 'string' ? { permissions: profile } : { sandboxPolicy: t.sandbox }),
+    model: t.model,
+    effort: t.reasoningEffort ?? undefined,
+    serviceTier: t.serviceTier ?? null,
+  };
+}
+// Put a session's own settings back, also after a Hub process was lost during its turn.
+export async function restoreSettings(s: Rpc, native: Record<string, unknown>) {
+  await s.call('thread/resume', { threadId: native.threadId, excludeTurns: true }).catch((e: unknown) => {
+    if (!(e instanceof Error && e.message === 'active writer')) throw e;
+  });
+  await s.call('thread/settings/update', native);
+}
 export async function runCodex(r: Request): Promise<Turn> {
+  let restore: ReturnType<typeof nativeSettings> | undefined;
   let completed: any,
     report = '',
     total: Usage | null = null,
@@ -164,19 +185,28 @@ export async function runCodex(r: Request): Promise<Turn> {
       );
     else {
       const id = uuid(r.parent.id);
-      const t = await s.call(r.mode === 'fork' ? 'thread/fork' : 'thread/resume', {
-        threadId: id,
-        cwd: r.tree,
-        model: r.step.model,
-        modelProvider: 'openai',
-        serviceTier: 'default',
-        sandbox: 'read-only',
-        approvalPolicy: 'on-request',
-        config: { web_search: r.web ? 'cached' : 'disabled' },
-      });
+      // Turn settings stay on a thread for later turns. A resumed thread keeps its own model and
+      // permissions, read here and restored after the Hub's turn. A fork is a new read-only thread.
+      const fork = r.mode === 'fork';
+      const t = await s.call(
+        fork ? 'thread/fork' : 'thread/resume',
+        fork
+          ? {
+              threadId: id,
+              cwd: r.tree,
+              model: r.step.model,
+              modelProvider: 'openai',
+              serviceTier: 'default',
+              sandbox: 'read-only',
+              approvalPolicy: 'on-request',
+              config: { web_search: r.web ? 'cached' : 'disabled' },
+            }
+          : { threadId: id, excludeTurns: true, config: { web_search: r.web ? 'cached' : 'disabled' } },
+      );
       threadId = uuid(t.thread.id);
-      if (!same(t.cwd, r.tree) || t.model !== r.step.model || (r.mode === 'resume') !== (id === threadId))
+      if (!same(t.cwd, r.tree) || t.model !== r.step.model || !fork !== (id === threadId))
         throw Error('Codex resume mismatch');
+      if (!fork) restore = (r.native as typeof restore) ?? nativeSettings(threadId, t);
     }
     r.signal.throwIfAborted();
     const sandboxPolicy =
@@ -192,6 +222,7 @@ export async function runCodex(r: Request): Promise<Turn> {
     const out = await s.call('turn/start', {
       threadId,
       input: content(r.prompt),
+      ...(r.key ? { clientUserMessageId: r.key } : {}),
       effort: r.step.effort,
       model: r.step.model,
       serviceTier: 'default',
@@ -211,6 +242,10 @@ export async function runCodex(r: Request): Promise<Turn> {
   } catch (e) {
     failure = e instanceof Error ? e.message : 'Codex failed';
   } finally {
+    if (restore && turnId)
+      await s.call('thread/settings/update', restore).catch(() => {
+        failure ||= 'Codex session settings could not be restored after the turn';
+      });
     s.close();
   }
   return {

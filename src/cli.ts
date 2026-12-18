@@ -340,7 +340,7 @@ async function main() {
       s.record(g, 'operator-reconciliation', { note: redact(note), observed: inspected.reason, confirmed: inspected.ended });
       g.owner = null;
       g.pid = null;
-      release(s, g, inspected.usage);
+      release(s, g, inspected.usage, 'unstarted' in inspected && inspected.unstarted === true);
       return view(g);
     });
   }

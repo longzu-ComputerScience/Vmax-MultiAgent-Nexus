@@ -313,6 +313,10 @@ export type Request = {
   mode: 'new' | 'resume' | 'fork';
   parent?: Session;
   prompt: string;
+  // Stored as the user message's client id, so a lost turn is found again and never repeated.
+  key?: string;
+  // Codex: the resumed session's own settings, put back after the turn.
+  native?: Record<string, unknown>;
   tools: string[];
   web: boolean;
   cap: number;

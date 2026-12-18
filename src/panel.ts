@@ -12,7 +12,10 @@ import {
   enqueue,
   panelOwner,
   readThread,
+  nativeSettings,
   recentTurns,
+  restoreSettings,
+  runCodex,
   same,
   server,
   type Rpc,
@@ -30,6 +33,9 @@ export type Delivery = {
   session: string;
   created: number;
   expires: number;
+  // Codex: the Hub ran the turn itself in the session while no window held it.
+  owner?: boolean;
+  native?: Record<string, unknown>;
 };
 export function binding(s: Store, project: string, provider: Provider) {
   return s.db.prepare('SELECT * FROM bindings WHERE project=? AND provider=?').get(project, provider);
@@ -89,7 +95,11 @@ export function adopt(step: Step, row: { model: unknown; effort?: unknown }): St
   };
 }
 export type Wait = { state: 'WAITING_SESSION'; reason: string; undelivered?: boolean };
+// Owner mode reads its turn back from the thread, so runCodex's own usage is not used.
+const none: Usage = { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 };
 const wait = (reason: string, undelivered = false): Wait => ({ state: 'WAITING_SESSION', reason, undelivered });
+// Codex marks a turn whose process ended as interrupted but leaves completedAt empty.
+const finished = (turn: any) => turn.completedAt != null || (typeof turn.status === 'string' && turn.status !== 'inProgress');
 const findTurn = (t: any, key: string) =>
   t.turns.find((v: any) => v.items.some((i: any) => i.type === 'userMessage' && i.clientId === key));
 async function queued(s: Rpc, d: Delivery) {
@@ -132,7 +142,10 @@ function stopShells(d: Delivery) {
 }
 // Ask the native session to stop this delivery and report what is actually true. Zero inference.
 // "ended" is only returned when no turn, queue item or shell of this delivery can still run.
-export async function settle(s: Store, g: Goal): Promise<{ ended: boolean; reason: string; usage?: Usage | null }> {
+export async function settle(
+  s: Store,
+  g: Goal,
+): Promise<{ ended: boolean; reason: string; usage?: Usage | null; unstarted?: boolean }> {
   const d = g.p.delivery!,
     cwd = g.p.checkout ? g.repo : treePath(s.home, g.p.key);
   if (d.provider === 'claude') {
@@ -154,20 +167,21 @@ export async function settle(s: Store, g: Goal): Promise<{ ended: boolean; reaso
     const t = await readThread(rpc, d.session, cwd);
     const turn = findTurn(t, d.key);
     if (!turn)
-      return item || Date.now() > d.expires + 15000
-        ? { ended: true, reason: 'removed before it started' }
+      return item || d.owner || Date.now() > d.expires + 15000
+        ? { ended: true, reason: 'removed before it started', unstarted: true }
         : { ended: false, reason: 'waiting for the Codex queue' };
-    if (turn.completedAt != null)
+    if (finished(turn))
       return { ended: true, reason: 'confirmed stopped', usage: codexCounters(t, turn.id).usage };
     // Only the window that owns the thread can stop it. When no window does, nothing is running.
     if ((await panelOwner(rpc, d.session)) === 'closed')
       return { ended: true, reason: 'Codex window closed during the turn', usage: codexCounters(t, turn.id).usage };
+    if (d.owner) return { ended: false, reason: 'the Hub is stopping its turn in the Codex session' };
     return { ended: false, reason: 'Codex is still working. Press Stop in the Codex panel, the Hub continues by itself' };
   } finally {
     rpc.close();
   }
 }
-async function observe(s: Store, g: Goal, r: Request, d: Delivery, rpc?: Rpc): Promise<Turn | Wait> {
+async function observe(s: Store, g: Goal, r: Request, d: Delivery, rpc?: Rpc, restored = false): Promise<Turn | Wait> {
   const session = d.session;
   let missing = 0,
     last = '';
@@ -192,8 +206,12 @@ async function observe(s: Store, g: Goal, r: Request, d: Delivery, rpc?: Rpc): P
         turn = findTurn(t, d.key);
       if (turn) {
         progress('started', turn.items.length);
+        // A lost Hub process left the session with the Hub's turn settings. Put its own back first.
+        let unrestored = false;
+        if (d.owner && d.native && !restored)
+          await restoreSettings(rpc, d.native).catch(() => (unrestored = true));
         // The user may add to this turn or start the next one. The Hub reads only its own turn.
-        if (turn.completedAt != null) {
+        if (finished(turn)) {
           const items: Record<string, number> = Object.create(null);
           let report = '';
           for (const i of turn.items) {
@@ -205,9 +223,28 @@ async function observe(s: Store, g: Goal, r: Request, d: Delivery, rpc?: Rpc): P
             items,
             report,
             ...codexCounters(t, turn.id),
-            failure: turn.status !== 'completed' ? 'native turn ' + turn.status : undefined,
+            failure: unrestored
+              ? 'the Codex session settings could not be restored after a lost Hub process, check approval and permissions in the panel'
+              : turn.status !== 'completed'
+                ? 'native turn ' + turn.status
+                : undefined,
           };
         }
+        // In owner mode the turn ran in the Hub's own process, which has ended. Never run it again.
+        if (d.owner) {
+          return {
+            session,
+            items: {},
+            report: '',
+            ...codexCounters(t, turn.id),
+            failure:
+              'native turn stopped when the Hub process ended' +
+              (unrestored ? '. The session settings could not be restored, check approval and permissions in the panel' : ''),
+          };
+        }
+      } else if (d.owner) {
+        // The user message carries the delivery key. Without it no inference started.
+        return wait('the Hub could not start the turn in the Codex session', true);
       } else {
         const item = await queued(rpc, d);
         if (item) {
@@ -268,6 +305,8 @@ export async function panel(
 ) {
   const provider = r.step.runtime;
   let committing = false,
+    owner = false,
+    native: ReturnType<typeof nativeSettings> | undefined,
     step = r.step;
   let rpc: Rpc | undefined,
     d = g.p.delivery;
@@ -290,10 +329,27 @@ export async function panel(
       if (snapshot.state !== 'READY') return snapshot;
       if (rpc) {
         const t = await readThread(rpc, session, r.tree);
-        if (t.turns.length && t.turns.at(-1).completedAt == null)
+        if (t.turns.length && !finished(t.turns.at(-1)))
           return wait('Codex busy or incomplete turn');
-        if ((await panelOwner(rpc, session)) !== 'open')
-          return wait('open the bound Codex session in VS Code');
+        // Codex 0.179 starts a queued message only from the window that holds the session, and
+        // a window starts only its own messages. So the Hub runs the turn itself, in the same
+        // session, when no window holds it. A window that holds it is waited for, never bypassed.
+        if ((await rpc.call('thread/queue/list', { threadId: session })).data.length)
+          return wait('the Codex session has queued messages');
+        // Read the session's own settings before the turn. They are stored with the delivery so
+        // that even a lost Hub process can put them back.
+        try {
+          native = nativeSettings(session, await rpc.call('thread/resume', { threadId: session, excludeTurns: true }));
+        } catch (e) {
+          if (!(e instanceof Error && e.message === 'active writer')) throw e;
+          return wait(
+            'a VS Code window holds this Codex session. Close that window, or wait until it no longer holds the session. The Hub then runs the task in the same session and it appears in its history',
+          );
+        }
+        // The resume above holds the thread on this connection. Release it for the turn.
+        rpc.close();
+        rpc = undefined;
+        owner = true;
         const row = codexRows(r.tree).find((v) => v.session === session);
         if (!row) return wait('workspace or Codex session metadata missing');
         const issue = compatible(row, r.step);
@@ -320,6 +376,7 @@ export async function panel(
         expires: Math.min(created + 45000, r.deadline),
         key: randomUUID(),
         nonce: randomUUID(),
+        ...(owner ? { owner, native } : {}),
       };
       const text = '[VMax ' + delivery.key + ']\n' + r.prompt;
       r.signal.throwIfAborted();
@@ -329,7 +386,9 @@ export async function panel(
       dispatch(delivery, own ? { ...step, effort: 'session' as Step['effort'] } : step);
       d = delivery;
       if (Date.now() >= d.expires) throw Error('delivery expired before enqueue');
-      if (rpc) await enqueue(rpc, session, text, d.key);
+      if (owner)
+        await runCodex({ ...r, step, prompt: text, key: d.key, native, mode: 'resume', parent: { id: session, usage: none, step } });
+      else if (provider === 'codex') await enqueue(rpc!, session, text, d.key);
       else
         mailbox(s.home).send({
           ...d,
@@ -346,7 +405,8 @@ export async function panel(
           web: r.web,
         });
     }
-    const result = await observe(s, g, r, d, rpc);
+    if (provider === 'codex' && !rpc) rpc = await server(s.home);
+    const result = await observe(s, g, r, d, rpc, owner);
     if (!('state' in result)) record(result);
     return result;
   } catch (e) {

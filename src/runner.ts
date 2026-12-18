@@ -103,15 +103,17 @@ async function stopping(s: Store, g: Goal, owner: string, confirm = settle) {
       s.save(live, live.reason === result.reason ? undefined : { state: 'STOPPING', reason: result.reason });
       return;
     }
-    release(s, live, result.usage);
+    release(s, live, result.usage, result.unstarted);
   });
 }
 // Drop a delivery that can no longer run and move on to the state requested earlier.
-export function release(s: Store, g: Goal, usage?: unknown) {
+export function release(s: Store, g: Goal, usage?: unknown, unstarted = false) {
   const d = g.p.delivery!;
   s.db
-    .prepare("UPDATE runs SET state=CASE state WHEN 'RUNNING' THEN 'INTERRUPTED' ELSE state END,ended=coalesce(ended,?),usage=coalesce(usage,?) WHERE id=?")
-    .run(Date.now(), usage ? JSON.stringify(usage) : null, d.attempt);
+    .prepare("UPDATE runs SET state=CASE WHEN ? THEN 'REFUSED' WHEN state='RUNNING' THEN 'INTERRUPTED' ELSE state END,ended=coalesce(ended,?),usage=coalesce(usage,?) WHERE id=?")
+    .run(unstarted ? 1 : 0, Date.now(), usage ? JSON.stringify(usage) : null, d.attempt);
+  // Nothing reached the model, so the call returns to the budget.
+  if (unstarted && g.p.calls > 0) g.p.calls--;
   if (d.provider === 'claude')
     try {
       mailbox(s.home).finish(d.key);
