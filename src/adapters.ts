@@ -1,12 +1,18 @@
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, dirname, delimiter } from 'node:path';
+import { join, dirname, delimiter, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createInterface } from 'node:readline';
 import { z } from 'zod';
 import { inside, redact, type Step } from './policy.ts';
 
+// Where headless Claude renders previews. The sandboxed shell may write to the temporary folder,
+// but Claude's own Read and Write tools only get this one folder of it, so it can look at what it rendered.
+export function scratch(tree: string) {
+  return join(tmpdir(), 'vmax-' + createHash('sha256').update(resolve(tree).toLowerCase()).digest('hex').slice(0, 12));
+}
 // Build from scratch. In particular, no inherited API keys, proxies, NODE_OPTIONS,
 // alternate model endpoints, CODEX_HOME, Git variables or runtime overrides.
 export function cleanEnv(tools: string[] = []) {

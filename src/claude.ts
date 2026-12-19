@@ -1,12 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { z } from 'zod';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { homedir } from 'node:os';
 import { shellHook } from './claude-shell.ts';
 import { models } from './contracts.ts';
 import {
   cleanEnv,
   discover,
+  scratch,
   stream,
   usageSchema,
   type Request,
@@ -138,6 +140,12 @@ export function sources(tree: string) {
     ? ''
     : 'project';
 }
+// A permission rule path: ~/ for the home folder, // for an absolute path.
+function rule(dir: string) {
+  const rel = relative(homedir(), dir);
+  if (rel && !rel.startsWith('..') && !/^[a-z]:/i.test(rel)) return '~/' + rel.replaceAll('\\', '/');
+  return '//' + dir.replace(/^([a-z]):/i, (_, d: string) => d.toLowerCase()).replaceAll('\\', '/').replace(/^\/+/, '');
+}
 export function profile(step: Step, web: boolean, tree: string, tools: string[] = []) {
   if (!models.claude.includes(step.model)) throw Error('unsupported subscription model');
   const env = { ...cleanEnv(tools), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
@@ -174,6 +182,7 @@ export function profile(step: Step, web: boolean, tree: string, tools: string[] 
     '--allowedTools',
     [
       ...local.map((t) => t + '(./**)'),
+      ...(writes ? ['Read', 'Edit', 'Write'] : ['Read']).map((t) => t + '(' + rule(scratch(tree)) + '/**)'),
       'Read(~/.agents/skills/**)',
       'Read(~/.claude/skills/**)',
       'Skill',
@@ -286,6 +295,8 @@ export async function inferenceClaude(bin: string, r: Request): Promise<Turn> {
     rate = false;
   const items: Record<string, number> = Object.create(null);
   const result: Turn = { usage: null, total: null, report, items };
+  const previews = scratch(r.tree);
+  mkdirSync(previews, { recursive: true });
   const error = await stream(bin, args, p.env, r.tree, r.prompt, r.signal, r.deadline - Date.now(), (e) => {
     if (ended || e.type === 'error' || (e.error && e.type !== 'result')) throw Error();
     if (e.type === 'system' && e.subtype === 'init') {
@@ -317,7 +328,7 @@ export async function inferenceClaude(bin: string, r: Request): Promise<Turn> {
       report = redact(z.string().parse(e.result));
       ended = true;
     }
-  }, false, r.spawned);
+  }, false, r.spawned).finally(() => rmSync(previews, { recursive: true, force: true }));
   // Claude print results are per invocation. Maintain a separate session sum.
   if (result.usage) {
     const total = { ...result.usage };

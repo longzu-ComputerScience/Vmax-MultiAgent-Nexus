@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { quota, cleanEnv, codexArgs, weighted, account, readable } from '../dist/adapters.js';
+import { quota, cleanEnv, codexArgs, weighted, account, readable, scratch } from '../dist/adapters.js';
 import { checkRate, decideClaude, profile } from '../dist/claude.js';
 import { rewrite } from '../dist/claude-shell.js';
 import { failures } from '../dist/checks.js';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir } from 'node:os';
 test('billing: missing auth, extra credits, unknown windows, overage, provider overrides', () => {
   const a = { account: { type: 'chatgpt', planType: 'team' } };
   const window = { usedPercent: 2, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 3600 };
@@ -91,6 +91,10 @@ test('Claude gate requires matching subscription and zero API usage, no MCP, she
   assert.ok(p.tools.includes('Bash') && p.tools.includes('WebSearch'));
   const allowed = value(p, '--allowedTools');
   assert.ok(allowed.includes('Read(./**)') && allowed.includes('Edit(./**)'));
+  // Previews rendered by the sandboxed shell go to one folder that Claude can also open.
+  const previews = '~/' + scratch(tree).slice(homedir().length + 1).replaceAll('\\', '/') + '/**';
+  for (const t of ['Read', 'Edit', 'Write']) assert.ok(allowed.split(',').includes(t + '(' + previews + ')'), t);
+  assert.ok(!allowed.split(',').some((r) => /^(Read|Write|Edit)\(~\/AppData\/Local\/Temp\/\*\*\)$/.test(r)));
   // Never pre-approved. If the hook is missing the call is denied, not run on the host.
   assert.doesNotMatch(allowed, /Bash/);
   const hook = JSON.parse(value(p, '--settings')).hooks.PreToolUse[0];
@@ -106,6 +110,8 @@ test('Claude gate requires matching subscription and zero API usage, no MCP, she
   const readonly = JSON.parse(value(review, '--settings')).hooks.PreToolUse[0].hooks[0].command.split(' ').at(-1);
   assert.equal(JSON.parse(Buffer.from(readonly, 'base64url')).readOnly, true);
   assert.ok(!review.tools.includes('Edit'));
+  const reviewAllowed = value(review, '--allowedTools').split(',');
+  assert.ok(reviewAllowed.includes('Read(' + previews + ')') && !reviewAllowed.includes('Write(' + previews + ')'));
   // Project settings could add Bash rules, hooks or another endpoint.
   mkdirSync(join(tree, '.claude'));
   writeFileSync(join(tree, '.claude', 'settings.json'), '{"permissions":{"allow":["Bash"]}}');
@@ -273,4 +279,19 @@ test('an unreadable account check is read again, then blocks, and stops at once 
   setTimeout(() => stop.abort(), 20);
   await assert.rejects(pending);
   assert.equal(n, 1);
+});
+test('headless Claude is told where its previews go, a panel keeps its own temp folder', async () => {
+  const { initial, prompt } = await import('../dist/workflow.js');
+  const { parseBrief } = await import('../dist/contracts.js');
+  const { authorize } = await import('../dist/policy.js');
+  const b = parseBrief({ objective: 'make the deck', runtime: 'claude', acceptance: { commands: ['run'] }, files: ['deck.html'] });
+  const rights = authorize({}, { native: true, write: ['deck.html'], checks: { run: { argv: ['node', 'check.mjs'] } } }, b);
+  const tree = join(tmpdir(), 'vmax-tree-for-prompt');
+  const headless = prompt(b, initial(rights, 'case'), false, tree);
+  assert.ok(headless.includes(scratch(tree)));
+  assert.match(headless, /^make the deck\n/);
+  const panel = prompt(b, initial(rights, 'case'), true, tree);
+  assert.ok(!panel.includes(scratch(tree)) && panel.includes('system temp folder'));
+  assert.notEqual(scratch(tree), scratch(tree + '2'));
+  assert.equal(scratch(tree), scratch(tree.toUpperCase()));
 });

@@ -1,5 +1,5 @@
 import type { Brief, Role } from './contracts.ts';
-import type { Session } from './adapters.ts';
+import { type Session, scratch } from './adapters.ts';
 import { type Rights, hash } from './policy.ts';
 import type { Candidate } from './workspace.ts';
 import { validPass, meets, type Verification } from './gate.ts';
@@ -86,7 +86,7 @@ export function next(p: Progress): Outcome {
 function scope(layers: string[][]) {
   return [...new Set(layers.filter((l) => l.join() !== '**').map((l) => l.join(', ')))].join(' AND ') || '**';
 }
-export function prompt(b: Brief, p: Progress, panel = false) {
+export function prompt(b: Brief, p: Progress, panel = false, tree = '') {
   const step = stepOf(p),
     role = step.role;
   const resume = !!p.sessions[p.index] || !!p.panels?.[p.index];
@@ -102,7 +102,11 @@ export function prompt(b: Brief, p: Progress, panel = false) {
     : [
         b.objective,
         step.instruction,
-        'Work only in this directory and follow its project instructions. Scratch files such as rendered previews may go in the system temp folder. No credentials, other directories, delegation, commits or other Git ref/index changes, package installs, uploads, deployment or external actions.',
+        'Work only in this directory and follow its project instructions. ' +
+          (step.runtime === 'claude' && !panel && tree
+            ? 'Put scratch files such as rendered previews in ' + scratch(tree) + ', where you can view them; it is emptied after the turn.'
+            : 'Scratch files such as rendered previews may go in the system temp folder.') +
+          ' No credentials, other directories, delegation, commits or other Git ref/index changes, package installs, uploads, deployment or external actions.',
         p.rights.web ? 'Public web research allowed. Never send private data.' : 'No external research.',
         role === 'implement'
           ? 'Edit files directly. Writable: ' +

@@ -350,7 +350,7 @@ export async function run(
       p.surface = isPanel ? 'panel' : 'headless';
       const parent = role === 'review' ? undefined : p.sessions[p.index];
       const mode = isPanel ? 'panel' : parent ? (p.fork ? 'fork' : 'resume') : 'new';
-      const input = prompt(b, p, isPanel);
+      const input = prompt(b, p, isPanel, tree);
       attempt = p.delivery?.attempt ?? randomId();
       const dir = join(root, attempt);
       if (!p.delivery) mkdirSync(dir);
