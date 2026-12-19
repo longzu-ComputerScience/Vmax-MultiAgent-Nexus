@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-19",
+  "question": "Why did Claude through the Hub lose 12/12 blind votes to direct Claude on h5?",
+  "prompt": "The Hub passes the user request verbatim (identical first paragraph in both transcripts) and appends scope, check and report lines.",
+  "finding": {
+    "direct": "claude.1 and claude.2 each rendered the slides and read 13 to 16 screenshots",
+    "hub1": "hub-claude.1 (b7f6cfb) rendered nothing and read no image",
+    "hub2": "hub-claude.2 (c86f5aa) rendered 8 slides to the temp folder as the prompt allowed; all 4 Read calls on those PNGs and one Write in temp were denied because Read/Write were allowed only in ./**. It then measured DOM boxes instead. The earlier handoff claim that this run looked at 12 images was wrong.",
+    "judges": "complaints on hub runs: overlapping chart labels, an empty slide, refunds not subtracted, a missing month"
+  },
+  "fix": "65c0528: one preview folder per tree under the temp folder, named in the prompt, Read (and Write/Edit when writing) allowed there only, emptied after the turn",
+  "liveCheck": "claude-haiku-5-5 with the Hub profile: sandboxed Bash wrote a PNG there, Read returned the image, Write succeeded, Read outside stayed denied",
+  "notRun": "A new h5 hub-claude run and blind judging. Claude weekly usage was 82%, above the Hub cap of 80%, until the reset on 2026-12-22 23:00 local. Command: node bench/run.mjs h5-evidence-report hub-claude 3, then node bench/judge.mjs h5-evidence-report claude.1 hub-claude.3",
+  "minimalPromptAblation": "not run; the measured gap is explained by the denied previews, not by prompt length. Run it only if the fixed arm still loses."
+}

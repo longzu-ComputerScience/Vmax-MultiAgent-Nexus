@@ -1,6 +1,9 @@
 {
   "date": "2026-12-19",
-  "versions": { "extension": "openai.chatgpt 26.1215.40051", "cli": "codex-cli 0.179.0-alpha.5.1" },
+  "versions": {
+    "extension": "openai.chatgpt 26.1215.40051",
+    "cli": "codex-cli 0.179.0-alpha.5.1"
+  },
   "probe": "poc/native/codex-queue-probe.mjs on test thread 01a27d5a in a separate profile",
   "observed": {
     "queueSharedAcrossProcesses": "item added by process B is listed by owner A (queue_1.sqlite under CODEX_HOME)",
@@ -11,7 +14,8 @@
     "webview": "the panel calls thread/queue/start only for its own follow-ups (installed webview code, async/885943 chunk); the URI ?prompt= parameter only prefills a new chat, max 160 chars",
     "windowHolds": "a VS Code window keeps the thread after the panel moves to another chat or closes (probed after 7 min)",
     "turnSettingsPersist": "turn/start approvalPolicy, sandboxPolicy and model apply to later turns (protocol docs); verified in thread_settings_applied events",
-    "interruptedTurn": "a turn whose process ended reads as status interrupted with completedAt null"
+    "interruptedTurn": "a turn whose process ended reads as status interrupted with completedAt null",
+    "windowHoldsSession": "probe every 5 min with thread/resume: active writer at 03:06, 03:11, 03:16, 03:21 and, after about 6 h of machine sleep, at 09:16 and 09:21. A window that opened the chat does not release it while it stays open"
   },
   "liveHubRuns": {
     "heldByWindow": "goal 35a77e534b974e50 waited with calls 0, no inference",
@@ -20,5 +24,8 @@
     "lostRunner": "goal 2a9b40303289463f: runner killed mid-turn, BLOCKED 'native turn interrupted', not rerun, approval restored to on-request",
     "notReproduced": "goal 35a77e534b974e50 earlier: one owner-mode turn made no progress for 4 min after task_started, cancelled; a direct runCodex on the same thread completed in 6 s and the next Hub goal in 20 s"
   },
-  "evidence": ["evidence/panel/codex-owner-history.png", "evidence/panel/codex-owner-continue.png"]
+  "evidence": [
+    "evidence/panel/codex-owner-history.png",
+    "evidence/panel/codex-owner-continue.png"
+  ]
 }
