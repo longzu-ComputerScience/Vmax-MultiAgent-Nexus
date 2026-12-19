@@ -82,7 +82,8 @@ test('Codex Full access, writes during research, unknown permissions, effort and
   assert.equal(adopt(step, other).model, step.model);
   assert.ok(compatible({ ...other, approval: 'never' }, loose));
   // A model outside the subscription list is refused even when the session keeps its own choice.
-  assert.match(compatible({ ...other, model: 'gpt-6.3-astra' }, loose), /sends only to/);
+  assert.match(compatible({ ...other, model: 'gpt-6.2-astra' }, loose), /sends only to/);
+  assert.equal(compatible({ ...other, model: 'gpt-6.3-astra' }, loose), undefined);
 });
 function granted() {
   const f = fixture();

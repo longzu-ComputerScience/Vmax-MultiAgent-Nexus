@@ -9,8 +9,10 @@ export type Role = (typeof roles)[number];
 export type Provider = z.infer<typeof provider>;
 const effort = z.enum(['low', 'medium', 'high', 'xhigh']);
 // Included in the subscriptions without usage credits. Fable can bill to credits, so it is absent.
+// gpt-6.3-astra: included usage on ChatGPT Business seats (help.openai.com article 12003714, read
+// 2026-12-19), default in this account's model/list, needs codex-cli 0.177.1 or later.
 export const models: Record<Provider, string[]> = {
-  codex: ['gpt-6.2-sol', 'gpt-6-luna'],
+  codex: ['gpt-6.2-sol', 'gpt-6-luna', 'gpt-6.3-astra'],
   claude: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'],
 };
 const profile = { runtime: provider.optional(), model: name.optional(), effort: effort.optional() };
