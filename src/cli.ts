@@ -163,7 +163,7 @@ function guide(s: Store) {
       acceptance: { criteria: 'behaviour that must hold', commands: ['named check from the project'] },
     },
     routing:
-      'Stop at the first that fits: answer yourself, status, goal amend for follow-up work, one agent for the whole task (default, also long work), steps only when the user asks or the first result decides the second. Agent: user choice, then who holds the context, then quota. Judge the report yourself. review:true only for hard to undo work that the checks do not cover.',
+      'Stop at the first that fits: answer yourself, status, goal amend for follow-up work, one agent for the whole task (default, also long work), steps only when the split adds value: the user asks, or the first result decides the second. Agent: the one the user names; else codex for plan, code and test work it can do at lower total cost; claude for whole research, writing, design, slides and document work. Weigh total time, reusable context and rework risk. Quota never outranks quality fit: switch only near 80% used or when both fit equally, and say so. Judge the report yourself. review:true only for hard to undo work that the checks do not cover.',
     register: 'project detect --repo ABS proposes a policy and the questions to ask. Then project add P --repo ABS --policy-file ABS.json.',
     follow:
       'status, goal report G [--full], goal events G --since N, inbox --since N, wait G --timeout 1. Never ask an agent for progress.',

@@ -80,7 +80,10 @@ Lệnh thêm hai biến `CLAUDE_CODE_PLUGIN_DIRS` và `VMAX_BRIDGE_DIR` vào cà
 - Phiên đang mở giữ nguyên model và effort bạn đã chọn.
 - Chọn phiên: `session list P`, `session bind P ID --provider claude`. Tạo mới: `session new P --provider codex`. Không mở cùng một phiên Claude ở hai cửa sổ.
 - Hủy việc: trạng thái `STOPPING` nghĩa là lượt trong VS Code có thể chưa dừng. Claude thường dừng trong vài giây. Với Codex, bấm Stop trong panel.
-- Giới hạn đã biết (19/12): với extension Codex 26.1215 (codex-cli 0.179), panel đang mở hiện đúng phiên nhưng không nhận lượt Hub xếp vào hàng đợi của phiên. Hub thấy điều này, gỡ lượt khỏi hàng đợi, không tính lượt gọi và chờ ở `WAITING_SESSION`. Khi gặp, giao cho Codex chạy nền (`panel: false`) hoặc dùng panel Claude. Bản 26.1212 trước đó nhận lượt bình thường.
+- Phiên Codex với extension 26.1215 (codex-cli 0.179): chỉ cửa sổ đang giữ phiên mới chạy được hàng đợi của phiên đó, và panel chỉ chạy tin nhắn do chính người dùng gõ. Vì vậy Hub làm như sau:
+  - Không cửa sổ nào giữ phiên: Hub chạy lượt ngay trong phiên đó, với model, quyền và lịch sử của phiên. Xong thì trả quyền và model về như cũ. Lượt nằm trong lịch sử, người dùng mở phiên là thấy và nhắn tiếp được.
+  - Một cửa sổ VS Code đã mở phiên: cửa sổ giữ phiên cho tới khi đóng (đã thử 20 phút và qua 6 giờ máy ngủ). Hub chờ ở `WAITING_SESSION` và không tính lượt gọi. Đóng cửa sổ đó, hoặc giao cho Codex chạy nền (`panel: false`), hoặc dùng panel Claude.
+  - Trong lúc Hub chạy, panel mở phiên đó chỉ thấy ảnh chụp kèm nút Retry. Bấm Retry sau khi Hub xong thì thấy đủ lượt.
 
 ## Nâng cấp và quay lại bản cũ
 

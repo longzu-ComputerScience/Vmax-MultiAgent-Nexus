@@ -128,8 +128,13 @@ export async function sessions(
     } else {
       const before = Date.now();
       await open(cwd, 'vscode://anthropic.claude-code/open', profile);
+      // The extension focuses an empty tab that is already open instead of making another one.
+      // Use that tab only when it is the one empty, unbound Claude session in this folder.
+      const bound = (id: string) => !!s.db.prepare('SELECT 1 FROM bindings WHERE session=?').get(id);
       for (let i = 0; i < 10; i++) {
-        const fresh = claudeRows(s.home, cwd).filter((row) => row.started >= before && row.turns === 0);
+        const empty = claudeRows(s.home, cwd).filter((row) => row.turns === 0);
+        const made = empty.filter((row) => row.started >= before);
+        const fresh = made.length || i < 3 ? made : empty.filter((row) => !bound(row.session));
         if (fresh.length > 1) break;
         if (fresh.length === 1) {
           selected = uuid(fresh[0].session);

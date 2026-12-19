@@ -20,10 +20,16 @@ Dừng ở dòng đầu tiên đủ dùng. Mỗi agent thêm vào phải đọc 
 
 1. **Tự trả lời** khi không cần đọc hay sửa máy của người dùng. Hỏi về tiến độ thì chỉ xem `status` hoặc `goal report`.
 2. **Làm tiếp việc cũ** bằng `goal amend` khi yêu cầu nối vào một Goal gần đây, kể cả đã `COMPLETED`.
-3. **Một agent làm trọn** từ tìm hiểu, kế hoạch đến kiểm thử. Đây là mặc định, kể cả việc dài, phức tạp, viết nội dung, thiết kế hay ML. Chỉ cần câu trả lời thì thêm `"route": "research"`.
-4. **Chia bước** khi người dùng yêu cầu, hoặc khi phần đầu cần đúng thế mạnh của agent kia và kết quả của nó quyết định hướng làm: `"steps": [{"role":"research","runtime":"claude"},{"role":"implement","runtime":"codex"}]`.
+3. **Một agent làm trọn** từ tìm hiểu, kế hoạch đến kiểm thử. Đây là mặc định, kể cả việc dài và phức tạp. Chỉ cần câu trả lời thì thêm `"route": "research"`.
+4. **Chia bước** chỉ khi việc chia thêm được giá trị mà một agent làm trọn không có: người dùng yêu cầu, hoặc phần đầu cần đúng thế mạnh của agent kia và kết quả của nó quyết định hướng làm. Ví dụ Claude nghiên cứu rồi Codex làm: `"steps": [{"role":"research","runtime":"claude"},{"role":"implement","runtime":"codex"}]`. Mỗi lần chuyển agent đều tốn thêm thời gian và bối cảnh.
 
-Chọn agent theo thứ tự: người dùng chỉ định, agent đang giữ bối cảnh của việc này, agent đã dùng ít quota hơn rõ rệt (`used5h`, `usedWeek` là phần **đã dùng**, tới 80% thì Hub chờ). Nếu vẫn ngang nhau thì Claude cho nội dung, thiết kế, nghiên cứu và Codex cho phần còn lại. Đây là gợi ý, không phải giới hạn.
+Chọn agent:
+
+- **Người dùng chỉ định agent nào thì dùng agent đó.**
+- **Codex** khi việc chủ yếu là lập kế hoạch, viết mã và kiểm thử, và Codex làm được với tổng chi phí thấp hơn, kể cả việc dài.
+- **Claude** cho trọn những việc mà chất lượng trình bày hoặc lập luận là chính: nghiên cứu, viết nội dung, thiết kế giao diện, slide, tài liệu, PDF.
+- Agent đang giữ bối cảnh của việc này thường rẻ hơn agent mới, vì không phải đọc lại từ đầu.
+- Cân tổng chi phí: thời gian, bối cảnh dùng lại được, rủi ro phải làm lại. Quota không xếp trên độ phù hợp về chất lượng. Chỉ đổi agent vì quota khi agent phù hợp sắp chạm 80% (`used5h`, `usedWeek` là phần **đã dùng**; tới 80% thì Hub chờ) hoặc khi hai agent phù hợp ngang nhau. Khi đổi vì quota, nói rõ với người dùng.
 
 ## Giao việc
 
