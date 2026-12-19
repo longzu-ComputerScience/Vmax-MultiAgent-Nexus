@@ -10,7 +10,7 @@ Ngày 19/12/2026. Bàn giao 0.3 ở `git show 8cc0783:HANDOFF.md`.
 
 ## 0. Đợt P0, P1, P2 (19/12, sau `93e33f8`)
 
-Commit: `86374fb`, `65c0528`, `b58df3b`, `4e6ce84` và commit bàn giao. `npm test` 90/90. Bài kiểm tra vòng đời tiến trình Windows hỏng một lần trong 5 lần chạy rồi đạt ở cả 4 lần sau, nên được ghi là chập chờn do thời gian.
+Commit: `86374fb`, `65c0528`, `b58df3b`, `4e6ce84` và commit bàn giao. `npm test` 90/90 ở lần chạy cuối. Trong 10 lần chạy cả bộ, 2 lần có lỗi. Lần ghi được là bài vòng đời tiến trình Windows (`short lived CLI returns ... daemon crash adopts runner`). Chạy riêng bài đó đạt 3/3, 8 lần chạy cả bộ sau đều đạt. Chưa truy được nguyên nhân, nên ghi là lỗi mở.
 
 **P0, panel Codex.** Nguyên nhân gốc đã kiểm chứng trên codex-cli 0.179 (`evidence/codex-panel-0.179.json`, `poc/native/codex-queue-probe.mjs`):
 - Hàng đợi của phiên dùng chung giữa các tiến trình, nhưng server không tự chạy mục nào.
