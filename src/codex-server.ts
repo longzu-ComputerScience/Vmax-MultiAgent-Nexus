@@ -81,7 +81,7 @@ export async function server(
     });
   try {
     await call('initialize', {
-      clientInfo: { name: 'vmax-hub', version: '0.4.0' },
+      clientInfo: { name: 'vmax-hub', version: '0.5.0' },
       capabilities: { experimentalApi: true },
     });
     send({ method: 'initialized' });

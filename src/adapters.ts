@@ -279,7 +279,7 @@ export async function preflight(
       child.once('error', () => reject(failure));
       child.once('spawn', resolve);
     });
-    await read(1, 'initialize', { clientInfo: { name: 'vmax-hub', version: '0.4.0' } });
+    await read(1, 'initialize', { clientInfo: { name: 'vmax-hub', version: '0.5.0' } });
     send({ method: 'initialized' });
     const a = await read(2, 'account/read');
     const limits = a?.account?.type === 'chatgpt' ? await read(3, 'account/rateLimits/read') : null;

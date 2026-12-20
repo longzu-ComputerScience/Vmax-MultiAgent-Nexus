@@ -163,7 +163,9 @@ function guide(s: Store) {
       acceptance: { criteria: 'behaviour that must hold', commands: ['named check from the project'] },
     },
     routing:
-      'Stop at the first that fits: answer yourself, status, goal amend for follow-up work, one agent for the whole task (default, also long work), steps only when the split adds value: the user asks, or the first result decides the second. Agent: the one the user names; else codex for plan, code and test work it can do at lower total cost; claude for whole research, writing, design, slides and document work. Weigh total time, reusable context and rework risk. Quota never outranks quality fit: switch only near 80% used or when both fit equally, and say so. Judge the report yourself. review:true only for hard to undo work that the checks do not cover.',
+      'Answer yourself when the machine is not needed; status for progress; goal amend for follow-up work. Otherwise follow the user\'s choice, else pick one: 1 runtime codex (code, fixes, tests, also long work, when cheaper overall); 2 runtime claude (research, writing, design, slides, documents); 3 steps [{role:research,runtime:claude},{role:implement,runtime:codex}] when the work needs research first or results decide the next step. In 3 Claude decides whether Codex reports to you or back to Claude, and when the rounds end. Quota never outranks fit: switch only near 80% used or on a tie, and say so. No review by default; review:true only for hard to undo work the checks do not cover. You judge the final report.',
+    research:
+      'More research from Claude: goal amend G --research --note-file ABS.txt for a workflow 3 goal (also after COMPLETED). A workflow 1 goal waiting with "Codex asks for research:" needs a research goal to Claude, then approve ID --note-file with the answer.',
     register: 'project detect --repo ABS proposes a policy and the questions to ask. Then project add P --repo ABS --policy-file ABS.json.',
     follow:
       'status, goal report G [--full], goal events G --since N, inbox --since N, wait G --timeout 1. Never ask an agent for progress.',
@@ -365,7 +367,7 @@ async function main() {
       )
       .get();
     const daemon = wake ? await ensure(s) : { pid: await ping(s) };
-    if (cmd === 'guide') return { ...guide(s), version: '0.4.0' };
+    if (cmd === 'guide') return { ...guide(s), version: '0.5.0' };
     return id ? { ...view(s.goal(id)), daemon } : { goals: s.list().map(view), daemon };
   }
   let result;

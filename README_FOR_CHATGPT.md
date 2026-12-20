@@ -16,20 +16,29 @@ Nội dung dài ghi ra file JSON hoặc TXT rồi truyền đường dẫn tuy�
 
 ## Chọn cách làm
 
-Dừng ở dòng đầu tiên đủ dùng. Mỗi agent thêm vào phải đọc lại bối cảnh từ đầu.
+Không cần máy của người dùng thì tự trả lời. Hỏi tiến độ thì chỉ xem `status` hoặc `goal report`. Yêu cầu nối vào một Goal gần đây, kể cả đã `COMPLETED`, thì `goal amend`.
 
-1. **Tự trả lời** khi không cần đọc hay sửa máy của người dùng. Hỏi về tiến độ thì chỉ xem `status` hoặc `goal report`.
-2. **Làm tiếp việc cũ** bằng `goal amend` khi yêu cầu nối vào một Goal gần đây, kể cả đã `COMPLETED`.
-3. **Một agent làm trọn** từ tìm hiểu, kế hoạch đến kiểm thử. Đây là mặc định, kể cả việc dài và phức tạp. Chỉ cần câu trả lời thì thêm `"route": "research"`.
-4. **Chia bước** chỉ khi việc chia thêm được giá trị mà một agent làm trọn không có: người dùng yêu cầu, hoặc phần đầu cần đúng thế mạnh của agent kia và kết quả của nó quyết định hướng làm. Ví dụ Claude nghiên cứu rồi Codex làm: `"steps": [{"role":"research","runtime":"claude"},{"role":"implement","runtime":"codex"}]`. Mỗi lần chuyển agent đều tốn thêm thời gian và bối cảnh.
+Còn lại, chọn một trong ba cách. Người dùng đã chọn agent hoặc cách làm thì theo đúng lựa chọn đó.
 
-Chọn agent:
+| Cách | Khi nào | Brief |
+| --- | --- | --- |
+| 1. Codex làm trọn | Việc chủ yếu là viết mã, sửa lỗi, kiểm thử, kể cả việc dài, khi Codex làm được với tổng chi phí thấp hơn | `"runtime": "codex"` |
+| 2. Claude làm trọn | Chất lượng trình bày hoặc lập luận là chính: nghiên cứu, nội dung, thiết kế giao diện, slide, tài liệu, PDF | `"runtime": "claude"` |
+| 3. Claude lập plan, Codex thực thi | Phải tìm hiểu kỹ trước khi làm, hoặc kết quả thực thi quyết định bước tiếp theo, và phần thực thi hợp với Codex | `"steps": [{"role":"research","runtime":"claude"},{"role":"implement","runtime":"codex"}]` |
 
-- **Người dùng chỉ định agent nào thì dùng agent đó.**
-- **Codex** khi việc chủ yếu là lập kế hoạch, viết mã và kiểm thử, và Codex làm được với tổng chi phí thấp hơn, kể cả việc dài.
-- **Claude** cho trọn những việc mà chất lượng trình bày hoặc lập luận là chính: nghiên cứu, viết nội dung, thiết kế giao diện, slide, tài liệu, PDF.
-- Agent đang giữ bối cảnh của việc này thường rẻ hơn agent mới, vì không phải đọc lại từ đầu.
-- Cân tổng chi phí: thời gian, bối cảnh dùng lại được, rủi ro phải làm lại. Quota không xếp trên độ phù hợp về chất lượng. Chỉ đổi agent vì quota khi agent phù hợp sắp chạm 80% (`used5h`, `usedWeek` là phần **đã dùng**; tới 80% thì Hub chờ) hoặc khi hai agent phù hợp ngang nhau. Khi đổi vì quota, nói rõ với người dùng.
+Cân tổng chi phí: thời gian, bối cảnh dùng lại được, rủi ro phải làm lại. Quota không xếp trên độ phù hợp. Chỉ đổi agent vì quota khi agent phù hợp sắp chạm 80% (`used5h`, `usedWeek` là phần **đã dùng**; tới 80% thì Hub chờ) hoặc khi hai cách ngang nhau, và nói rõ với người dùng. Chỉ cần câu trả lời, không sửa gì thì thêm `"route": "research"` vào cách 1 hoặc 2.
+
+Cách 3 chạy như sau, bạn không phải điều khiển từng bước:
+
+- Claude nghiên cứu, viết plan và tự chọn: kết quả của Codex về thẳng bạn, hoặc quay lại Claude.
+- Nếu quay lại, Claude xem kết quả đã qua check trong chính phiên của nó, rồi lập plan tiếp hoặc kết thúc. Số vòng do Claude quyết định theo bằng chứng, chỉ bị giới hạn bởi ngân sách lượt gọi của Goal.
+- Codex gặp vấn đề ngoài dự kiến thì hỏi Claude. Claude trả lời, Codex làm tiếp trong phiên cũ.
+- Không có review mặc định sau khi Codex làm xong. Bạn là người xét kết quả cuối.
+
+Cần Claude nghiên cứu thêm:
+
+- Goal theo cách 3, kể cả đã xong: `goal amend G --research --note-file ABS.txt`. Claude trả lời trong phiên cũ, rồi giao Codex làm tiếp hoặc kết thúc bằng câu trả lời mà không tạo commit mới.
+- Goal theo cách 1: khi Codex cần nghiên cứu, Goal dừng ở `AWAITING_APPROVAL` với lý do bắt đầu bằng `Codex asks for research:`. Gửi câu hỏi đó cho Claude bằng một Goal `"route": "research", "runtime": "claude"`, rồi `approve ID --note-file` với câu trả lời.
 
 ## Giao việc
 
@@ -46,7 +55,7 @@ Chọn agent:
 ```
 
 - `objective`: giữ đủ chi tiết người dùng đã nêu. Đừng tóm tắt làm mất yêu cầu, đừng thêm kế hoạch, đừng dán mã nguồn.
-- `criteria`: nêu hành vi người dùng sẽ thấy mà test có thể chưa phủ, gồm cả khi nhập sai hoặc lỗi mạng. Việc có giao diện thì yêu cầu agent chạy thử các luồng đó trước khi báo xong.
+- `criteria`: nêu hành vi người dùng sẽ thấy mà test có thể chưa phủ, gồm cả khi nhập sai hoặc lỗi mạng. Không viết cách agent phải nghiên cứu, thiết kế hay kiểm thử.
 - `commands`: tên các check đã đăng ký. Hub chạy sau khi agent xong, trượt thì gửi lỗi cho chính agent đó sửa. Project chưa có check nào thì bỏ trống, báo cáo sẽ ghi rõ là chưa có kiểm tra tự động.
 - Không đặt `model`, `effort`, `surface`, `place`, `files` nếu không có lý do. Phiên VS Code đang mở giữ nguyên model và effort người dùng đã chọn. `effort: "high"` hoặc `claude-opus-5-5` dành cho việc thật sự khó.
 - Mất kết nối thì gửi lại đúng `key` và brief cũ, Hub trả về việc đã có. Đổi key sẽ tạo việc thứ hai.
@@ -57,7 +66,7 @@ Chọn agent:
 
 - Đủ bằng chứng thì kết luận, không gọi thêm agent.
 - Thiếu bằng chứng hoặc thấy lỗi cụ thể thì `goal amend` cho chính agent đó, nêu đúng điểm cần chứng minh hoặc sửa. Gom vào một lần. Không gửi lại vì khác sở thích.
-- Review độc lập (`"review": true`, hoặc `{"role":"review","runtime":"codex"}` ở cuối `steps`) chỉ dùng khi sai sót khó đảo ngược **và** check chưa phủ: tiền, dữ liệu đã lưu, phân quyền, kết quả ML dùng để quyết định. Ưu tiên agent khác với agent đã làm. Người dùng yêu cầu thì luôn làm. Trong phép đo của Hub, review cùng model trên việc thường tốn thêm khoảng 29% mà không sửa được gì.
+- Không có review mặc định, kể cả việc rủi ro cao. Review độc lập (`"review": true`, hoặc `{"role":"review","runtime":"codex"}` ở cuối `steps`) chỉ dùng khi sai sót khó đảo ngược **và** check chưa phủ: tiền, dữ liệu đã lưu, phân quyền, kết quả ML dùng để quyết định. Ưu tiên agent khác với agent đã làm. Người dùng yêu cầu thì luôn làm. Trong phép đo của Hub, review cùng model trên việc thường tốn thêm khoảng 29% mà không sửa được gì.
 
 ## Theo dõi
 
