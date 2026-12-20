@@ -39,7 +39,7 @@ test('false success receives bounded fixes then stagnates with no commit', async
   const { s, submit } = fixture();
   const id = submit();
   await drive(s, () => claim('wrong'));
-  assert.equal(s.goal(id).state, 'STAGNATED');
+  assert.equal(s.goal(id).state, 'STAGNATED', s.goal(id).reason);
   assert.equal(s.goal(id).p.commit, undefined);
   assert.deepEqual(roles(s), ['implement', 'implement']);
 });
@@ -48,7 +48,7 @@ test('10 virtual minutes waiting for external checkpoint create zero runs, termi
   const id = submit({ ...direct, job: { id: 'train1', timeoutSeconds: 900 } });
   const now = Date.now();
   for (let t = 0; t <= 600; t++) tick(s, () => assert.fail('waiting must not start runners'), now + t * 1000);
-  assert.equal(s.goal(id).state, 'WAITING_EXTERNAL');
+  assert.equal(s.goal(id).state, 'WAITING_EXTERNAL', s.goal(id).reason);
   assert.deepEqual(roles(s), []);
   s.checkpoint(id, 1, 'train1', 'COMPLETE', 'accuracy ready');
   assert.throws(() => s.checkpoint(id, 1, 'train1', 'RUNNING', 'restart'));
@@ -56,18 +56,18 @@ test('10 virtual minutes waiting for external checkpoint create zero runs, termi
     assert.match(input, /accuracy ready/);
     return claim();
   });
-  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.equal(s.goal(id).state, 'COMPLETED', s.goal(id).reason);
 });
 test('approval binds to local commit and revision, single consumption', async () => {
   const { s, submit } = fixture();
   const id = submit({ ...direct, policy: { approval: true } });
   await drive(s, () => claim());
-  assert.equal(s.goal(id).state, 'AWAITING_APPROVAL');
+  assert.equal(s.goal(id).state, 'AWAITING_APPROVAL', s.goal(id).reason);
   const approval = s.db.prepare('SELECT id FROM approvals').get().id;
   s.resolve(approval, true, 'approved locally');
   assert.throws(() => s.resolve(approval, true, ''));
   await drive(s, () => assert.fail('no new run'));
-  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.equal(s.goal(id).state, 'COMPLETED', s.goal(id).reason);
 });
 test('amend invalidates pending approval and sessions, pause/resume uses new brief', async () => {
   const { s, submit } = fixture();
@@ -85,7 +85,7 @@ test('amend invalidates pending approval and sessions, pause/resume uses new bri
     return claim();
   });
   assert.equal(s.goal(id).rev, 2);
-  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.equal(s.goal(id).state, 'COMPLETED', s.goal(id).reason);
   assert.equal(new Set(trials(s).map((r) => r.session)).size, 2);
 });
 test('changed global policy invalidates work before review', async () => {
@@ -95,7 +95,7 @@ test('changed global policy invalidates work before review', async () => {
     writeFileSync(join(s.home, 'policy.json'), '{"maxCalls":1}');
     return claim();
   });
-  assert.equal(s.goal(id).state, 'BLOCKED');
+  assert.equal(s.goal(id).state, 'BLOCKED', s.goal(id).reason);
   assert.deepEqual(roles(s), ['implement']);
 });
 
@@ -106,17 +106,17 @@ test('tampered evidence invalidates pending publication after approval', async (
   writeFileSync(trials(s)[0].evidence, '{}');
   s.resolve(s.db.prepare('SELECT id FROM approvals').get().id, true, '');
   await drive(s, () => assert.fail('no automatic retry'));
-  assert.equal(s.goal(id).state, 'BLOCKED');
+  assert.equal(s.goal(id).state, 'BLOCKED', s.goal(id).reason);
   assert.match(s.goal(id).reason, /corrupted evidence/);
 });
 test('a missing status line never discards finished work, a reviewer verdict is never guessed', async () => {
   const { s, submit } = fixture();
   const done = submit();
   await drive(s, () => ({ ...claim(), raw: 'Changed answer.txt. Submit to kaggle next.' }));
-  assert.equal(s.goal(done).state, 'COMPLETED');
+  assert.equal(s.goal(done).state, 'COMPLETED', s.goal(done).reason);
   const id = submit({ ...direct, review: true });
   await drive(s, (role) => (role === 'review' ? { raw: 'Looks fine overall.' } : claim()));
-  assert.equal(s.goal(id).state, 'AWAITING_APPROVAL');
+  assert.equal(s.goal(id).state, 'AWAITING_APPROVAL', s.goal(id).reason);
   assert.equal(s.goal(id).p.commit, undefined);
   assert.equal(parseReport('**VMAX: done**', 'implement').status, 'done');
   assert.equal(parseReport('text\n`VMAX: blocked`', 'research').status, 'blocked');
@@ -129,7 +129,7 @@ test('stale working tree is blocked before resume; changed revision gets clean c
   writeFileSync(join(treePath(s.home, id + '-v1'), 'answer.txt'), 'outside edit');
   s.control(id, 'resume');
   await drive(s, () => assert.fail('stale input'));
-  assert.equal(s.goal(id).state, 'BLOCKED');
+  assert.equal(s.goal(id).state, 'BLOCKED', s.goal(id).reason);
   assert.equal(trials(s).length, 0);
   assert.match(s.goal(id).reason, /stale worktree/);
 });
@@ -139,7 +139,7 @@ test('approval denial cancels; outdated decision cannot release another goal', a
   await drive(s, () => claim());
   const approval = s.db.prepare('SELECT id FROM approvals').get().id;
   s.resolve(approval, false, 'declined');
-  assert.equal(s.goal(id).state, 'CANCELLED');
+  assert.equal(s.goal(id).state, 'CANCELLED', s.goal(id).reason);
   assert.throws(() => s.resolve(approval, true, ''));
 });
 test('failed or expired external job blocks before any inference', () => {
@@ -148,8 +148,8 @@ test('failed or expired external job blocks before any inference', () => {
   const b = submit({ ...direct, job: { id: 'b', timeoutSeconds: 15 } });
   s.checkpoint(b, 1, 'b', 'FAILED', 'job failed');
   tick(s, () => assert.fail('unexpected worker'), Date.now() + 2000);
-  assert.equal(s.goal(a).state, 'BLOCKED');
-  assert.equal(s.goal(b).state, 'BLOCKED');
+  assert.equal(s.goal(a).state, 'BLOCKED', s.goal(a).reason);
+  assert.equal(s.goal(b).state, 'BLOCKED', s.goal(b).reason);
   assert.deepEqual(roles(s), []);
 });
 
@@ -163,7 +163,7 @@ test('default single session, status only, measured repair and no replay of the 
     assert.match(input, /expected verified/);
     return { ...claim(), report: 'no blockers, waiting for Hub verification' };
   });
-  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.equal(s.goal(id).state, 'COMPLETED', s.goal(id).reason);
   const [a, b] = trials(s);
   assert.equal(a.session, b.session);
   assert.equal(
@@ -175,7 +175,7 @@ test('needs_user clarification is a one-use approval, amendment resumes compatib
   const { s, submit } = fixture();
   const id = submit();
   await drive(s, () => ({ status: 'needs_user', report: 'which value?' }));
-  assert.equal(s.goal(id).state, 'AWAITING_APPROVAL');
+  assert.equal(s.goal(id).state, 'AWAITING_APPROVAL', s.goal(id).reason);
   const key = s.db.prepare('SELECT id FROM approvals').get().id;
   assert.throws(() => s.resolve(key, true, ''), /note/);
   s.resolve(key, true, 'use verified');
@@ -183,10 +183,10 @@ test('needs_user clarification is a one-use approval, amendment resumes compatib
     assert.match(input, /use verified/);
     return { status: 'blocked', report: 'external input' };
   });
-  assert.equal(s.goal(id).state, 'BLOCKED');
+  assert.equal(s.goal(id).state, 'BLOCKED', s.goal(id).reason);
   s.control(id, 'amend', 'continue');
   await drive(s, () => claim());
-  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.equal(s.goal(id).state, 'COMPLETED', s.goal(id).reason);
   assert.deepEqual(
     trials(s).map((r) => r.mode),
     ['new', 'resume', 'resume'],
@@ -196,7 +196,7 @@ test('research stays read-only, web sources can be found without copying a page 
   const { s, submit } = fixture();
   const id = submit(research);
   await drive(s, () => ({ status: 'done', report: 'See example.txt:1' }));
-  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.equal(s.goal(id).state, 'COMPLETED', s.goal(id).reason);
   assert.equal(s.goal(id).p.commit, undefined);
   assert.deepEqual(roles(s), ['research']);
   assert.ok((await reverify(s, s.goal(id))).archived);
@@ -215,7 +215,7 @@ test('A/B across providers, first rejection routes back to B then new independen
     assert.match(input, /constraints|unchecked edge/);
     return claim();
   });
-  assert.equal(s.goal(id).state, 'STAGNATED');
+  assert.equal(s.goal(id).state, 'STAGNATED', s.goal(id).reason);
   assert.deepEqual(roles(s), ['research', 'implement', 'review', 'implement', 'review']);
   assert.equal(trials(s)[0].provider, 'claude');
   assert.notEqual(trials(s)[2].session, trials(s)[4].session);
@@ -225,7 +225,7 @@ test('required review pauses for quota and requires fresh preflight, reserved ca
   const { s, submit } = fixture();
   const a = submit({ ...direct, review: true, policy: { maxCalls: 1 } });
   await drive(s, () => assert.fail('no budget'));
-  assert.equal(s.goal(a).state, 'EXHAUSTED');
+  assert.equal(s.goal(a).state, 'EXHAUSTED', s.goal(a).reason);
   const id = submit({ ...direct, review: true });
   const run = fake(() => claim());
   await drive(s, null, async (r, ...args) => {
@@ -239,13 +239,13 @@ test('required review pauses for quota and requires fresh preflight, reserved ca
     args[0](wait);
     return wait;
   });
-  assert.equal(s.goal(id).state, 'WAITING_QUOTA');
+  assert.equal(s.goal(id).state, 'WAITING_QUOTA', s.goal(id).reason);
   s.control(id, 'resume');
   await drive(s, (role) => {
     assert.equal(role, 'review');
     return { status: 'done', report: 'checked diff and intent' };
   });
-  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.equal(s.goal(id).state, 'COMPLETED', s.goal(id).reason);
   assert.equal(s.db.prepare("SELECT count(*) AS n FROM events WHERE kind='preflight'").get().n, 3);
 });
 test('iterate resets strategy once on repeated failed measurements then stops', async () => {
@@ -254,7 +254,7 @@ test('iterate resets strategy once on repeated failed measurements then stops', 
   await drive(s, (role) =>
     role === 'research' ? { status: 'done', report: 'try a different approach' } : claim('wrong'),
   );
-  assert.equal(s.goal(id).state, 'STAGNATED');
+  assert.equal(s.goal(id).state, 'STAGNATED', s.goal(id).reason);
   assert.deepEqual(roles(s), ['research', 'implement', 'implement', 'research', 'implement', 'implement']);
   assert.equal(s.goal(id).p.commit, undefined);
 });
@@ -426,7 +426,7 @@ test('sandbox failure blocks with no fallback and no host side effects', async (
         join(root, 'missing-sandbox.exe'),
       ),
   );
-  assert.equal(s.goal(id).state, 'BLOCKED');
+  assert.equal(s.goal(id).state, 'BLOCKED', s.goal(id).reason);
   assert.match(s.goal(id).reason, /sandbox failed/);
   assert.equal(existsSync(canary), false);
 });
@@ -445,7 +445,7 @@ test('lost dispatch with partial edits is never replayed, an explicit resume con
     throw Error('runner crashed');
   });
   tick(s, () => assert.fail('no replay'));
-  assert.equal(s.goal(id).state, 'BLOCKED');
+  assert.equal(s.goal(id).state, 'BLOCKED', s.goal(id).reason);
   assert.equal(s.goal(id).p.commit, undefined);
   assert.equal(git('rev-parse', 'vmax/' + id + '-v1'), s.goal(id).base);
   s.control(id, 'resume');
@@ -454,7 +454,7 @@ test('lost dispatch with partial edits is never replayed, an explicit resume con
     assert.equal(readFileSync(join(r.tree, 'answer.txt'), 'utf8'), 'partial');
     return claim();
   });
-  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.equal(s.goal(id).state, 'COMPLETED', s.goal(id).reason);
 });
 test('verification or approval cannot replace the inspected file', async () => {
   const { s, submit } = fixture();
@@ -469,7 +469,7 @@ test('verification or approval cannot replace the inspected file', async () => {
       return result;
     },
   );
-  assert.equal(s.goal(id).state, 'BLOCKED');
+  assert.equal(s.goal(id).state, 'BLOCKED', s.goal(id).reason);
   assert.equal(s.goal(id).p.commit, undefined);
 });
 test('failed inference keeps known counters and never invents tokens when the provider omits usage', async () => {
@@ -490,7 +490,7 @@ test('failed inference keeps known counters and never invents tokens when the pr
       record(result);
       return result;
     });
-    assert.equal(s.goal(id).state, 'BLOCKED');
+    assert.equal(s.goal(id).state, 'BLOCKED', s.goal(id).reason);
     const row = trials(s).at(-1);
     assert.equal(row.weighted, missing ? null : 20);
     assert.equal(row.usage === null, missing);
@@ -519,11 +519,11 @@ test('a provider that cannot be reached keeps finished work, waits longer each t
     s.save(g);
     await drive(s, null, down);
   }
-  assert.equal(s.goal(id).state, 'BLOCKED');
+  assert.equal(s.goal(id).state, 'BLOCKED', s.goal(id).reason);
   assert.match(s.goal(id).reason, /could not be read.*doctor/);
   s.control(id, 'skip-review');
   await drive(s, () => assert.fail('no inference to publish checked work'));
-  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.equal(s.goal(id).state, 'COMPLETED', s.goal(id).reason);
   assert.equal(work(s.goal(id).p).review, 'skipped');
   assert.equal((await reverify(s, s.goal(id), check)).verification.passed, true);
 });
@@ -551,7 +551,7 @@ test('waiting for quota or the user does not use the working time of a goal', as
   s.control(id, 'resume');
   assert.ok(Math.abs(s.goal(id).deadline - Date.now() - left) < 5000);
   await drive(s, () => claim());
-  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.equal(s.goal(id).state, 'COMPLETED', s.goal(id).reason);
 });
 test('a project without registered checks still works, and the report does not claim a check', async () => {
   const { s, submit } = fixture();

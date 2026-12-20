@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { z } from 'zod';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { homedir } from 'node:os';
 import { shellHook } from './claude-shell.ts';
 import { models } from './contracts.ts';
@@ -146,6 +146,40 @@ function rule(dir: string) {
   if (rel && !rel.startsWith('..') && !/^[a-z]:/i.test(rel)) return '~/' + rel.replaceAll('\\', '/');
   return '//' + dir.replace(/^([a-z]):/i, (_, d: string) => d.toLowerCase()).replaceAll('\\', '/').replace(/^\/+/, '');
 }
+// The user's own skills, without the rest of the user settings (which can start plugin hooks or set
+// another billing path). Each root is wrapped in a Hub plugin that holds nothing but a link to it.
+export function skillPlugins(base = join(homedir(), '.vmax-hub', 'plugins')) {
+  const dirs: string[] = [];
+  for (const [name, root] of [
+    ['vmax-user-skills', join(homedir(), '.claude', 'skills')],
+    ['vmax-agents-skills', join(homedir(), '.agents', 'skills')],
+  ]) {
+    try {
+      if (!existsSync(root)) continue;
+      const dir = join(base, name),
+        link = join(dir, 'skills'),
+        manifest = join(dir, '.claude-plugin', 'plugin.json'),
+        body = JSON.stringify({ name, version: '1.0.0', description: 'User skills for VMax Hub runs' });
+      if (!existsSync(link)) {
+        mkdirSync(dirname(manifest), { recursive: true });
+        writeFileSync(manifest, body);
+        symlinkSync(root, link, 'junction');
+      }
+      // Anything else in the plugin could add hooks, commands or servers, so it is not used.
+      if (
+        readdirSync(dir).sort().join() !== '.claude-plugin,skills' ||
+        readdirSync(dirname(manifest)).join() !== 'plugin.json' ||
+        readFileSync(manifest, 'utf8') !== body ||
+        realpathSync(link) !== realpathSync(root)
+      )
+        continue;
+      dirs.push(dir);
+    } catch {
+      // Without the link Claude still works, only without these skills.
+    }
+  }
+  return dirs;
+}
 export function profile(step: Step, web: boolean, tree: string, tools: string[] = []) {
   if (!models.claude.includes(step.model)) throw Error('unsupported subscription model');
   const env = { ...cleanEnv(tools), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
@@ -159,6 +193,7 @@ export function profile(step: Step, web: boolean, tree: string, tools: string[] 
     '--setting-sources',
     sources(tree),
     '--strict-mcp-config',
+    ...skillPlugins().flatMap((dir) => ['--plugin-dir', dir]),
     '--settings',
     JSON.stringify(sandbox ? { hooks: shellHook(sandbox, tree, !writes, tools) } : {}),
   ];

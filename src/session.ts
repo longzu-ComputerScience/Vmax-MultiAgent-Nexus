@@ -12,8 +12,11 @@ import type { Store } from './store.ts';
 import { stepOf } from './workflow.ts';
 import { treePath } from './workspace.ts';
 
+const install = () => join(process.env.LOCALAPPDATA!, 'Programs', 'Microsoft VS Code');
+// Seen on 2026-12-20: with a staged update the launcher started and exited without a window or log.
+const updating = () => existsSync(join(install(), 'updating_version'));
 async function open(cwd: string, uri: string, profile?: string) {
-  const bin = join(process.env.LOCALAPPDATA!, 'Programs', 'Microsoft VS Code', 'Code.exe');
+  const bin = join(install(), 'Code.exe');
   if (!existsSync(bin)) throw Error('VS Code launcher not found');
   const env = profile
     ? [
@@ -143,7 +146,12 @@ export async function sessions(
         await delay(1000);
       }
       if (!selected)
-        throw Error('no unique new Claude panel. Check folder trust, bridge and session list before binding');
+        throw Error(
+          'no unique new Claude panel. ' +
+            (updating()
+              ? 'VS Code has an update waiting and may not open windows until it restarts. Restart VS Code, then retry'
+              : 'Check folder trust, bridge and session list before binding'),
+        );
     }
     s.db.prepare('INSERT INTO native_sessions VALUES(?,?,?,?)').run(provider, selected, cwd, Date.now());
   } else {

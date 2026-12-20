@@ -66,9 +66,16 @@ test('Windows process lifecycle with isolated simulated provider', async (t) => 
         '--brief-file',
         root + '/direct.json',
       ];
-      const start = Date.now();
-      const g = command(...args);
-      assert.ok(Date.now() - start < 2500);
+      // A short-lived command must not wait for the goal. Compare with a command that does no work,
+      // measured now, because starting Node alone can take over a second while the suite runs.
+      const timed = (fn) => {
+        const t = Date.now();
+        const value = fn();
+        return [value, Date.now() - t];
+      };
+      const [, idle] = timed(() => command('--help'));
+      const [g, create] = timed(() => command(...args));
+      assert.ok(create < idle + 2000, create + ' ms against ' + idle + ' ms');
       const pid = await started(g.id);
       daemon.kill();
       await until(async () => !(await ping(s)));
@@ -80,9 +87,9 @@ test('Windows process lifecycle with isolated simulated provider', async (t) => 
       assert.equal(b.id, g.id);
       await until(() => s.goal(g.id).state === 'COMPLETED');
       assert.equal(runs(g.id).length, 1);
-      const t0 = Date.now();
-      assert.equal(command('status', g.id).state, 'COMPLETED');
-      assert.ok(Date.now() - t0 < 1000);
+      const [view, status] = timed(() => command('status', g.id));
+      assert.equal(view.state, 'COMPLETED');
+      assert.ok(status < idle + 1000, status + ' ms against ' + idle + ' ms');
     },
   );
   await t.test('runner crash after dispatch is blocked without replay', async () => {
@@ -142,7 +149,7 @@ test('before-dispatch loss retries once, second failure stops; uncertain publica
     s.save(g);
     tick(s, launch);
   }
-  assert.equal(s.goal(id).state, 'FAILED');
+  assert.equal(s.goal(id).state, 'FAILED', s.goal(id).reason);
   assert.equal(attempts, 2);
   const g = s.goal(submit());
   g.owner = 'lost';

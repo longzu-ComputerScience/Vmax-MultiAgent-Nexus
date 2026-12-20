@@ -295,3 +295,16 @@ test('headless Claude is told where its previews go, a panel gets no sandbox not
   assert.notEqual(scratch(tree), scratch(tree + '2'));
   assert.equal(scratch(tree), scratch(tree.toUpperCase()));
 });
+test('headless Claude gets the user skills through link-only plugins, a plugin with anything else is dropped', async () => {
+  const { skillPlugins } = await import('../dist/claude.js');
+  const { existsSync, realpathSync } = await import('node:fs');
+  const roots = [join(homedir(), '.claude', 'skills'), join(homedir(), '.agents', 'skills')].filter((r) => existsSync(r));
+  const base = mkdtempSync(join(tmpdir(), 'vmax-plugins-'));
+  const dirs = skillPlugins(base);
+  assert.equal(dirs.length, roots.length);
+  for (const dir of dirs) assert.ok(roots.includes(realpathSync(join(dir, 'skills'))));
+  if (!dirs.length) return;
+  // A hooks folder next to the link could run commands outside the sandbox.
+  mkdirSync(join(dirs[0], 'hooks'));
+  assert.ok(!skillPlugins(base).includes(dirs[0]));
+});
