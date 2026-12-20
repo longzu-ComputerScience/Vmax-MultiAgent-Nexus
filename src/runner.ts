@@ -68,7 +68,8 @@ export async function reverify(s: Store, g: Goal, verifyChecks = verifyNative) {
   if (!releasable(p)) throw Error('unverified revision');
   const r = authorize(globalPolicy(s.home), s.project(g.project).policy, g.brief);
   if (hash(r) !== hash(p.rights)) throw Error('policy changed');
-  if (p.route === 'research') return { id: g.id, archived: true, verification: p.current, answer: p.answer };
+  if (p.route === 'research' || p.answered)
+    return { id: g.id, archived: true, verification: p.current, answer: p.answer };
   const tree = p.checkout ? g.repo : treePath(s.home, p.key);
   const clean = () => {
     if (p.checkout) {
@@ -252,7 +253,7 @@ export async function run(
       checkEvidence(s, g, scope);
       if (p.stage === 'publish') {
         if (!releasable(p)) throw Error('completion evidence missing or inconsistent');
-        if (p.route !== 'research') {
+        if (p.route !== 'research' && !p.answered) {
           if (p.rights.approval && !p.approved) {
             s.tx(() =>
               persist({

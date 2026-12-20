@@ -128,7 +128,8 @@ export function authorize(global: Policy, project: Policy, b: Brief) {
       : route === 'execute'
         ? [{ role: 'implement' }]
         : [{ role: 'research' }, { role: 'implement' }]);
-  const review = b.review || b.risk === 'high' || steps.some((s) => s.role === 'review');
+  // Review runs only when asked for. The coordinator judges the evidence otherwise.
+  const review = b.review || steps.some((s) => s.role === 'review');
   if (review && !steps.some((s) => s.role === 'review')) steps.push({ role: 'review' });
   if (!/^(research,)?implement(,review)?$|^research(,review)?$/.test(steps.map((s) => s.role).join(',')))
     throw Error('steps must be ordered research, implement, review with no duplicates');

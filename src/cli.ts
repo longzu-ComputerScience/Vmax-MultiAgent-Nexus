@@ -213,6 +213,7 @@ async function main() {
       home: str,
       rev: str,
       help: { type: 'boolean', short: 'h' },
+      research: { type: 'boolean' },
       refresh: { type: 'boolean' },
       full: { type: 'boolean' },
     },
@@ -377,6 +378,7 @@ async function main() {
       sub,
       note,
       v['brief-file'] ? JSON.parse(file(v['brief-file'])) : undefined,
+      v.research ? 'research' : undefined,
     );
   } else if (cmd === 'approve' || cmd === 'deny') result = s.resolve(required(sub), cmd === 'approve', note);
   else if (cmd === 'checkpoint')

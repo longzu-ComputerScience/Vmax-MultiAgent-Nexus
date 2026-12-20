@@ -280,7 +280,7 @@ test('an unreadable account check is read again, then blocks, and stops at once 
   await assert.rejects(pending);
   assert.equal(n, 1);
 });
-test('headless Claude is told where its previews go, a panel keeps its own temp folder', async () => {
+test('headless Claude is told where its previews go, a panel gets no sandbox note', async () => {
   const { initial, prompt } = await import('../dist/workflow.js');
   const { parseBrief } = await import('../dist/contracts.js');
   const { authorize } = await import('../dist/policy.js');
@@ -291,7 +291,7 @@ test('headless Claude is told where its previews go, a panel keeps its own temp 
   assert.ok(headless.includes(scratch(tree)));
   assert.match(headless, /^make the deck\n/);
   const panel = prompt(b, initial(rights, 'case'), true, tree);
-  assert.ok(!panel.includes(scratch(tree)) && panel.includes('system temp folder'));
+  assert.ok(!panel.includes(scratch(tree)) && !panel.includes('sandbox'));
   assert.notEqual(scratch(tree), scratch(tree + '2'));
   assert.equal(scratch(tree), scratch(tree.toUpperCase()));
 });

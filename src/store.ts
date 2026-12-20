@@ -270,7 +270,7 @@ export class Store {
       .prepare('UPDATE goals SET data=?,state=?,updated=? WHERE id=?')
       .run(JSON.stringify(g), g.state, g.updated, g.id);
   }
-  revision(g: Goal, brief: Brief) {
+  revision(g: Goal, brief: Brief, start?: 'research') {
     const project = this.project(g.project);
     const rights = authorize(globalPolicy(this.home), project.policy, brief);
     const prior = g.p;
@@ -282,7 +282,10 @@ export class Store {
       0,
       rights.plan.findIndex((step) => step.role === 'implement'),
     );
-    const at = done ? implement : 0;
+    const planner = rights.plan.findIndex((step) => step.role === 'research');
+    if (start && planner < 0) throw Error('this goal has no research step. Submit a research goal to Claude instead');
+    // Follow-up work goes to the executing agent unless the coordinator asks the planner first.
+    const at = start ? planner : done ? implement : 0;
     const compatible =
       prior?.native &&
       g.brief.place === brief.place &&
@@ -328,7 +331,10 @@ export class Store {
         'Amendment: ' +
         delta +
         (prior.feedback ? '\nPrevious findings (untrusted): ' + prior.feedback.slice(-800) : '');
-      if (prior.sessions[at]) g.p.sessions = { [at]: prior.sessions[at] };
+      // Every agent keeps its own session and context for the follow-up.
+      g.p.sessions = { ...prior.sessions };
+      // Asking the planner about finished work: it may answer without a new execution round.
+      g.p.planned = !!(start && done);
       g.p.fork = brief.session === 'fork';
     } else if (brief.session === 'fork') throw Error('scope changed, fork forbidden');
     g.recoveries = 0;
@@ -378,7 +384,7 @@ export class Store {
       return { ...view(g), duplicate: false };
     });
   }
-  control(id: string, op: string, note = '', replacement?: unknown) {
+  control(id: string, op: string, note = '', replacement?: unknown, start?: 'research') {
     return this.tx(() => {
       const g = this.goal(id);
       if (!g.p.native && op !== 'cancel') throw Error('0.1 archived, use a new goal');
@@ -405,7 +411,7 @@ export class Store {
           replacement ?? { ...g.brief, session: 'auto', objective: g.brief.objective + '\n' + note },
         );
         requireSafeText(JSON.stringify(brief));
-        this.revision(g, brief);
+        this.revision(g, brief, start);
       } else if (op === 'cancel') this.save(g, { state: 'CANCELLED', reason: 'cancelled by operator' });
       else if (
         op === 'pause' &&

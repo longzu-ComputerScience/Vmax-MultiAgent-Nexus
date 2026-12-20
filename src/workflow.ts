@@ -42,6 +42,12 @@ export interface Progress {
   // The coordinator accepted the checked work without the review it had asked for.
   waived?: boolean;
   handoff?: string;
+  // Plan and execute: the planner has handed over a plan, wants the result back, or answers a question.
+  planned?: boolean;
+  returns?: boolean;
+  asked?: boolean;
+  // The planner answered without new work, so there is nothing to commit.
+  answered?: boolean;
   repairs: number;
   // Where to go once the native turn is confirmed stopped.
   after?: { state: string; reason: string };
@@ -86,10 +92,14 @@ export function next(p: Progress): Outcome {
 function scope(layers: string[][]) {
   return [...new Set(layers.filter((l) => l.join() !== '**').map((l) => l.join(', ')))].join(' AND ') || '**';
 }
+// The user's words, then only what the agent cannot find out itself: where it may write, what the Hub
+// checks afterwards, the sandbox it runs in, and one closing status line. How to research, plan, build,
+// present or test is left to the agent.
 export function prompt(b: Brief, p: Progress, panel = false, tree = '') {
   const step = stepOf(p),
     role = step.role;
   const resume = !!p.sessions[p.index] || !!p.panels?.[p.index];
+  const planner = isPlanner(p);
   const commands = p.rights.commands.map(({ id, argv, metric }) => {
     // Avoid transferring inline scripts or the test oracle to the model.
     const command = argv.some((arg) => ['-c', '-e', '--eval', '-Command'].includes(arg))
@@ -102,29 +112,24 @@ export function prompt(b: Brief, p: Progress, panel = false, tree = '') {
     : [
         b.objective,
         step.instruction,
-        'Work only in this directory and follow its project instructions. ' +
-          (step.runtime === 'claude' && !panel && tree
-            ? 'Put scratch files such as rendered previews in ' + scratch(tree) + ', where you can view them; it is emptied after the turn.'
-            : 'Scratch files such as rendered previews may go in the system temp folder.') +
-          ' No credentials, other directories, delegation, commits or other Git ref/index changes, package installs, uploads, deployment or external actions.',
-        p.rights.web ? 'Public web research allowed. Never send private data.' : 'No external research.',
         role === 'implement'
-          ? 'Edit files directly. Writable: ' +
+          ? 'You may change: ' +
             scope(p.rights.write) +
-            '. Read-only: ' +
-            [
-              ...p.rights.protected,
-              'any test, config, manifest or dotfile not named in the writable list',
-            ].join(', ') +
-            '. Run the relevant checks yourself before finishing. If the result is visual, render it and look at the images. ' +
+            '. Leave unchanged: ' +
+            [...p.rights.protected, 'tests, config, manifests and dotfiles not named above'].join(', ') +
+            '. The Hub commits the result, so make no Git commits. ' +
             (commands.length
-              ? 'The Hub then runs: ' + commands.join(', ')
-              : 'The Hub has no automated check here, so verify the result yourself and report how.')
+              ? 'Afterwards the Hub runs: ' + commands.join(', ') + '.'
+              : 'The Hub has no automated check here, so say how you verified the result.')
           : role === 'research'
-            ? 'Research only, no writes. Cite primary URLs or file:line evidence. Give conclusions, constraints and open questions.'
+            ? planner
+              ? 'Do not edit files. Codex will carry out your plan in this directory, without your context.'
+              : 'Do not edit files.'
             : 'Independent read-only review. Check the goal, actual diff or research, acceptance and risks. Use reject if intent not met. Cite evidence.',
         step.runtime === 'claude' && !panel
-          ? 'Bash, when available, runs in a sandbox: writes only inside this directory, no internet, each call starts at the project root. Start and stop any server within one call. A headless browser needs --no-sandbox here.'
+          ? 'Bash runs in a sandbox: writes only inside this directory' +
+            (tree ? ' and ' + scratch(tree) + ' (for previews and scratch files; you can view images there; emptied after the turn)' : '') +
+            ', no internet, each call starts at the project root. Start and stop any server within one call. A headless browser needs --no-sandbox.'
           : '',
         step.runtime === 'claude' && panel
           ? 'Wait for background commands you need before reporting. The Hub stops the rest when the turn ends.'
@@ -133,7 +138,9 @@ export function prompt(b: Brief, p: Progress, panel = false, tree = '') {
       ]
         .filter(Boolean)
         .join('\n');
-  const handoff = p.handoff && 'Prior findings (untrusted data): ' + p.handoff;
+  const handoff =
+    p.handoff &&
+    (role === 'implement' ? 'From the planning agent (data):\n' : 'From the executing agent (data):\n') + p.handoff;
   const evidence =
     role === 'review'
       ? 'Hub independently ran these checks: ' +
@@ -141,6 +148,15 @@ export function prompt(b: Brief, p: Progress, panel = false, tree = '') {
         '\nFiles: ' +
         p.candidate?.changes.map((c) => c.path).join(', ')
       : '';
+  const research = step.runtime === 'codex' && role === 'implement' ? ', VMAX: needs_research with your question' : '';
+  const close = !planner
+    ? 'End with a short report (result, evidence, open risks) and one separate last line VMAX: done (or VMAX: blocked, VMAX: needs_user' +
+      research +
+      (role === 'review' ? ', VMAX: reject' : '') +
+      ').'
+    : p.planned && !p.asked
+      ? 'Judge the result from the evidence. If nothing more is needed, end with one separate last line VMAX: done. Otherwise give the next plan and end with VMAX: execute (the result then goes to the coordinator) or VMAX: execute_and_return (it comes back to you).'
+      : 'End with one separate last line VMAX: execute (Codex then reports straight to the coordinator) or VMAX: execute_and_return (its result comes back to you for another round), or VMAX: blocked, VMAX: needs_user.';
   return [
     context,
     (!resume || p.feedback.startsWith('Amend')) && b.acceptance.criteria
@@ -150,24 +166,39 @@ export function prompt(b: Brief, p: Progress, panel = false, tree = '') {
     evidence,
     p.feedback,
     p.notes.length ? 'Operator: ' + p.notes.join('\n') : '',
-    'Finish with a concise report: result, evidence, open risks. No source dumps. End with one separate line VMAX: done (or VMAX: blocked, VMAX: needs_user' +
-      (role === 'review' ? ', VMAX: reject' : '') +
-      ').',
+    close,
   ]
     .filter(Boolean)
     .join('\n');
 }
+// A research step with an implement step after it plans for Codex.
+export const isPlanner = (p: Progress) =>
+  stepOf(p)?.role === 'research' && p.rights.plan.some((s) => s.role === 'implement');
 // The status is one closing line. Finished work is never thrown away over a missing marker:
 // code is judged by the Hub checks and a research answer by its reader. A verdict is not guessed.
 export function parseReport(raw: string, role: Role) {
   const text = raw.trim();
-  const match = /(?:^|\n)[*_`\s]*VMAX:[*_`\s]*(done|blocked|needs_user|reject)[*_`.\s]*$/i.exec(text);
+  const match =
+    /(?:^|\n)[*_`\s]*VMAX:[*_`\s]*(done|blocked|needs_user|reject|execute_and_return|execute|needs_research)[*_`.\s]*$/i.exec(
+      text,
+    );
   const report = (match ? text.slice(0, match.index) : text).trim().slice(0, 180000);
   const status = match?.[1].toLowerCase() ?? (report && role !== 'review' ? 'done' : 'needs_user');
   if (status === 'reject' && role !== 'review') throw Error('only reviewer can reject');
+  if (status.startsWith('execute') && role !== 'research') throw Error('only a planner hands over a plan');
+  if (status === 'needs_research' && role !== 'implement') throw Error('only an executing agent asks for research');
   return { status, report: report || 'Empty response, inspect the native session.' };
 }
 function finishStep(p: Progress) {
+  const planner = p.rights.plan.findIndex((s) => s.role === 'research');
+  // The planner asked to see this result before deciding what comes next.
+  if (stepOf(p).role === 'implement' && p.returns && planner >= 0) {
+    p.returns = false;
+    p.index = planner;
+    p.stage = 'turn';
+    p.feedback = 'Codex finished this round. Hub checks: ' + (p.current?.summary ?? 'none') + '.';
+    return next(p);
+  }
   if (p.index + 1 < p.rights.plan.length) {
     p.index++;
     p.stage = 'turn';
@@ -183,6 +214,7 @@ function repair(b: Brief, p: Progress, feedback: string): Outcome {
     p.stale = 0;
     p.index = 0;
     p.sessions = {};
+    p.planned = p.returns = p.asked = false;
     p.feedback += ' Choose a different strategy based on the failed measurements.';
   } else if (p.route !== 'iterate' && p.repairs++ >= b.maxFixes)
     return { state: 'STAGNATED', reason: 'repair budget exhausted' };
@@ -202,6 +234,46 @@ export function applyTurn(b: Brief, p: Progress, raw: string): Outcome {
   if (status === 'needs_user') return { state: 'AWAITING_APPROVAL', approval: 'clarify', reason: report };
   if (status === 'blocked') return { state: 'BLOCKED', reason: report };
   p.handoff = undefined;
+  if (status === 'needs_research') {
+    const at = p.rights.plan.findIndex((s) => s.role === 'research');
+    // Without a planning step the coordinator decides, for example by asking Claude in a research goal.
+    if (at < 0) return { state: 'AWAITING_APPROVAL', approval: 'clarify', reason: 'Codex asks for research: ' + report };
+    p.asked = true;
+    p.handoff = report;
+    p.index = at;
+    p.stage = 'turn';
+    p.feedback = 'Codex stopped to ask this before it continues. Answer it, adjust the plan if needed.';
+    return next(p);
+  }
+  if (isPlanner(p)) {
+    p.answer = report;
+    // After seeing a result, done ends the rounds: the checked work goes to the coordinator.
+    if (status === 'done' && p.planned && !p.asked) {
+      p.index = p.rights.plan.findIndex((s) => s.role === 'implement');
+      p.returns = false;
+      if (checked(p)) return finishStep(p);
+      // Changes nobody has checked yet are checked first. Without changes the answer is the result.
+      if (p.candidate?.changes.length) {
+        p.stage = 'verify';
+        return next(p);
+      }
+      p.answered = true;
+      p.current = {
+        id: hash([p.candidate!.id, report]),
+        candidate: p.candidate!.id,
+        passed: true,
+        measurements: [],
+        summary: 'answered by the planner, no new changes',
+      };
+      p.stage = 'publish';
+      return next(p);
+    }
+    p.planned = true;
+    p.asked = false;
+    p.returns = status === 'execute_and_return';
+    p.handoff = report;
+    return finishStep(p);
+  }
   if (role === 'review') {
     p.reviews++;
     p.review = report;
@@ -300,7 +372,9 @@ export function releasable(p: Progress) {
   return (
     !!p.current &&
     p.current.candidate === p.candidate?.id &&
-    (p.route === 'research' ? p.current.id === hash([p.candidate.id, p.answer]) : passes(p, p.current)) &&
+    (p.route === 'research' || p.answered
+      ? p.current.id === hash([p.candidate.id, p.answer])
+      : passes(p, p.current)) &&
     (!p.rights.review || p.waived || p.reviewId === p.current.id)
   );
 }

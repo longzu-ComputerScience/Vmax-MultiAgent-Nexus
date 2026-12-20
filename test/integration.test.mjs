@@ -223,7 +223,7 @@ test('A/B across providers, first rejection routes back to B then new independen
 });
 test('required review pauses for quota and requires fresh preflight, reserved call budget stops early', async () => {
   const { s, submit } = fixture();
-  const a = submit({ ...direct, risk: 'high', policy: { maxCalls: 1 } });
+  const a = submit({ ...direct, review: true, policy: { maxCalls: 1 } });
   await drive(s, () => assert.fail('no budget'));
   assert.equal(s.goal(a).state, 'EXHAUSTED');
   const id = submit({ ...direct, review: true });
