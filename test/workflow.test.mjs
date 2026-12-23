@@ -37,7 +37,7 @@ test('workflow 3, one round: Claude plans, Codex executes and reports straight t
   assert.equal(g.state, 'COMPLETED', g.reason);
   assert.deepEqual(roles(s), ['research:claude', 'implement:codex']);
   assert.match(prompts.research[0], /VMAX: execute_and_return/);
-  assert.match(prompts.implement[0], /From the planning agent \(data\):\nPLAN: write verified/);
+  assert.match(prompts.implement[0], /Plan from Claude, who has already studied this task\. Carry it out:\nPLAN: write verified/);
   assert.equal(g.p.answer, 'completed');
 });
 test('workflow 3, several rounds: Claude sees each result in its own session and decides when to stop', async () => {
@@ -76,6 +76,30 @@ test('workflow 3, several rounds: Claude sees each result in its own session and
   );
   assert.ok(g.p.commit);
   assert.equal(g.p.answer, 'Evidence is enough: final conclusion');
+});
+test('workflow 3: an experiment round without file changes goes back to Claude, a silent one still blocks', async () => {
+  const { s, submit } = fixture();
+  const id = submit(plan);
+  let round = 0;
+  await drive(s, (role, input) => {
+    if (role === 'implement') {
+      if (round === 1) {
+        assert.match(input, /your result goes back to the planner:\nPLAN 1/);
+        return { status: 'done', report: 'A is 10% faster than B' };
+      }
+      return claim();
+    }
+    if (++round === 1) return { status: 'execute_and_return', report: 'PLAN 1: measure only' };
+    assert.match(input, /without changing files\./);
+    assert.match(input, /A is 10% faster/);
+    return { status: 'execute', report: 'PLAN 2: write it' };
+  });
+  assert.equal(s.goal(id).state, 'COMPLETED', s.goal(id).reason);
+  assert.equal(runs(s).length, 4);
+  const quiet = submit(plan);
+  await drive(s, (role) => (role === 'research' ? { status: 'execute', report: 'PLAN' } : { status: 'done', report: 'all good' }));
+  assert.equal(s.goal(quiet).state, 'BLOCKED');
+  assert.equal(s.goal(quiet).reason, 'no implementation diff');
 });
 test('workflow 3: Codex asks Claude for research mid-task, then continues in its own session', async () => {
   const { s, submit } = fixture();
@@ -138,6 +162,12 @@ test('markers are accepted only from the role that can act on them', async () =>
   assert.equal(parseReport('plan\nVMAX: execute_and_return', 'research').status, 'execute_and_return');
   assert.equal(parseReport('plan\n**VMAX: execute**', 'research').status, 'execute');
   assert.equal(parseReport('q\nVMAX: needs_research', 'implement').status, 'needs_research');
+  // Seen live: the question sat on the status line, was not read as a status, and got lost.
+  assert.deepEqual(parseReport('Measured.\nVMAX: needs_user \u2014 Switch the default?', 'implement'), {
+    status: 'needs_user',
+    report: 'Measured.\nSwitch the default?',
+  });
+  assert.deepEqual(parseReport('ok\n**VMAX: done.**', 'implement'), { status: 'done', report: 'ok' });
   assert.throws(() => parseReport('x\nVMAX: execute', 'implement'), /planner/);
   assert.throws(() => parseReport('x\nVMAX: needs_research', 'research'), /executing agent/);
 });

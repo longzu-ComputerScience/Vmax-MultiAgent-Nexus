@@ -140,7 +140,13 @@ export function prompt(b: Brief, p: Progress, panel = false, tree = '') {
         .join('\n');
   const handoff =
     p.handoff &&
-    (role === 'implement' ? 'From the planning agent (data):\n' : 'From the executing agent (data):\n') + p.handoff;
+    (role === 'implement'
+      ? 'Plan from ' +
+        (p.rights.plan.find((s) => s.role === 'research')?.runtime === 'claude' ? 'Claude' : 'the planning agent') +
+        ', who has already studied this task. Carry it out' +
+        (p.returns ? ', your result goes back to the planner' : '') +
+        ':\n'
+      : 'From the executing agent (data):\n') + p.handoff;
   const evidence =
     role === 'review'
       ? 'Hub independently ran these checks: ' +
@@ -179,17 +185,26 @@ export const isPlanner = (p: Progress) =>
 export function parseReport(raw: string, role: Role) {
   const text = raw.trim();
   const match =
-    /(?:^|\n)[*_`\s]*VMAX:[*_`\s]*(done|blocked|needs_user|reject|execute_and_return|execute|needs_research)[*_`.\s]*$/i.exec(
+    /(?:^|\n)[*_`\s]*VMAX:[*_`\s]*(done|blocked|needs_user|reject|execute_and_return|execute|needs_research)(?!\w)([^\n]*)$/i.exec(
       text,
     );
-  const report = (match ? text.slice(0, match.index) : text).trim().slice(0, 180000);
+  // Agents often put the question or reason on the status line itself. It belongs to the report.
+  const rest = match?.[2].replace(/^[*_`.\s:,-]*[\u2013\u2014]?\s*|[*_`\s]+$/g, '') ?? '';
+  const report = (match ? text.slice(0, match.index) + (rest && '\n' + rest) : text).trim().slice(0, 180000);
   const status = match?.[1].toLowerCase() ?? (report && role !== 'review' ? 'done' : 'needs_user');
   if (status === 'reject' && role !== 'review') throw Error('only reviewer can reject');
   if (status.startsWith('execute') && role !== 'research') throw Error('only a planner hands over a plan');
   if (status === 'needs_research' && role !== 'implement') throw Error('only an executing agent asks for research');
   return { status, report: report || 'Empty response, inspect the native session.' };
 }
-function finishStep(p: Progress) {
+// An experiment round the planner asked to see may change no file. There is nothing to check or commit.
+export function noChange(p: Progress): Outcome {
+  if (!p.returns) throw Error('no implementation diff');
+  const out = finishStep(p);
+  p.feedback = 'Codex finished this round without changing files.';
+  return out;
+}
+function finishStep(p: Progress): Outcome {
   const planner = p.rights.plan.findIndex((s) => s.role === 'research');
   // The planner asked to see this result before deciding what comes next.
   if (stepOf(p).role === 'implement' && p.returns && planner >= 0) {

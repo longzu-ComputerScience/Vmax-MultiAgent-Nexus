@@ -5,7 +5,7 @@ import { ZodError } from 'zod';
 import { infer, weighted, type Turn, type Snapshot, type Request } from './adapters.ts';
 import { active, randomId, Store, type Goal } from './store.ts';
 import { authorize, checkedPath, globalPolicy, hash, redact, type Step } from './policy.ts';
-import { applyTurn, next, outOfScope, prompt, releasable, stepOf, verified, type Outcome } from './workflow.ts';
+import { applyTurn, next, outOfScope, noChange, prompt, releasable, stepOf, verified, type Outcome } from './workflow.ts';
 import { panel, selection, settle, type Delivery } from './panel.ts';
 import { mailbox } from './bridge.ts';
 import {
@@ -417,7 +417,7 @@ export async function run(
               parent?.id ?? null,
               used.model,
               used.effort,
-              input.length + (delivery ? ('[VMax ' + delivery.key + ']\n').length : 0),
+              input.length + (delivery && !delivery.owner ? ('[VMax ' + delivery.key + ']\n').length : 0),
               JSON.stringify(before),
               p.surface!,
               delivery?.key ?? null,
@@ -501,7 +501,7 @@ export async function run(
       } else if (role !== 'review') p.sessions[p.index] = { id: result.session, usage: result.total!, step };
       let out = applyTurn(b, p, result.report);
       if (out.state === 'VERIFYING' && candidate.violations) out = outOfScope(b, p, candidate.violations);
-      else if (out.state === 'VERIFYING' && !candidate.changes.length) throw Error('no implementation diff');
+      else if (out.state === 'VERIFYING' && !candidate.changes.length) out = noChange(p);
       const evidence = join(dir, 'evidence.json');
       const entry = { scope, base: g.base, revision: g.rev, role, mode, ...result, candidate, out };
       // A crash can occur after the evidence file was flushed but before SQLite commits.

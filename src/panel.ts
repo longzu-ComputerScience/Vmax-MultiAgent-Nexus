@@ -386,8 +386,9 @@ export async function panel(
       dispatch(delivery, own ? { ...step, effort: 'session' as Step['effort'] } : step);
       d = delivery;
       if (Date.now() >= d.expires) throw Error('delivery expired before enqueue');
+      // The key travels as clientUserMessageId, so the session gets the prompt without it.
       if (owner)
-        await runCodex({ ...r, step, prompt: text, key: d.key, native, mode: 'resume', parent: { id: session, usage: none, step } });
+        await runCodex({ ...r, step, key: d.key, native, mode: 'resume', parent: { id: session, usage: none, step } });
       else if (provider === 'codex') await enqueue(rpc!, session, text, d.key);
       else
         mailbox(s.home).send({
