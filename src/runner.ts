@@ -417,7 +417,7 @@ export async function run(
               parent?.id ?? null,
               used.model,
               used.effort,
-              input.length + (delivery && !delivery.owner ? ('[VMax ' + delivery.key + ']\n').length : 0),
+              input.length + (delivery?.provider === 'claude' ? ('[VMax ' + delivery.key + ']\n').length : 0),
               JSON.stringify(before),
               p.surface!,
               delivery?.key ?? null,

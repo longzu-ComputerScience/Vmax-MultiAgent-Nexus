@@ -48,6 +48,24 @@ test('panel text needs a final marker, evidence survives long answers', () => {
   for (const text of ['no marker', '', 'text\nVMAX: done\nextra'])
     assert.equal(parseReport(text, 'review').status, 'needs_user');
 });
+test('an open Codex window gets the task through its queue only from 0.180, older ones are waited for', async () => {
+  const { queueRuns } = await import('../dist/panel.js');
+  assert.equal(queueRuns('codex-cli 0.179.0-alpha.5.1'), false);
+  assert.equal(queueRuns('codex-cli 0.180.0-alpha.5.1'), true);
+  assert.equal(queueRuns('codex-cli 1.2.0'), true);
+  for (const unknown of [undefined, '', 'codex']) assert.equal(queueRuns(unknown), false);
+});
+test('a Codex turn running in an open window is not mistaken for a stopped one', async () => {
+  const { turnOver } = await import('../dist/panel.js');
+  const holder = (state) => async () => state;
+  const running = { status: 'interrupted', completedAt: null };
+  assert.equal(await turnOver(running, true, holder('open')), false);
+  assert.equal(await turnOver(running, true, holder('busy')), false);
+  assert.equal(await turnOver(running, true, holder('closed')), true);
+  assert.equal(await turnOver(running, false, holder('open')), true);
+  assert.equal(await turnOver({ status: 'inProgress', completedAt: null }, true, holder('closed')), false);
+  assert.equal(await turnOver({ status: 'interrupted', completedAt: 5 }, true, holder('open')), true);
+});
 test('Codex Full access, writes during research, unknown permissions, effort and model mismatch fail before enqueue', () => {
   const step = { model: 'gpt-6.2-sol', effort: 'medium', role: 'research' };
   const row = {
