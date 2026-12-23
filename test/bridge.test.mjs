@@ -17,7 +17,7 @@ import { temp } from './temp.mjs';
 import { parse } from 'jsonc-parser';
 import { mailbox, configure } from '../dist/bridge.js';
 import { isUiEvent } from '../dist/claude.js';
-import { covers, planMatches } from '../bridge/hooks/register.js';
+import { covers, planMatches, mayEdit } from '../bridge/hooks/register.js';
 
 const usage =
   'You are currently using your subscription to power your Claude Code usage\nCurrent session: 44% used\nCurrent week (all models): 11% used';
@@ -173,7 +173,9 @@ test('real mod claims once for correct session and cwd, preserves the answer and
   await s.tick();
   assert.deepEqual([other.requests, wrong.requests], [[], []]);
   assert.deepEqual(s.requests, [{ turnId: 'turn', effort: t.effort, model: t.model }]);
-  assert.ok((await s.tool('Write', {})).block);
+  // Project scope only. What a tool may do otherwise is up to the session's own permission mode.
+  assert.ok((await s.tool('Write', { file_path: join(t.cwd, 'elsewhere.txt') })).block);
+  assert.ok(!(await s.tool('Bash', { command: 'npm test' })).block);
   await s.end('typed');
   assert.equal(hub.receipt(t, t.cwd).state, 'started');
   await s.end();
@@ -189,10 +191,34 @@ test('a brief without effort keeps the session setting', async () => {
   await s.tick();
   assert.deepEqual(s.requests, [{ turnId: 'turn', model: 'claude-opus-5-5' }]);
 });
-test('wrong model, bypass, unverified billing, stopped session or post-claim expiry cause zero model requests', async () => {
+test('the permission mode the user chose is kept, Full Access included', async () => {
+  for (const mode of ['bypassPermissions', 'auto', 'plan', 'acceptEdits']) {
+    const b = box(),
+      s = await fake(b, { mode });
+    b.hub.send(b.t);
+    await s.tick();
+    assert.equal(s.requests.length, 1, mode);
+    assert.equal(b.hub.receipt(b.t, b.t.cwd).state, 'started');
+  }
+});
+test('the task scope covers project files only: write paths, protected paths and research', () => {
+  const task = { readOnly: false, write: [['src/**'], ['**']], protected: ['src/gen/**'] };
+  const root = 'C:\\Work\\App';
+  for (const [file, want] of [
+    ['src/a.ts', true],
+    ['C:/work/app/src/a.ts', true],
+    ['docs/a.md', false],
+    ['src/../docs/a.md', false],
+    ['src/gen/a.ts', false],
+    ['C:/work/app/../app/src/gen/a.ts', false],
+    ['C:/Users/x/AppData/Local/Temp/try.js', true],
+    ['../application/a.ts', true],
+  ])
+    assert.equal(mayEdit(file, root, task), want, file);
+  assert.equal(mayEdit('src/a.ts', root, { ...task, readOnly: true }), false);
+});
+test('wrong model, unverified billing, stopped session or post-claim expiry cause zero model requests', async () => {
   for (const opts of [
-    { mode: 'bypassPermissions' },
-    { mode: 'auto' },
     { model: 'wrong' },
     { billing: 'unavailable' },
     { stop: true },

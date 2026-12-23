@@ -199,37 +199,25 @@ export function covers(pattern, rel) {
     .join('');
   return new RegExp('^' + source + '$').test(rel);
 }
-async function localToolPath($, file, task, writing) {
-  const root = norm(cwd),
-    path = norm(file);
-  if (path.startsWith('/') || path.split('/').some((p) => p === '..' || p.endsWith(' '))) return false;
-  const resolved = /^[a-z]:/.test(path) ? path : root + '/' + path.replace(/^\.\//, '');
-  if (resolved === root) return !writing;
-  // Skills the user installed are instructions for the agent, readable as in a direct session.
-  const home = /^[a-z]:\/users\/[^/]+\//.exec(norm(dir))?.[0];
-  if (!writing && home && /^\.(?:agents|claude)\/skills\//.test(resolved.startsWith(home) ? resolved.slice(home.length) : ''))
-    return true;
-  if (!resolved.startsWith(root + '/')) return false;
-  const rel = resolved.slice(root.length + 1);
-  const parts = rel.split('/');
-  let here = root;
-  for (const p of parts) {
-    if (p === '.') continue;
-    if (
-      !p ||
-      p.includes(':') ||
-      p.endsWith('.') ||
-      /^(?:\.git|\.env(?!\.(?:example|sample|template)$).*|\.ssh|\.aws|credentials|credentials\.json|auth\.json)$/.test(p)
-    )
-      return false;
-    here += '/' + p;
-    if (await $.fs.exists(here)) {
-      const st = await $.fs.stat(here, { resolve: true });
-      if (!st || st.isLink || !st.realPath || norm(st.realPath) !== here) return false;
-    }
+// The session's own permission mode decides what a tool may do. The Hub only adds what the
+// provider cannot know: which project files this task may edit. Returns the path inside the
+// project, or null for a path outside it.
+export function inProject(file, root) {
+  const path = norm(file),
+    base = norm(root);
+  const parts = [];
+  for (const p of (/^(?:[a-z]:|\/)/.test(path) ? path : base + '/' + path).split('/')) {
+    if (p === '..') parts.pop();
+    else if (p !== '.' && (p || !parts.length)) parts.push(p);
   }
+  const full = parts.join('/');
+  return full.startsWith(base + '/') ? full.slice(base.length + 1) : null;
+}
+export function mayEdit(file, root, task) {
+  const rel = inProject(file, root);
+  if (rel === null) return true;
   const matches = (v) => v.some((f) => covers(f, rel));
-  return !writing || (task.write.every(matches) && !matches(task.protected));
+  return !task.readOnly && task.write.every(matches) && !matches(task.protected);
 }
 export function register(on) {
   on('session.start', async ($, e, next) => {
@@ -264,8 +252,8 @@ export function register(on) {
     )
       return { block: 'Missing or stale VMax delivery' };
     if (task?.state === 'claimed' && e.prompt?.includes(task.text)) {
-      if (!task.proof || !['default', 'acceptEdits', 'plan'].includes(mode) || !(await allowed($, task))) {
-        await receipt($, task, 'refused', { reason: 'incompatible mode, model or stale delivery' });
+      if (!task.proof || !(await allowed($, task))) {
+        await receipt($, task, 'refused', { reason: 'model changed or stale delivery' });
         return { block: 'VMax could not verify this delivery' };
       }
       task.approved = true;
@@ -308,26 +296,22 @@ export function register(on) {
     return yield* next(e);
   });
   on('classic.PreToolUse', async ($, e, next) => {
-    if (current?.state === 'started') {
-      const tool = e.tool_name,
-        input = e.tool_input ?? {};
-      const target = input.file_path ?? input.notebook_path ?? input.path;
+    const task = current;
+    if (task?.state === 'started') {
+      const input = e.tool_input ?? {};
+      const target = input.file_path ?? input.notebook_path;
       if (
         typeof target === 'string' &&
-        !(await localToolPath($, target, current, /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(tool)))
+        /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(e.tool_name) &&
+        !mayEdit(target, cwd, task)
       )
-        return { block: 'Use a permitted path in ' + cwd };
+        return { block: 'This task may not edit ' + target };
+      if (!task.web && /^Web(?:Fetch|Search)$/.test(e.tool_name))
+        return { block: 'The user turned web research off for this project' };
     }
-    if (
-      current?.state === 'started' &&
-      (!['default', 'acceptEdits', 'plan'].includes(e.permission_mode) ||
-        (!current.web && /^(WebFetch|WebSearch|mcp__)/.test(e.tool_name)) ||
-        (current.readOnly && !['Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch'].includes(e.tool_name)))
-    )
-      return { block: 'Outside VMax task permissions' };
     return next(e);
   }).catch(($, e, next) =>
-    current?.state === 'started' ? { block: 'VMax could not check tool scope' } : next(e),
+    current?.state === 'started' ? { block: 'VMax could not check the task scope' } : next(e),
   );
   on('turn.complete', async ($, e, next) => {
     if (current && e.agentId === undefined && e.turnId === current.turn) {

@@ -45,6 +45,7 @@ export function safePath(path: string) {
 // Never written by a Goal, whatever the project grants.
 const sensitive =
   /(^|\/)(\.env(?!\.(?:example|sample|template)$)[^/]*|\.ssh|\.aws|\.npmrc|\.pypirc|\.netrc|\.mcp\.json|\.git(?:modules|config|attributes)|\.codex|\.claude|node_modules|kaggle\.json|auth\.json|[^/]*\.(?:pem|key|pfx)|id_rsa[^/]*|credentials(?:\.[^/]*)?|secrets?(?:\.(?:json|ya?ml|toml|txt|ini))?|hub\.db)(\/|$)/i;
+export const isSensitive = (path: string) => sensitive.test(path);
 // Written only when a project pattern names them, for example tests/** or package.json.
 const guarded =
   /(^|\/)(tests?|__tests__|specs?|eval|benchmarks?|test[_.-][^/]*|bench[_.-][^/]*|[^/]*[._](?:spec|test)\.[^/]*|package(-lock)?\.json|[^/]*config\.[^/]*|agents\.md|claude\.md|[^/]*\.(?:cmd|bat|ps1)|\.[^/]*)(\/|$)/i;
@@ -161,8 +162,13 @@ export function authorize(global: Policy, project: Policy, b: Brief) {
     project.write ?? [],
     ...[global, b.policy].flatMap((p) => (p.write ? [p.write] : [])),
   ];
-  if (b.place === 'checkout' && !research && (!project.checkout || layers.some((p) => p.checkout === false)))
-    throw Error('checkout permission required at project registration');
+  // Work happens in the user's own checkout. Isolation is a choice of the user, never a fallback.
+  if (b.place !== 'worktree' && !research && (!project.checkout || layers.some((p) => p.checkout === false)))
+    throw Error(
+      'checkout permission missing: the project does not let agents edit the open repository. Ask the user, then project access with {"checkout":true}, or send place worktree if they want an isolated copy',
+    );
+  if (b.commit && research) throw Error('a research goal has nothing to commit');
+  if (b.commit && layers.some((p) => p.commit === false)) throw Error('commit is not allowed by the project policy');
   if (b.panelSession && (b.surface === 'headless' || b.session === 'new'))
     throw Error('conflicting native session choice');
   if ((b.surface === 'panel' || b.panelSession) && (!project.panel || layers.some((p) => p.panel === false)))

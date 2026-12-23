@@ -359,7 +359,7 @@ test('CRLF working copies are clean, commits keep the repository line endings', 
   git('commit', '-qm', 'lf');
   s.access('scratch', { checkout: true });
   writeFileSync(join(repo, 'example.txt'), 'one\r\ntwo\r\n');
-  const id = submit();
+  const id = submit({ ...direct, place: 'checkout' });
   await drive(s, () => claim('verified'));
   const g = s.goal(id);
   assert.equal(g.p.place, 'checkout');

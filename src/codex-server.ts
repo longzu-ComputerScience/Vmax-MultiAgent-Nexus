@@ -18,6 +18,8 @@ export async function server(
   tools: string[] = [],
   event?: (m: any) => void,
   spawned?: Request['spawned'],
+  // A turn in the user's own session keeps the apps, plugins and hooks they set up.
+  native = false,
 ) {
   const bin = discover('codex');
   const child = spawn(
@@ -32,7 +34,7 @@ export async function server(
       'model_provider="openai"',
       '-c',
       'windows.sandbox="elevated"',
-      ...['apps', 'plugins', 'remote_control', 'hooks'].flatMap((k) => ['--disable', k]),
+      ...(native ? ['remote_control'] : ['apps', 'plugins', 'remote_control', 'hooks']).flatMap((k) => ['--disable', k]),
     ],
     { cwd, env: cleanEnv(tools), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] },
   );
@@ -81,7 +83,7 @@ export async function server(
     });
   try {
     await call('initialize', {
-      clientInfo: { name: 'vmax-hub', version: '0.5.0' },
+      clientInfo: { name: 'vmax-hub', version: '0.6.0' },
       capabilities: { experimentalApi: true },
     });
     send({ method: 'initialized' });
@@ -99,9 +101,9 @@ export async function server(
   };
 }
 export type Rpc = Awaited<ReturnType<typeof server>>;
-export async function createThread(s: Rpc, cwd: string, step: Step, name: string, web = false) {
-  // A write-enabled thread/start would silently persist a trust entry. Only request
-  // write access on a specific, explicitly authorized headless turn.
+export async function createThread(s: Rpc, cwd: string, step: Step, name: string, web = false, write = false) {
+  // A write-enabled thread/start would silently persist a trust entry, so every thread starts
+  // read-only. A settings update afterwards leaves the user's config untouched (checked on 0.180).
   const t = await s.call('thread/start', {
     cwd,
     model: step.model,
@@ -120,6 +122,8 @@ export async function createThread(s: Rpc, cwd: string, step: Step, name: string
     model: step.model,
     effort: step.effort,
     serviceTier: 'default',
+    // A sandboxPolicy set here is lost when another process opens the thread, a profile is not.
+    ...(write ? { permissions: ':workspace' } : {}),
   });
   return threadId;
 }
@@ -134,6 +138,25 @@ export function nativeSettings(threadId: string, t: any) {
     model: t.model,
     effort: t.reasoningEffort ?? undefined,
     serviceTier: t.serviceTier ?? null,
+  };
+}
+// Hub sessions start read-only and get their access per turn. Any other setting was chosen in the
+// session itself, Full Access included, and is used as it is.
+export const readOnlySession = (v: { sandboxPolicy?: any; permissions?: unknown }) =>
+  v.permissions === ':read-only' || (!v.permissions && v.sandboxPolicy?.type === 'readOnly');
+export function turnAccess(own: Parameters<typeof readOnlySession>[0] | undefined, role: Step['role']) {
+  if (own && !readOnlySession(own)) return {};
+  return {
+    sandboxPolicy:
+      role === 'implement'
+        ? {
+            type: 'workspaceWrite',
+            writableRoots: [],
+            networkAccess: false,
+            excludeTmpdirEnvVar: true,
+            excludeSlashTmp: true,
+          }
+        : { type: 'readOnly', networkAccess: false },
   };
 }
 // Put a session's own settings back, also after a Hub process was lost during its turn.
@@ -172,7 +195,7 @@ export async function runCodex(r: Request): Promise<Turn> {
           cache_write_input_tokens: u.cacheWriteInputTokens,
         }).data ?? null;
     }
-  }, r.spawned);
+  }, r.spawned, !!r.native);
   let failure = '';
   try {
     if (!r.parent)
@@ -201,7 +224,7 @@ export async function runCodex(r: Request): Promise<Turn> {
               approvalPolicy: 'on-request',
               config: { web_search: r.web ? 'cached' : 'disabled' },
             }
-          : { threadId: id, excludeTurns: true, config: { web_search: r.web ? 'cached' : 'disabled' } },
+          : { threadId: id, excludeTurns: true, ...(r.native ? {} : { config: { web_search: r.web ? 'cached' : 'disabled' } }) },
       );
       threadId = uuid(t.thread.id);
       if (!same(t.cwd, r.tree) || t.model !== r.step.model || !fork !== (id === threadId))
@@ -209,26 +232,17 @@ export async function runCodex(r: Request): Promise<Turn> {
       if (!fork) restore = (r.native as typeof restore) ?? nativeSettings(threadId, t);
     }
     r.signal.throwIfAborted();
-    const sandboxPolicy =
-      r.step.role === 'implement'
-        ? {
-            type: 'workspaceWrite',
-            writableRoots: [],
-            networkAccess: false,
-            excludeTmpdirEnvVar: true,
-            excludeSlashTmp: true,
-          }
-        : { type: 'readOnly', networkAccess: false };
     const out = await s.call('turn/start', {
       threadId,
       input: content(r.prompt),
       ...(r.key ? { clientUserMessageId: r.key } : {}),
       effort: r.step.effort,
       model: r.step.model,
-      serviceTier: 'default',
       cwd: r.tree,
+      // Nobody can answer a prompt here. The session's sandbox decides what is possible.
       approvalPolicy: 'never',
-      sandboxPolicy,
+      ...(r.native ? {} : { serviceTier: 'default' }),
+      ...turnAccess(restore, r.step.role),
     });
     turnId = uuid(out.turn.id);
     while (!completed && !s.closed) {
@@ -260,6 +274,16 @@ export async function runCodex(r: Request): Promise<Turn> {
 // The queue API omits permission settings. Read only the selected session metadata.
 // No DB write or session takeover when this experimental schema is unavailable.
 export function codexRows(cwd: string) {
+  // Right after an app-server ended its index can be unreadable for a moment.
+  for (let tries = 0; ; tries++)
+    try {
+      return readRows(cwd);
+    } catch (e) {
+      if (tries > 3 || (e as { code?: string }).code !== 'ERR_SQLITE_ERROR') throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    }
+}
+function readRows(cwd: string) {
   const root = join(homedir(), '.codex');
   const file = readdirSync(root)
     .filter((f) => /^state_\d+\.sqlite$/.test(f))
@@ -289,6 +313,9 @@ export function codexRows(cwd: string) {
   }
 }
 export function codexAccess(policy: any, cwd: string) {
+  if (['disabled', 'danger-full-access'].includes(policy?.type)) return 'full';
+  if (policy?.type === 'workspace-write') return 'write';
+  if (policy?.type === 'read-only') return 'read';
   if (
     policy?.type !== 'managed' ||
     policy.network !== 'restricted' ||

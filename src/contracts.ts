@@ -25,6 +25,8 @@ const command = z.strictObject({
 });
 export const restrictions = z.strictObject({
   checkout: z.boolean().optional(),
+  // false: goals of this project never commit, also when a brief asks for it.
+  commit: z.boolean().optional(),
   panel: z.boolean().optional(),
   native: z.boolean().optional(),
   web: z.boolean().optional(),
@@ -65,6 +67,8 @@ export const briefSchema = z.strictObject({
     })
     .prefault({}),
   files: z.array(path).max(64).default([]),
+  // Only when the user asked for a commit: true, or the commit message.
+  commit: z.union([z.boolean(), text]).optional(),
   policy: restrictions.omit({ checks: true, tools: true, native: true }).default({}),
   job: z.strictObject({ id: name, timeoutSeconds: z.int().positive().max(86400) }).optional(),
   maxFixes: z.int().min(0).max(6).default(2),

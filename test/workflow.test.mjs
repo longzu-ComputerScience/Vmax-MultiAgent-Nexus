@@ -77,7 +77,7 @@ test('workflow 3, several rounds: Claude sees each result in its own session and
   assert.ok(g.p.commit);
   assert.equal(g.p.answer, 'Evidence is enough: final conclusion');
 });
-test('workflow 3: an experiment round without file changes goes back to Claude, a silent one still blocks', async () => {
+test('workflow 3: an experiment round without file changes goes back to Claude, otherwise it just completes', async () => {
   const { s, submit } = fixture();
   const id = submit(plan);
   let round = 0;
@@ -96,10 +96,11 @@ test('workflow 3: an experiment round without file changes goes back to Claude, 
   });
   assert.equal(s.goal(id).state, 'COMPLETED', s.goal(id).reason);
   assert.equal(runs(s).length, 4);
-  const quiet = submit(plan);
+  const quiet = submit({ ...plan, acceptance: { criteria: 'nothing to change' } });
   await drive(s, (role) => (role === 'research' ? { status: 'execute', report: 'PLAN' } : { status: 'done', report: 'all good' }));
-  assert.equal(s.goal(quiet).state, 'BLOCKED');
-  assert.equal(s.goal(quiet).reason, 'no implementation diff');
+  assert.equal(s.goal(quiet).state, 'COMPLETED', s.goal(quiet).reason);
+  assert.match(s.goal(quiet).reason, /^no files changed\. /);
+  assert.equal(s.goal(quiet).p.commit, undefined);
 });
 test('workflow 3: Codex asks Claude for research mid-task, then continues in its own session', async () => {
   const { s, submit } = fixture();

@@ -9,8 +9,13 @@ import { applyTurn, next, outOfScope, noChange, prompt, releasable, stepOf, veri
 import { panel, selection, settle, type Delivery } from './panel.ts';
 import { mailbox } from './bridge.ts';
 import {
+  absorb,
   checkout,
+  commitTask,
+  head,
   inspectCheckout,
+  keepCopies,
+  overlap,
   verifyRef,
   inspect,
   publish,
@@ -73,9 +78,9 @@ export async function reverify(s: Store, g: Goal, verifyChecks = verifyNative) {
   const tree = p.checkout ? g.repo : treePath(s.home, p.key);
   const clean = () => {
     if (p.checkout) {
-      verifyRef(tree, p.key, p.commit!);
-      if (inspectCheckout(tree, g.base, r, p.checkout).id !== p.candidate!.id)
-        throw Error('checkout changed since verification');
+      // Before 0.6 a direct goal left its commit on its own branch.
+      if (p.commit && !p.checkout.before) verifyRef(tree, p.key, p.commit);
+      changedSince(g, 'the work was checked');
       return;
     }
     if (inspect(tree, g.repo, p.key, p.commit!, r).changes.length) throw Error('dirty committed worktree');
@@ -84,6 +89,33 @@ export async function reverify(s: Store, g: Goal, verifyChecks = verifyNative) {
   const v = await verifyChecks(tree, r, p.candidate!.id, scope, new AbortController().signal);
   clean();
   return { id: g.id, commit: p.commit, original: p.current!.id, verification: v };
+}
+// The task's files must still be what was checked. Other files of the user do not matter.
+export function changedSince(g: Goal, when: string) {
+  const p = g.p;
+  absorb(g.repo, g.base, p.checkout!, p.candidate!.changes);
+  const now = inspectCheckout(g.repo, g.base, p.rights, p.checkout!);
+  const then = new Map(p.candidate!.changes.map((c) => [c.path, c.oid]));
+  const files = now.changes.filter((c) => then.get(c.path) !== c.oid).map((c) => c.path);
+  for (const path of then.keys()) if (!now.changes.some((c) => c.path === path)) files.push(path);
+  if (files.length) throw Error(files.slice(0, 10).join(', ') + ' changed after ' + when);
+}
+export function commitGoal(g: Goal, text?: string) {
+  const { p, brief } = g;
+  const said = text || (typeof brief.commit === 'string' ? brief.commit : brief.objective.split('\n')[0].slice(0, 72));
+  return commitTask(g.repo, p.checkout!, p.candidate!.changes, said);
+}
+// One goal at a time edits a checkout. The holder keeps it only while it is really working.
+function holder(s: Store, g: Goal) {
+  return s.tx(() => {
+    const key = 'editing-' + g.project,
+      id = s.meta(key);
+    if (id && id !== g.id) {
+      const other = s.goal(id);
+      if (other.p.delivery || other.state === 'STOPPING' || (other.owner && active.includes(other.state))) return id;
+    }
+    if (id !== g.id) s.set(key, g.id);
+  });
 }
 // A stopped Goal is reported as stopped only after the native runtime confirms it.
 async function stopping(s: Store, g: Goal, owner: string, confirm = settle) {
@@ -141,7 +173,7 @@ export async function run(
   if (g.state === 'STOPPING') return stopping(s, g, owner, confirm);
   const key = g.p.key;
   let tree = g.p.checkout ? g.repo : treePath(s.home, key);
-  const scope = scopeOf(g);
+  let scope = scopeOf(g);
   const p = g.p,
     b = g.brief;
   const root = join(s.home, 'runs');
@@ -185,61 +217,60 @@ export async function run(
         ? inspectCheckout(tree, g.base, p.rights, p.checkout)
         : inspect(tree, g.repo, key, g.base, p.rights);
     const unchanged = () => {
+      if (p.checkout) {
+        // An answer without new work does not depend on the files any more.
+        if (p.stage === 'publish' && (p.route === 'research' || p.answered)) return;
+        // The user keeps working in their own repository. Their edits are not the task's.
+        const files = absorb(g.repo, g.base, p.checkout, p.candidate!.changes);
+        if (files.length) s.record(g, 'user-edits', { files: files.slice(0, 50) });
+        p.candidate = inspectNow();
+        return;
+      }
       if (inspectNow().id !== p.candidate?.id) throw Error('stale worktree, inspect diff and amend');
     };
+    const waiting = (reason: string) => {
+      g.interval = Math.min(Math.max(4000, g.interval * 2), 60000);
+      g.due = Date.now() + g.interval;
+      s.tx(() => persist({ state: 'WAITING_SESSION', reason }));
+    };
+    const busyReason = (other: string) =>
+      'goal ' + other + ' is working in this repository. This goal starts by itself when that turn ends';
     while (active.includes(g.state)) {
       current();
       checkPolicy(s, g);
       if (!p.native) throw Error('0.1 goal archived');
       if (p.stage === 'prepare') {
-        const policy = s.project(g.project).policy;
-        const research = p.route === 'research';
-        const direct =
-          research ||
-          (policy.checkout && b.policy.checkout !== false && globalPolicy(s.home).checkout !== false);
-        const explicit = b.place === 'checkout';
-        if (!p.place && direct && b.place !== 'worktree') {
-          let pin: ReturnType<typeof checkout>;
-          try {
-            pin = checkout(g.repo, g.base, research, p.rights);
-          } catch (e) {
-            if (explicit) throw e;
+        p.place = b.place === 'worktree' ? 'worktree' : 'checkout';
+        if (p.place === 'checkout') {
+          const research = p.route === 'research';
+          const busy = !research && holder(s, g);
+          if (busy) return waiting(busyReason(busy));
+          if (!p.checkout) {
+            g.base = head(g.repo);
+            scope = scopeOf(g);
+            p.checkout = checkout(g.repo, g.base, research);
+            if (!research) keepCopies(g.repo, join(root, key + '-before'), p.checkout);
           }
-          if (pin)
-            s.tx(() => {
-              const occupied = s.db
-                .prepare(
-                  `SELECT 1 FROM goals WHERE id<>? AND json_extract(data,'$.project')=?
-              AND json_extract(data,'$.p.place')='checkout' AND (state NOT IN ('CANCELLED','COMPLETED') OR json_extract(data,'$.p.delivery') IS NOT NULL)
-              AND (?=0 OR json_extract(data,'$.p.checkout.readOnly')=0)`,
-                )
-                .get(id, g.project, Number(research));
-              if (!occupied) {
-                p.place = 'checkout';
-                p.checkout = pin;
-                persist(next(p));
-              }
-            });
-        }
-        if (!p.checkout && explicit)
-          throw Error('checkout dirty, occupied or not authorized. Select isolation or resolve changes');
-        p.place ??= 'worktree';
-        s.tx(() => persist(next(p)));
-        if (p.checkout) tree = g.repo;
-        else {
+          tree = g.repo;
+          p.candidate = inspectNow();
+        } else {
           setup(s.home, key, g.repo, g.base);
           // A session belongs to one directory. A different workspace starts a new one.
           p.sessions = {};
           delete p.panels;
+          p.candidate = inspectNow();
+          if (p.candidate.changes.length) throw Error('unexpected changes before dispatch');
         }
-        p.candidate = inspectNow();
-        if (p.candidate.changes.length) throw Error('unexpected changes before dispatch');
         p.stage = 'turn';
         s.tx(() => {
           s.record(g, 'baseline', { base: g.base, candidate: p.candidate!.id });
           persist(next(p));
         });
         continue;
+      }
+      if (p.checkout && !p.checkout.readOnly && !p.delivery) {
+        const busy = holder(s, g);
+        if (busy) return waiting(busyReason(busy));
       }
       if (p.resumed && !p.delivery) {
         p.candidate = inspectNow();
@@ -251,9 +282,53 @@ export async function run(
       }
       if (!p.delivery) unchanged();
       checkEvidence(s, g, scope);
+      if (
+        p.stage === 'publish' &&
+        p.checkout &&
+        p.route !== 'research' &&
+        !p.answered &&
+        p.current &&
+        p.current.candidate !== p.candidate!.id
+      ) {
+        if (p.rights.review && !p.waived) throw Error('files of the task changed after the review. Amend to have them reviewed again');
+        if (p.rounds.length >= p.rights.maxRounds) throw Error('files of the task keep changing after the checks');
+        p.stage = 'verify';
+        s.tx(() => persist(next(p)));
+        continue;
+      }
       if (p.stage === 'publish') {
         if (!releasable(p)) throw Error('completion evidence missing or inconsistent');
-        if (p.route !== 'research' && !p.answered) {
+        const changes = p.candidate!.changes;
+        // In the user's checkout the work is finished where it is. A commit happens on request.
+        if (p.checkout && b.commit && changes.length && !p.declined && !p.commit) {
+          const shared = overlap(p.checkout, changes);
+          if ((shared.length || p.rights.approval) && !p.approved) {
+            s.tx(() =>
+              persist({
+                state: 'AWAITING_APPROVAL',
+                reason: shared.length
+                  ? 'commit asked for, but these files already had uncommitted changes before the task: ' +
+                    shared.slice(0, 10).join(', ') +
+                    '. Approve to commit them together, deny to finish without a commit'
+                  : 'approve the commit of ' + changes.length + ' files, deny to finish without a commit',
+                approval: 'publish',
+              }),
+            );
+            return;
+          }
+          changedSince(g, 'the work was checked. Resume to check it again');
+          const from = head(g.repo);
+          g.effect = 'publish';
+          s.tx(() => persist(next(p)));
+          try {
+            p.commit = commitGoal(g);
+          } catch (e) {
+            // A refused commit left everything as it was. Only a moved HEAD is uncertain.
+            if (head(g.repo) === from) g.effect = null;
+            s.tx(() => persist());
+            throw e;
+          }
+        } else if (!p.checkout && p.route !== 'research' && !p.answered && changes.length) {
           if (p.rights.approval && !p.approved) {
             s.tx(() =>
               persist({
@@ -267,7 +342,7 @@ export async function run(
           g.effect = 'publish';
           s.tx(() => persist(next(p)));
           checkPolicy(s, g);
-          p.commit = publish(s.home, key, g.repo, g.base, p.rights, p.candidate!, p.checkout);
+          p.commit = publish(s.home, key, g.repo, g.base, p.rights, p.candidate!);
         }
         g.effect = null;
         s.tx(() => {
@@ -275,7 +350,10 @@ export async function run(
             s.db
               .prepare("UPDATE runs SET result_commit=? WHERE goal=? AND rev=? AND state='RETURNED'")
               .run(p.commit, id, g.rev);
-          persist({ state: 'COMPLETED', reason: p.current!.summary });
+          persist({
+            state: 'COMPLETED',
+            reason: (p.route !== 'research' && !p.answered && !changes.length ? 'no files changed. ' : '') + p.current!.summary,
+          });
         });
         return;
       }
@@ -285,7 +363,18 @@ export async function run(
         const v = await verifyChecks(tree, p.rights, p.candidate!.id, scope, abort.signal);
         current();
         checkPolicy(s, g);
-        unchanged();
+        if (p.checkout) {
+          g.effect = null;
+          s.tx(() => persist());
+          try {
+            changedSince(g, 'the checks started. Resume to check it again');
+          } catch (e) {
+            // For example a formatter that runs as a check. The second pass sees the final files.
+            if (p.rechecked) throw e;
+            p.rechecked = true;
+            continue;
+          }
+        } else unchanged();
         const out = verified(b, p, v);
         g.effect = null;
         s.tx(() => {
@@ -306,11 +395,6 @@ export async function run(
         s.tx(() => persist({ state: 'EXHAUSTED', reason: 'call, round or review budget exhausted' }));
         return;
       }
-      const waiting = (reason: string) => {
-        g.interval = Math.min(Math.max(4000, g.interval * 2), 60000);
-        g.due = Date.now() + g.interval;
-        s.tx(() => persist({ state: 'WAITING_SESSION', reason }));
-      };
       let selected;
       try {
         selected = selection(s, g, step, tree);
@@ -490,9 +574,15 @@ export async function run(
       checkPolicy(s, g);
       if (result.failure || !result.session || (!isPanel && (!result.total || !result.usage)))
         throw Error(result.failure || 'incomplete result');
-      const candidate = inspectNow();
-      if (role !== 'implement' && candidate.id !== p.candidate?.id)
-        throw Error('read-only step changed files');
+      let candidate = inspectNow();
+      if (role !== 'implement' && candidate.id !== p.candidate?.id) {
+        // In their own checkout the user may have edited meanwhile. The answer still counts.
+        // Such files are reported, never counted or committed as the task's work.
+        if (!p.checkout) throw Error('read-only step changed files');
+        const files = absorb(g.repo, g.base, p.checkout, p.candidate?.changes ?? []);
+        s.record(g, 'files-changed', { role, files: files.slice(0, 50) });
+        candidate = inspectNow();
+      }
       p.candidate = candidate;
       const delivered = p.delivery;
       if (isPanel) {
@@ -500,8 +590,19 @@ export async function run(
         delete p.delivery;
       } else if (role !== 'review') p.sessions[p.index] = { id: result.session, usage: result.total!, step };
       let out = applyTurn(b, p, result.report);
-      if (out.state === 'VERIFYING' && candidate.violations) out = outOfScope(b, p, candidate.violations);
-      else if (out.state === 'VERIFYING' && !candidate.changes.length) out = noChange(p);
+      if (out.state === 'VERIFYING' && candidate.violations && !p.scopeKept)
+        // Undoing is safe in a worktree. In the user's checkout such an edit may be their own.
+        out = p.checkout
+          ? {
+              state: 'AWAITING_APPROVAL',
+              approval: 'scope',
+              reason:
+                'files outside the granted scope changed during the task: ' +
+                candidate.violations.slice(0, 10).join(', ') +
+                '. Approve to keep them, or goal amend to have the agent undo its own edits',
+            }
+          : outOfScope(b, p, candidate.violations);
+      else if (out.state === 'VERIFYING' && !candidate.changes.length && p.returns) out = noChange(p);
       const evidence = join(dir, 'evidence.json');
       const entry = { scope, base: g.base, revision: g.rev, role, mode, ...result, candidate, out };
       // A crash can occur after the evidence file was flushed but before SQLite commits.

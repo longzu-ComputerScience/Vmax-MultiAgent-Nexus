@@ -195,6 +195,7 @@ test('repair feedback keeps the assertion, drops noise, host paths and the repea
     objective: 'change the example',
     acceptance: { commands: ['run'] },
     files: ['sample.py'],
+    place: 'worktree',
   });
   const rights = authorize(
     {},
@@ -285,7 +286,7 @@ test('headless Claude is told where its previews go, a panel gets no sandbox not
   const { initial, prompt } = await import('../dist/workflow.js');
   const { parseBrief } = await import('../dist/contracts.js');
   const { authorize } = await import('../dist/policy.js');
-  const b = parseBrief({ objective: 'make the deck', runtime: 'claude', acceptance: { commands: ['run'] }, files: ['deck.html'] });
+  const b = parseBrief({ objective: 'make the deck', runtime: 'claude', acceptance: { commands: ['run'] }, files: ['deck.html'], place: 'worktree' });
   const rights = authorize({}, { native: true, write: ['deck.html'], checks: { run: { argv: ['node', 'check.mjs'] } } }, b);
   const tree = join(tmpdir(), 'vmax-tree-for-prompt');
   const headless = prompt(b, initial(rights, 'case'), false, tree);

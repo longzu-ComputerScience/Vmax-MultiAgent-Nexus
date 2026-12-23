@@ -4,7 +4,7 @@ import { type Rights, hash } from './policy.ts';
 import type { Candidate } from './workspace.ts';
 import { validPass, meets, type Verification } from './gate.ts';
 
-export type Outcome = { state: string; reason: string; approval?: 'publish' | 'clarify' };
+export type Outcome = { state: string; reason: string; approval?: 'publish' | 'clarify' | 'scope' };
 export interface Progress {
   native: true;
   place?: 'checkout' | 'worktree';
@@ -35,6 +35,10 @@ export interface Progress {
   reviewId?: string;
   reviews: number;
   approved?: boolean;
+  // The user keeps the work without the commit, or keeps changes outside the granted scope.
+  declined?: boolean;
+  rechecked?: boolean;
+  scopeKept?: boolean;
   feedback: string;
   stale: number;
   replanned: boolean;
@@ -117,7 +121,12 @@ export function prompt(b: Brief, p: Progress, panel = false, tree = '') {
             scope(p.rights.write) +
             '. Leave unchanged: ' +
             [...p.rights.protected, 'tests, config, manifests and dotfiles not named above'].join(', ') +
-            '. The Hub commits the result, so make no Git commits. ' +
+            (p.place === 'checkout'
+              ? '. This is the user\'s own checkout' +
+                (p.checkout?.before.length ? ', with uncommitted changes of theirs: keep those and build on them' : '') +
+                '. Do not commit, stage, stash, reset or switch branches' +
+                (b.commit ? ', the Hub commits your changes afterwards. ' : '. ')
+              : '. The Hub commits the result, so make no Git commits. ') +
             (commands.length
               ? 'Afterwards the Hub runs: ' + commands.join(', ') + '.'
               : 'The Hub has no automated check here, so say how you verified the result.')
@@ -154,12 +163,11 @@ export function prompt(b: Brief, p: Progress, panel = false, tree = '') {
         '\nFiles: ' +
         p.candidate?.changes.map((c) => c.path).join(', ')
       : '';
-  const research = step.runtime === 'codex' && role === 'implement' ? ', VMAX: needs_research with your question' : '';
   const close = !planner
-    ? 'End with a short report (result, evidence, open risks) and one separate last line VMAX: done (or VMAX: blocked, VMAX: needs_user' +
-      research +
-      (role === 'review' ? ', VMAX: reject' : '') +
-      ').'
+    ? 'Do the work first. Then end with a short report (result, evidence, open risks) and one separate last line: VMAX: done. If something stops you, explain it in the report and make the last line VMAX: blocked or VMAX: needs_user instead' +
+      (step.runtime === 'codex' && role === 'implement' ? ', or VMAX: needs_research with your question' : '') +
+      (role === 'review' ? ', or VMAX: reject if the work must change' : '') +
+      '.'
     : p.planned && !p.asked
       ? 'Judge the result from the evidence. If nothing more is needed, end with one separate last line VMAX: done. Otherwise give the next plan and end with VMAX: execute (the result then goes to the coordinator) or VMAX: execute_and_return (it comes back to you).'
       : 'End with one separate last line VMAX: execute (Codex then reports straight to the coordinator) or VMAX: execute_and_return (its result comes back to you for another round), or VMAX: blocked, VMAX: needs_user.';
@@ -195,11 +203,11 @@ export function parseReport(raw: string, role: Role) {
   if (status === 'reject' && role !== 'review') throw Error('only reviewer can reject');
   if (status.startsWith('execute') && role !== 'research') throw Error('only a planner hands over a plan');
   if (status === 'needs_research' && role !== 'implement') throw Error('only an executing agent asks for research');
-  return { status, report: report || 'Empty response, inspect the native session.' };
+  const silent = (match ? 'the agent gave only the status ' + status + ' and no explanation' : 'empty response') + '. Inspect the session, goal resume lets it try again';
+  return { status, report: report || silent };
 }
 // An experiment round the planner asked to see may change no file. There is nothing to check or commit.
 export function noChange(p: Progress): Outcome {
-  if (!p.returns) throw Error('no implementation diff');
   const out = finishStep(p);
   p.feedback = 'Codex finished this round without changing files.';
   return out;
@@ -365,6 +373,7 @@ export function work(p: Progress) {
   if (p.route === 'research') return undefined;
   return {
     implemented: !!p.answer,
+    ...(p.checkout?.before ? { commit: p.commit ? 'done' : p.declined ? 'declined' : 'none' } : {}),
     checks: !p.current
       ? 'not run'
       : p.current.candidate !== p.candidate?.id

@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { type Brief, type Policy, parseBrief, name, restrictions } from './contracts.ts';
 import { authorize, globalPolicy, hash, localPath, pattern, inside, requireSafeText } from './policy.ts';
 import { initial, next, reviewOnly, type Progress, type Outcome } from './workflow.ts';
-import { head, repoRoot } from './workspace.ts';
+import { head, position, repoRoot } from './workspace.ts';
 
 export interface Goal {
   id: string;
@@ -213,8 +213,8 @@ export class Store {
     return existing;
   }
   access(id: string, flags: Policy) {
-    if (!Object.keys(flags).length || Object.keys(flags).some((k) => !['checkout', 'panel'].includes(k)))
-      throw Error('only checkout and panel project grants may be changed');
+    if (!Object.keys(flags).length || Object.keys(flags).some((k) => !['checkout', 'panel', 'commit'].includes(k)))
+      throw Error('only checkout, panel and commit project grants may be changed');
     return this.tx(() => {
       const project = this.project(id);
       if (!project.policy.native) throw Error('native project required');
@@ -272,12 +272,20 @@ export class Store {
   }
   revision(g: Goal, brief: Brief, start?: 'research') {
     const project = this.project(g.project);
-    const rights = authorize(globalPolicy(this.home), project.policy, brief);
     const prior = g.p;
+    // Work that lives in a worktree continues there, also when an older goal got one by default.
+    const stay = prior?.place === 'worktree' && brief.place === 'auto';
+    if (stay) brief = { ...brief, place: 'worktree' };
+    const rights = authorize(globalPolicy(this.home), project.policy, brief);
     const now = head(project.repo);
     // Follow-up on finished work: continue from its commit, with the same session when possible.
-    const done = g.state === 'COMPLETED' && prior?.commit ? prior.commit : undefined;
-    const same = now === g.base || now === done;
+    const finished = g.state === 'COMPLETED';
+    const done = finished && prior?.commit ? prior.commit : undefined;
+    // In the user's own checkout the files count, not where HEAD is.
+    const own = !!prior?.checkout?.before && !prior.checkout.readOnly && brief.place !== 'worktree';
+    // After a commit or on another branch the comparison starts again from the files as they are.
+    const again = own && (!!done || position(project.repo).ref !== prior.checkout!.ref);
+    const same = own || now === g.base || now === done;
     const implement = Math.max(
       0,
       rights.plan.findIndex((step) => step.role === 'implement'),
@@ -285,10 +293,10 @@ export class Store {
     const planner = rights.plan.findIndex((step) => step.role === 'research');
     if (start && planner < 0) throw Error('this goal has no research step. Submit a research goal to Claude instead');
     // Follow-up work goes to the executing agent unless the coordinator asks the planner first.
-    const at = start ? planner : done ? implement : 0;
+    const at = start ? planner : done || (own && finished) ? implement : 0;
     const compatible =
       prior?.native &&
-      g.brief.place === brief.place &&
+      (stay || g.brief.place === brief.place) &&
       g.brief.surface === brief.surface &&
       g.brief.panelSession === brief.panelSession &&
       !g.owner &&
@@ -301,20 +309,28 @@ export class Store {
       same;
     if (brief.session === 'fork' && (!compatible || !prior?.sessions[at]))
       throw Error('fork needs a compatible idle native revision with a known session');
-    if (done && same && (!prior.checkout || now === done || !compatible)) g.base = done;
+    if (own) {
+      if (again) g.base = now;
+    } else if (done && same && (!prior.checkout || now === done || !compatible)) g.base = done;
     else if (prior && !compatible) g.base = now;
     g.rev++;
     const oldObjective = g.brief?.objective;
     g.brief = brief;
     g.p = initial(rights, g.id + '-v' + g.rev);
+    if (own && !again) {
+      g.p.checkout = prior.checkout;
+      g.p.place = 'checkout';
+      g.p.candidate = prior.candidate;
+      g.p.key = prior.key;
+    }
     if (compatible && brief.session !== 'new' && !brief.job) {
       g.p.index = at;
       g.p.surface = prior.surface;
       g.p.panels = prior.panels;
-      if (done && prior.checkout && now === done) {
-        // Accepted into the user's branch: pin the new, clean checkout before the next edit.
-      } else {
-        if (!(done && prior.checkout)) g.p.key = prior.key;
+      if (!again) {
+        g.p.key = prior.key;
+        // An interrupted turn may have left edits of the task. They are not the user's.
+        g.p.resumed = own && !finished;
         g.p.place = prior.place;
         g.p.checkout = prior.checkout;
         // A committed worktree is clean relative to its new base.
@@ -334,7 +350,7 @@ export class Store {
       // Every agent keeps its own session and context for the follow-up.
       g.p.sessions = { ...prior.sessions };
       // Asking the planner about finished work: it may answer without a new execution round.
-      g.p.planned = !!(start && done);
+      g.p.planned = !!(start && finished);
       g.p.fork = brief.session === 'fork';
     } else if (brief.session === 'fork') throw Error('scope changed, fork forbidden');
     g.recoveries = 0;
@@ -455,9 +471,13 @@ export class Store {
       if (allow && row.action === 'clarify' && !note.trim()) throw Error('operator note required');
       this.db.prepare('UPDATE approvals SET state=? WHERE id=?').run(allow ? 'APPROVED' : 'DENIED', id);
       if (allow && row.action === 'publish') g.p.approved = true;
+      if (allow && row.action === 'scope') g.p.scopeKept = true;
+      // Declining a commit in the user's own checkout keeps the finished work as it is.
+      const keep = !allow && row.action === 'publish' && !!g.p.checkout;
+      if (keep) g.p.declined = true;
       if (note) g.p.notes.push(requireSafeText(note));
       this.record(g, 'approval', { id, allow, note, action: row.action });
-      this.save(g, allow ? next(g.p) : { state: 'CANCELLED', reason: 'operator declined' });
+      this.save(g, allow || keep ? next(g.p) : { state: 'CANCELLED', reason: 'operator declined' });
       return view(g);
     });
   }

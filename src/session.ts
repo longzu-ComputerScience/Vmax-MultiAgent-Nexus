@@ -123,6 +123,8 @@ export async function sessions(
           step ?? { role: 'research', runtime: provider, model: 'gpt-6.2-sol', effort: 'medium' },
           '[VMax] ' + project,
           !!g?.p.rights.web,
+          // The project lets agents edit this checkout, so its new session can do that too.
+          !!policy.checkout && global.checkout !== false,
         );
       } finally {
         rpc.close();

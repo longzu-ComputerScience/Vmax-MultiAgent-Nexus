@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import {
+  copyFileSync,
   existsSync,
   readdirSync,
   lstatSync,
   mkdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   statSync,
   unlinkSync,
@@ -12,7 +14,7 @@ import {
 } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { cleanEnv } from './adapters.ts';
-import { checkedPath, hash, hasCredential, inside, safePath, writable, type Rights } from './policy.ts';
+import { checkedPath, hash, hasCredential, inside, isSensitive, safePath, writable, type Rights } from './policy.ts';
 import { createHash } from 'node:crypto';
 
 // cmd/git.exe is a launcher that starts this binary. Calling it directly halves each call.
@@ -22,6 +24,25 @@ const windowsGit = () => {
   return existsSync(direct) ? direct : join(root, 'cmd', 'git.exe');
 };
 const gitBin = process.platform === 'win32' ? windowsGit() : '/usr/bin/git';
+// The user's own Git for a commit they asked for: their identity, hooks, signing and filters.
+function userGit(repo: string, args: string[], paths: string[] = []) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
+  try {
+    return execFileSync(gitBin, [...args, ...(paths.length ? ['--pathspec-from-file=-', '--pathspec-file-nul'] : [])], {
+      cwd: repo,
+      env: { ...env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', GIT_LITERAL_PATHSPECS: '1' },
+      input: paths.join('\0'),
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+      timeout: 300000,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+  } catch (e) {
+    const { stderr, stdout } = e as { stderr?: string; stdout?: string };
+    throw Error('git ' + args[0] + ' failed: ' + (stderr?.trim() || stdout?.trim() || 'no output').slice(-400));
+  }
+}
 function git(cwd: string, args: string[], input?: string | Buffer, index?: string) {
   return raw(cwd, args, input, index).toString('utf8');
 }
@@ -115,7 +136,11 @@ export function repoRoot(path: string, home: string) {
   return repo;
 }
 export function head(path: string) {
-  return git(path, ['rev-parse', '--verify', 'HEAD^{commit}']).trim();
+  try {
+    return git(path, ['rev-parse', '--verify', 'HEAD^{commit}']).trim();
+  } catch {
+    throw Error('the repository has no commit yet. Create a first commit, the Hub compares against it');
+  }
 }
 export function treePath(home: string, id: string) {
   return join(home, 'worktrees', id);
@@ -123,18 +148,25 @@ export function treePath(home: string, id: string) {
 
 type Entries = Map<string, { mode: string; oid: string }>;
 // A commit never changes, so its file list is read once per process. Callers get a copy.
+// A worktree is built from regular files only. In the user's own checkout links and submodules
+// are theirs: links compare by their text, submodules are left out.
 const manifests = new Map<string, Entries>();
-function manifest(repo: string, base: string): Entries {
-  const key = repo + '\0' + base;
-  if (!manifests.has(key)) manifests.set(key, readManifest(repo, base));
+function manifest(repo: string, base: string, own = false): Entries {
+  const key = repo + '\0' + base + '\0' + own;
+  if (!manifests.has(key)) manifests.set(key, readManifest(repo, base, own));
   return new Map(manifests.get(key));
 }
-function readManifest(repo: string, base: string) {
+function readManifest(repo: string, base: string, own: boolean) {
   const entries = new Map<string, { mode: string; oid: string }>();
   const names = new Set<string>();
   for (const line of git(repo, ['ls-tree', '-rz', base]).split('\0').filter(Boolean)) {
-    const m = /^(100644|100755) blob ([a-f0-9]{40,64})\t(.+)$/.exec(line);
-    if (!m || names.has(m[3].toLowerCase())) throw Error('non-regular or aliased Git entry');
+    if (own && line.startsWith('160000 ')) continue;
+    const m = /^(100644|100755|120000) blob ([a-f0-9]{40,64})\t(.+)$/s.exec(line);
+    if (own && m) {
+      entries.set(m[3], { mode: m[1], oid: m[2] });
+      continue;
+    }
+    if (!m || m[1] === '120000' || names.has(m[3].toLowerCase())) throw Error('non-regular or aliased Git entry');
     names.add(m[3].toLowerCase());
     entries.set(safePath(m[3]), { mode: m[1], oid: m[2] });
   }
@@ -155,7 +187,7 @@ function checkGit(repo: string) {
   configs.set(repo, seen);
 }
 // Commit and branch in one call.
-function position(tree: string) {
+export function position(tree: string) {
   const [commit, ref] = git(tree, ['rev-parse', 'HEAD^{commit}', '--symbolic-full-name', 'HEAD']).trim().split(/\r?\n/);
   return { commit, ref };
 }
@@ -179,7 +211,14 @@ export function setup(home: string, id: string, repo: string, base: string) {
 export type Change = { path: string; mode: string; oid: string | null };
 // Out-of-scope edits are reported, not thrown, so the agent can be asked to undo them.
 // A candidate with violations is never verified or published.
-export type Candidate = { id: string; changes: Change[]; violations?: string[]; ignored?: string[] };
+export type Candidate = {
+  id: string;
+  changes: Change[];
+  violations?: string[];
+  ignored?: string[];
+  // Git state that moved during the task, for the report.
+  git?: string[];
+};
 function violation(path: string, r: Rights, bytes?: Buffer) {
   try {
     writable(path, r);
@@ -272,96 +311,142 @@ export function inspect(tree: string, repo: string, key: string, base: string, r
   return candidateOf(hash([base, changes]), changes, violations, ignored);
 }
 
-export type Checkout = { ref: string; index: string; baseline: string; readOnly: boolean };
-function checkoutState(repo: string, base: string) {
-  const { commit, ref } = position(repo);
-  if (
-    realpathSync(repo) !== resolve(repo) ||
-    commit !== base ||
-    !ref.startsWith('refs/heads/') ||
-    !lstatSync(join(repo, '.git')).isDirectory()
-  )
-    throw Error('checkout HEAD or root changed');
-  checkGit(repo);
-  const index = hash([git(repo, ['ls-files', '--stage', '-z']), git(repo, ['ls-files', '-v', '-z'])]);
-  const files = manifest(repo, base);
-  const changes: Change[] = [],
-    opaque: unknown[] = [];
-  const extra = git(repo, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean);
-  // Ignored data, venv and caches remain available locally. No ignored file enters a candidate.
-  for (const path of new Set([...files.keys(), ...extra])) {
-    const file = checkedPath(repo, path);
-    const entry = files.get(path);
-    const stat = lstatSync(file, { throwIfNoEntry: false });
-    // A nested repository or a huge local file is the user's, not a candidate.
-    if (stat && !entry && (!stat.isFile() || stat.size > 128 * 1024 * 1024)) {
-      opaque.push([path, stat.size, stat.mtimeMs]);
-      continue;
-    }
-    if (stat && !stat.isFile()) throw Error('unsupported checkout file ' + path);
-    const oid = stat ? blob(stored(repo, file, base, entry?.oid), base) : null;
-    if (oid !== entry?.oid) changes.push({ path, mode: entry?.mode ?? '100644', oid });
-  }
-  const id = hash([base, ref, index, changes, ...(opaque.length ? [opaque] : [])]);
-  return { ref, index, candidate: { changes, id }, opaque: opaque.length };
+// The user's own checkout. `before` lists the files that differed from the base commit when the
+// task started, so the task's changes are told apart from the ones that were already there.
+// Git state is only observed: nothing here writes to the index, a branch or a file.
+// Reading every file for each look is slow in a large repository. A file whose identity, size and
+// times did not move still has the content that was hashed before.
+const hashed = new Map<string, { stamp: string; oid: string }>();
+function contentId(repo: string, file: string, base: string, oid?: string) {
+  const { ino, size, mtimeNs, ctimeNs } = lstatSync(file, { bigint: true });
+  const stamp = [ino, size, mtimeNs, ctimeNs, base.length, oid].join(' ');
+  const known = hashed.get(file);
+  if (known?.stamp === stamp) return known.oid;
+  const id = blob(stored(repo, file, base, oid), base);
+  // A write in the same instant could keep the times, so a brand-new change is read again.
+  if (Date.now() - Number(mtimeNs / 1000000n) > 2000) hashed.set(file, { stamp, oid: id });
+  return id;
 }
-export function checkout(repo: string, base: string, readOnly: boolean, r?: Rights): Checkout | undefined {
-  const { ref, index, candidate } = checkoutState(repo, base);
-  if (
-    !readOnly &&
-    (candidate.changes.length ||
-      git(repo, ['diff-index', '--cached', '--name-only', base, '--']).length ||
-      git(repo, ['ls-files', '-v', '-z'])
-        .split('\0')
-        .some((x) => x && !x.startsWith('H ')))
-  )
-    return;
-  if (!readOnly && r) {
-    // Existing ignored data is available for reads, never an implicit write target.
-    const ignored = git(repo, [
-      'ls-files',
-      '--others',
-      '--ignored',
-      '--exclude-standard',
-      '--directory',
-      '-z',
-    ])
-      .split('\0')
-      .filter(Boolean);
-    for (const entry of ignored) {
-      const path = entry.toLowerCase();
-      if (
-        r.write.every((layer) =>
-          layer.some((pattern) => {
-            const p = pattern.toLowerCase();
-            return (
-              p === '**' ||
-              p === path ||
-              (p.endsWith('/**') && path.startsWith(p.slice(0, -2))) ||
-              (path.endsWith('/') && p.startsWith(path))
-            );
-          }),
-        )
-      )
-        return;
-    }
+type Dirty = Map<string, string | null>;
+export type Checkout = {
+  ref: string;
+  index: string;
+  head: string;
+  before: [string, string | null][];
+  readOnly: boolean;
+};
+function look(repo: string, base: string) {
+  if (realpathSync(repo) !== resolve(repo)) throw Error('the project folder moved or became a link: ' + repo);
+  const { commit, ref } = position(repo);
+  const tracked = manifest(repo, base, true);
+  const dirty: Dirty = new Map();
+  // Staged new files are in the index only, so it is listed together with the untracked files.
+  const listed = git(repo, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']).split('\0');
+  for (const path of new Set([...tracked.keys(), ...listed.filter((p) => p && !p.endsWith('/'))])) {
+    const entry = tracked.get(path),
+      file = join(repo, path);
+    const stat = lstatSync(file, { throwIfNoEntry: false });
+    let oid: string | null = null;
+    if (stat?.isSymbolicLink()) oid = blob(Buffer.from(readlinkSync(file).replaceAll('\\', '/')), base);
+    else if (stat?.isFile())
+      oid =
+        stat.size > 128 * 1024 * 1024
+          ? 'large:' + stat.size + ':' + stat.mtimeMs
+          : contentId(repo, file, base, entry?.oid);
+    // A submodule or nested repository keeps its own history.
+    else if (stat && !entry) continue;
+    if (oid !== (entry?.oid ?? null)) dirty.set(path, oid);
   }
-  return { ref, index, baseline: candidate.id, readOnly };
+  return { ref, head: commit, index: hash(git(repo, ['ls-files', '--stage', '-z'])), tracked, dirty };
+}
+export function checkout(repo: string, base: string, readOnly: boolean): Checkout {
+  const { ref, head, index, dirty } = look(repo, base);
+  return { ref, head, index, before: [...dirty], readOnly };
+}
+// Copies of the user's uncommitted files, taken before an agent may edit the same files.
+export function keepCopies(repo: string, dir: string, pin: Checkout) {
+  let left = 64 * 1024 * 1024;
+  for (const [path, oid] of pin.before) {
+    const file = join(repo, path);
+    const stat = oid === null ? undefined : lstatSync(file, { throwIfNoEntry: false });
+    if (!stat?.isFile() || isSensitive(path) || stat.size > left || !inside(dir, resolve(dir, path))) continue;
+    left -= stat.size;
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    copyFileSync(file, join(dir, path));
+  }
 }
 export function inspectCheckout(repo: string, base: string, r: Rights, pin: Checkout): Candidate {
-  const { ref, index, candidate } = checkoutState(repo, base);
-  if (ref !== pin.ref || index !== pin.index) throw Error('checkout branch or index changed');
-  if (pin.readOnly) {
-    if (candidate.id !== pin.baseline) throw Error('read-only checkout changed');
-    return { id: candidate.id, changes: [] };
+  const now = look(repo, base),
+    before: Dirty = new Map(pin.before);
+  if (!pin.readOnly && now.ref !== pin.ref)
+    throw Error(
+      'branch changed from ' + short(pin.ref) + ' to ' + short(now.ref) + ' during the task. Switch back, then goal resume',
+    );
+  const changes: Change[] = [];
+  for (const path of new Set([...before.keys(), ...now.dirty.keys()])) {
+    if (before.get(path) === now.dirty.get(path)) continue;
+    const entry = now.tracked.get(path);
+    // Gone from the list means equal to the base again, or an untracked file that was removed.
+    const oid = now.dirty.has(path) ? now.dirty.get(path)! : (entry?.oid ?? null);
+    changes.push({ path, mode: entry?.mode ?? '100644', oid });
   }
-  return candidateOf(
-    candidate.id,
-    candidate.changes,
-    candidate.changes.map((c) =>
-      violation(c.path, r, c.oid ? readFileSync(checkedPath(repo, c.path)) : undefined),
-    ),
-  );
+  changes.sort((a, b) => a.path.localeCompare(b.path));
+  const git = [
+    now.head !== (pin.head ?? base) && 'HEAD moved from ' + (pin.head ?? base).slice(0, 8) + ' to ' + now.head.slice(0, 8),
+    pin.head && now.index !== pin.index && 'the Git index changed',
+  ].filter((v) => typeof v === 'string');
+  return {
+    ...candidateOf(hash([base, changes]), changes, pin.readOnly ? [] : changes.map((c) => violation(c.path, r))),
+    ...(git.length ? { git } : {}),
+  };
+}
+// Files that changed while no agent turn was running are the user's work. They join the starting
+// state. A file the task already changed stays part of the task.
+export function absorb(repo: string, base: string, pin: Checkout, task: Change[]) {
+  const { dirty, ref } = look(repo, base);
+  if (ref !== pin.ref) return [];
+  const before: Dirty = new Map(pin.before),
+    mine = new Set(task.map((c) => c.path)),
+    seen: string[] = [];
+  for (const path of new Set([...before.keys(), ...dirty.keys()])) {
+    if (mine.has(path) || before.get(path) === dirty.get(path)) continue;
+    if (dirty.has(path)) before.set(path, dirty.get(path)!);
+    else before.delete(path);
+    seen.push(path);
+  }
+  if (seen.length) pin.before = [...before];
+  return seen;
+}
+const short = (ref: string) => (ref === 'HEAD' ? 'a detached HEAD' : ref.replace('refs/heads/', ''));
+// Files of the task that already had uncommitted changes of the user. A commit would include them.
+export function overlap(pin: Checkout, changes: Change[]) {
+  const before = new Map(pin.before);
+  return changes.map((c) => c.path).filter((path) => before.has(path));
+}
+// Commit exactly the task's files on the user's branch. Everything else that is staged, unstaged
+// or untracked keeps its state. Returns undefined when nothing differs from HEAD.
+export function commitTask(repo: string, pin: Checkout, changes: Change[], text: string) {
+  const { ref } = position(repo);
+  if (!ref.startsWith('refs/heads/')) throw Error('cannot commit on a detached HEAD. Switch to a branch first');
+  if (ref !== pin.ref) throw Error('branch changed from ' + short(pin.ref) + ' to ' + short(ref) + ', nothing was committed');
+  const secret = changes.find((c) => isSensitive(c.path));
+  if (secret) throw Error(secret.path + ' is a sensitive file, nothing was committed');
+  for (const { path, oid } of changes)
+    if (oid && !oid.startsWith('large:') && hasCredential(readFileSync(join(repo, path)).toString('latin1')))
+      throw Error(path + ' contains a credential, nothing was committed');
+  const known = new Set(git(repo, ['ls-files', '--cached', '-z']).split('\0'));
+  const fresh = changes.filter((c) => c.oid && !known.has(c.path)).map((c) => c.path);
+  const paths = changes.filter((c) => c.oid || known.has(c.path)).map((c) => c.path);
+  if (!paths.length) return;
+  if (!fresh.length && !userGit(repo, ['diff', 'HEAD', '--name-only', '--', ...(paths.length < 200 ? paths : [])]).trim()) return;
+  if (fresh.length) userGit(repo, ['add', '--intent-to-add'], fresh);
+  try {
+    userGit(repo, ['commit', '--quiet', '--only', '-m', text], paths);
+  } catch (e) {
+    if (fresh.length) userGit(repo, ['reset', '--quiet'], fresh);
+    throw e;
+  }
+  return head(repo);
 }
 export function verifyRef(repo: string, key: string, commit: string) {
   if (git(repo, ['rev-parse', '--verify', 'refs/heads/vmax/' + key]).trim() !== commit)
@@ -374,10 +459,9 @@ export function publish(
   base: string,
   r: Rights,
   verified: Candidate,
-  direct?: Checkout,
 ) {
-  const tree = direct ? repo : treePath(home, key);
-  const check = () => (direct ? inspectCheckout(repo, base, r, direct) : inspect(tree, repo, key, base, r));
+  const tree = treePath(home, key);
+  const check = () => inspect(tree, repo, key, base, r);
   const now = check();
   if (now.id !== verified.id || now.violations || !verified.changes.length) throw Error('unverified diff');
   const index = join(home, 'runs', key + '.index');
@@ -401,12 +485,8 @@ export function publish(
     '--no-deref',
     'refs/heads/vmax/' + key,
     commit,
-    direct ? '0'.repeat(base.length) : base,
+    base,
   ]);
-  if (direct) {
-    verifyRef(repo, key, commit);
-    return commit;
-  }
   git(tree, ['read-tree', commit]);
   if (inspect(tree, repo, key, commit, r).changes.length) throw Error('commit verification failed');
   return commit;

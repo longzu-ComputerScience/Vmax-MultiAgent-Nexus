@@ -10,10 +10,10 @@ import { Store, view, active, type Goal } from './store.ts';
 import { reviewOnly, work } from './workflow.ts';
 import { ensure, ping } from './daemon.ts';
 import { gate, type Snapshot } from './adapters.ts';
-import { message, release, reverify } from './runner.ts';
+import { changedSince, commitGoal, message, release, reverify } from './runner.ts';
 import { restrictions, name } from './contracts.ts';
-import { localPath, redact } from './policy.ts';
-import { accept, cleanTree, treePath } from './workspace.ts';
+import { globalPolicy, localPath, redact } from './policy.ts';
+import { accept, cleanTree, overlap, treePath } from './workspace.ts';
 
 function required(v?: string) {
   if (!v) throw Error('missing argument, see guide');
@@ -52,6 +52,10 @@ function summary(s: Store, g: Goal) {
     commit: full.commit,
     branch: full.commit && 'branch' in full ? full.branch : undefined,
     base: full.commit && full.base,
+    // Files that had uncommitted changes of the user before the task, and Git state that moved.
+    alsoChangedBefore: p.checkout?.before && !p.checkout.readOnly ? overlap(p.checkout, p.candidate?.changes ?? []) : undefined,
+    copiesBefore: 'copies' in full ? full.copies : undefined,
+    git: p.candidate?.git,
     place: full.place,
     tree: 'tree' in full ? full.tree : undefined,
     verified: full.verified,
@@ -75,7 +79,13 @@ function summary(s: Store, g: Goal) {
     },
     elapsedSeconds: Math.round(full.elapsedMs / 1000),
     next:
-      full.state === 'COMPLETED' && full.commit && p.accepted !== full.commit
+      full.state === 'COMPLETED' && p.checkout?.before
+        ? p.route === 'research' || !full.changes?.length
+          ? undefined
+          : full.commit
+            ? 'The work is committed on the user branch. Explain the result. Follow-up work: goal amend.'
+            : 'The work is in the user repository, uncommitted. Nothing to accept. Commit only if the user asks: goal commit. Follow-up work: goal amend.'
+        : full.state === 'COMPLETED' && full.commit && p.accepted !== full.commit
         ? 'Explain the result. If the user wants it on their branch: goal accept. Follow-up work: goal amend.'
         : p.native && reviewOnly(p) && !active.includes(full.state)
           ? 'The work is done and checked, only the independent review waits. Judge the evidence: wait, or goal skip-review to finish without it.'
@@ -87,8 +97,19 @@ function report(s: Store, g: Goal) {
   const p = g.p as any;
   const key = p.key ?? g.id + '-v' + g.rev;
   const tree = p.checkout ? g.repo : treePath(s.home, key);
+  const copies = join(s.home, 'runs', key + '-before');
   const workspace = existsSync(join(tree, '.git'))
-    ? { tree, branch: p.route === 'research' && p.checkout ? undefined : 'vmax/' + key }
+    ? {
+        tree,
+        branch: p.checkout
+          ? p.checkout.before
+            ? p.checkout.ref.replace('refs/heads/', '')
+            : p.route === 'research'
+              ? undefined
+              : 'vmax/' + key
+          : 'vmax/' + key,
+        ...(existsSync(copies) ? { copies } : {}),
+      }
     : {};
   return {
     caveats: p.review?.concerns,
@@ -164,15 +185,17 @@ function guide(s: Store) {
     },
     routing:
       'Answer yourself when the machine is not needed; status for progress; goal amend for follow-up work. Otherwise follow the user\'s choice, else pick one: 1 runtime codex (code, fixes, tests, also long work, when cheaper overall); 2 runtime claude (research, writing, design, slides, documents); 3 steps [{role:research,runtime:claude},{role:implement,runtime:codex}] when the work needs research first or results decide the next step. In 3 Claude decides whether Codex reports to you or back to Claude, and when the rounds end. Quota never outranks fit: switch only near 80% used or on a tie, and say so. No review by default; review:true only for hard to undo work the checks do not cover. You judge the final report.',
+    place:
+      'Agents work in the user repository on its current branch, with uncommitted changes in place. Finished means COMPLETED, not committed. Add "commit": true or a message to the brief only when the user asked for a commit. "place":"worktree" only when the user wants an isolated copy. Permission modes, sandbox, model and effort of an open session stay as the user set them.',
     research:
       'More research from Claude: goal amend G --research --note-file ABS.txt for a workflow 3 goal (also after COMPLETED). A workflow 1 goal waiting with "Codex asks for research:" needs a research goal to Claude, then approve ID --note-file with the answer.',
     register: 'project detect --repo ABS proposes a policy and the questions to ask. Then project add P --repo ABS --policy-file ABS.json.',
     follow:
       'status, goal report G [--full], goal events G --since N, inbox --since N, wait G --timeout 1. Never ask an agent for progress.',
     control:
-      'goal amend G --note-file ABS.txt (also after COMPLETED, same session and branch), goal accept G (fast-forward the user branch, ask first), goal pause|resume|cancel G, goal skip-review G when only the review waits, approvals, approve|deny ID. STOPPING means the native turn may still be running.',
+      'goal amend G --note-file ABS.txt (also after COMPLETED, same session and repository), goal commit G [--note MESSAGE] when the user asks for a commit afterwards, goal accept G only for a worktree goal (ask first), goal pause|resume|cancel G, goal skip-review G when only the review waits, approvals, approve|deny ID. STOPPING means the native turn may still be running.',
     sessions: 'session list|bind|new|open|unbind P [ID] --provider codex|claude. Needs panel:true.',
-    upkeep: 'doctor --refresh after an update or login problem, clean to remove finished worktrees.',
+    upkeep: 'doctor --refresh after an update or login problem, clean to remove finished worktrees and copies.',
     projects: s.db.prepare('SELECT id FROM projects ORDER BY id').all().map((r) => r.id),
     quota: { codex: quota('quota'), claude: quota('quotaClaude') },
     recent: s.list(4).map(view),
@@ -184,7 +207,15 @@ function clean(s: Store) {
     kept: object[] = [];
   for (const row of s.db.prepare("SELECT id FROM goals WHERE state IN ('COMPLETED','CANCELLED')").all()) {
     const g = s.goal(String(row.id));
-    if (g.owner || !g.p.key || g.p.checkout || !g.p.native) continue;
+    if (g.owner || !g.p.key || !g.p.native) continue;
+    if (g.p.checkout) {
+      const copies = join(s.home, 'runs', g.p.key + '-before');
+      if (existsSync(copies)) {
+        rmSync(copies, { recursive: true, force: true });
+        removed.push(g.p.key + '-before');
+      }
+      continue;
+    }
     try {
       if (cleanTree(s.home, g.p.key, g.repo, g.p.commit ?? g.base, g.p.rights)) removed.push(g.p.key);
     } catch (e) {
@@ -218,6 +249,7 @@ async function main() {
       research: { type: 'boolean' },
       refresh: { type: 'boolean' },
       full: { type: 'boolean' },
+      'with-existing': { type: 'boolean' },
     },
   });
   const s = new Store(v.home);
@@ -287,6 +319,7 @@ async function main() {
   if (cmd === 'project' && sub === 'detect') return detect(localPath(required(v.repo)), s.home);
   if (cmd === 'goal' && sub === 'accept') {
     const g = s.goal(required(target));
+    if (g.p.checkout?.before) throw Error('nothing to accept, the result is already in ' + g.repo);
     if (g.state !== 'COMPLETED' || !g.p.commit) throw Error('only a completed goal with a commit can be accepted');
     const result = accept(s.home, g.p.key, g.repo, g.p.commit, g.p.checkout);
     s.tx(() => {
@@ -296,6 +329,33 @@ async function main() {
       s.record(live, 'accept', result);
     });
     return result;
+  }
+  if (cmd === 'goal' && sub === 'commit') {
+    const g = s.goal(required(target)),
+      { p } = g;
+    if (g.state !== 'COMPLETED' || !p.checkout?.before || p.checkout.readOnly || !p.candidate?.changes.length)
+      throw Error('only a completed goal with changes in the user repository can be committed');
+    if (p.commit) throw Error('already committed: ' + p.commit);
+    if (globalPolicy(s.home).commit === false || s.project(g.project).policy.commit === false)
+      throw Error('commit is not allowed by the project policy');
+    const shared = overlap(p.checkout, p.candidate.changes);
+    if (shared.length && !v['with-existing'])
+      throw Error(
+        'these files already had uncommitted changes before the task: ' +
+          shared.slice(0, 10).join(', ') +
+          '. Ask the user, then add --with-existing to commit them together',
+      );
+    changedSince(g, 'the goal finished. Amend the goal, or let the user commit');
+    const commit = commitGoal(g, note.trim() || undefined);
+    if (!commit) throw Error('nothing left to commit, the changes are already in a commit');
+    s.tx(() => {
+      const live = s.goal(g.id);
+      if (live.rev !== g.rev) return;
+      live.p.commit = commit;
+      s.save(live);
+      s.record(live, 'commit', { commit });
+    });
+    return { commit, branch: p.checkout.ref.replace('refs/heads/', ''), files: p.candidate.changes.map((c) => c.path) };
   }
   if (cmd === 'project' && sub === 'access')
     return s.access(required(target), restrictions.parse(JSON.parse(file(required(v['policy-file'])))));
@@ -367,7 +427,7 @@ async function main() {
       )
       .get();
     const daemon = wake ? await ensure(s) : { pid: await ping(s) };
-    if (cmd === 'guide') return { ...guide(s), version: '0.5.0' };
+    if (cmd === 'guide') return { ...guide(s), version: '0.6.0' };
     return id ? { ...view(s.goal(id)), daemon } : { goals: s.list().map(view), daemon };
   }
   let result;

@@ -16,10 +16,12 @@ export const policy = {
 export const direct = {
   objective: 'Replace answer.txt with exactly the text verified, without a newline.',
   files: ['answer.txt'],
+  // The tests of the isolated mode. Direct work has its own file, checkout.test.mjs.
+  place: 'worktree',
   acceptance: { commands: ['match'] },
 };
 export const research = { objective: 'What is in example.txt?', route: 'research' };
-export function fixture(root = temp('test')) {
+export function fixture(root = temp('test'), granted = policy) {
   const repo = join(root, 'repo'),
     home = join(root, 'hub');
   mkdirSync(repo, { recursive: true });
@@ -49,7 +51,7 @@ export function fixture(root = temp('test')) {
   for (const [key, value] of Object.entries({ policy, direct, research }))
     writeFileSync(join(root, key + '.json'), JSON.stringify(value));
   const s = new Store(home);
-  s.register('scratch', repo, policy);
+  s.register('scratch', repo, granted);
   const submit = (b = direct, key = randomUUID()) => s.submit('scratch', key, b).id;
   return { root, repo, home, s, git, submit };
 }

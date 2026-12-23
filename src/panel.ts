@@ -6,13 +6,13 @@ import { gate, type Request, type Snapshot, type Turn, type Usage } from './adap
 import { claudeUsage } from './claude.ts';
 import { agents, claudeRows, mailbox } from './bridge.ts';
 import {
-  codexAccess,
   codexCounters,
   codexRows,
   enqueue,
   panelOwner,
   readThread,
   nativeSettings,
+  readOnlySession,
   recentTurns,
   restoreSettings,
   runCodex,
@@ -40,6 +40,7 @@ export type Delivery = {
 export function binding(s: Store, project: string, provider: Provider) {
   return s.db.prepare('SELECT * FROM bindings WHERE project=? AND provider=?').get(project, provider);
 }
+const hubMade = (s: Store, id: string) => !!s.db.prepare('SELECT 1 FROM native_sessions WHERE id=?').get(id);
 export function selection(s: Store, g: Goal, step: Step, cwd: string) {
   const { brief: b, p } = g;
   if (p.delivery) return p.delivery.session;
@@ -67,14 +68,8 @@ export function selection(s: Store, g: Goal, step: Step, cwd: string) {
   if (available.length) return '';
   if (b.surface === 'panel') return null;
 }
+// The session's permission mode, sandbox and tools are the user's choice and stay as they are.
 export function compatible(row: ReturnType<typeof codexRows>[number], step: Step) {
-  const access = codexAccess(row.policy, row.cwd);
-  if (
-    row.approval !== 'on-request' ||
-    access === 'unknown' ||
-    (step.role !== 'implement' && access !== 'read')
-  )
-    return 'Codex session has Full access or unknown permissions. Switch the panel to a restricted on-request mode, or use surface headless';
   // Same rule as the Claude panel: a model outside the subscription list is never sent to.
   if (!models.codex.includes(String(row.model)))
     return 'Codex session uses ' + row.model + ', the Hub sends only to ' + models.codex.join(', ');
@@ -362,6 +357,11 @@ export async function panel(
         }
         // The resume above holds the thread on this connection. Release it for the turn.
         if (native) {
+          // Without a window nobody can answer. These two sessions would need an answer.
+          if (r.step.role === 'implement' && readOnlySession(native) && !hubMade(s, session))
+            return wait('this Codex session is set to read-only. Allow edits in its permission menu, or open it so you can approve them');
+          if (!['never', 'on-request', 'on-failure'].includes(native.approvalPolicy))
+            return wait('this Codex session asks before commands. Open it in VS Code so you can answer, the Hub then sends the task there');
           rpc.close();
           rpc = undefined;
           owner = true;
@@ -379,8 +379,6 @@ export async function panel(
         step = adopt(r.step, row);
         if (!models.claude.includes(step.model) || row.model !== step.model)
           return wait('Claude session uses ' + row.model + ', expected ' + (r.step.keep?.model ? models.claude.join(' or ') : step.model));
-        if (row.approval && !['default', 'acceptEdits', 'plan'].includes(row.approval))
-          return wait('Claude permission mode ' + row.approval + ' is not allowed for Hub tasks');
         mailbox(s.home).prune();
       }
       const created = Date.now();
