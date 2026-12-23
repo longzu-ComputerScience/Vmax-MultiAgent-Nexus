@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
+import { temp } from './temp.mjs';
 import { randomUUID } from 'node:crypto';
 import { Store } from '../dist/store.js';
 import { verifyNative } from '../dist/checks.js';
@@ -19,7 +19,7 @@ export const direct = {
   acceptance: { commands: ['match'] },
 };
 export const research = { objective: 'What is in example.txt?', route: 'research' };
-export function fixture(root = mkdtempSync(join(tmpdir(), 'vmax-test-'))) {
+export function fixture(root = temp('test')) {
   const repo = join(root, 'repo'),
     home = join(root, 'hub');
   mkdirSync(repo, { recursive: true });

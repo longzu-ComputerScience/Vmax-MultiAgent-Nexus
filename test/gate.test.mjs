@@ -4,9 +4,10 @@ import { quota, cleanEnv, codexArgs, weighted, account, readable, scratch } from
 import { checkRate, decideClaude, profile } from '../dist/claude.js';
 import { rewrite } from '../dist/claude-shell.js';
 import { failures } from '../dist/checks.js';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
+import { temp } from './temp.mjs';
 test('billing: missing auth, extra credits, unknown windows, overage, provider overrides', () => {
   const a = { account: { type: 'chatgpt', planType: 'team' } };
   const window = { usedPercent: 2, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 3600 };
@@ -83,7 +84,7 @@ const decide = ({
 } = {}) => decideClaude(auth, init, { rate_limits: { limits, extra_usage: extra } }, result, error, 70);
 test('Claude gate requires matching subscription and zero API usage, no MCP, shell only through the sandbox hook', () => {
   assert.equal(decide().state, 'READY');
-  const tree = mkdtempSync(join(tmpdir(), 'vmax-profile-'));
+  const tree = temp('profile');
   const value = (p, name) => p.args[p.args.indexOf(name) + 1];
   const p = profile({ role: 'implement', model: start.model, effort: 'medium' }, true, tree);
   assert.ok(p.args.includes('--strict-mcp-config'));
@@ -299,7 +300,7 @@ test('headless Claude gets the user skills through link-only plugins, a plugin w
   const { skillPlugins } = await import('../dist/claude.js');
   const { existsSync, realpathSync } = await import('node:fs');
   const roots = [join(homedir(), '.claude', 'skills'), join(homedir(), '.agents', 'skills')].filter((r) => existsSync(r));
-  const base = mkdtempSync(join(tmpdir(), 'vmax-plugins-'));
+  const base = temp('plugins');
   const dirs = skillPlugins(base);
   assert.equal(dirs.length, roots.length);
   for (const dir of dirs) assert.ok(roots.includes(realpathSync(join(dir, 'skills'))));

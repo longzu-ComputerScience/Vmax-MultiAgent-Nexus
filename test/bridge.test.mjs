@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import {
-  mkdtempSync,
   realpathSync,
   lstatSync,
   existsSync,
@@ -14,7 +13,7 @@ import {
   mkdirSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { temp } from './temp.mjs';
 import { parse } from 'jsonc-parser';
 import { mailbox, configure } from '../dist/bridge.js';
 import { isUiEvent } from '../dist/claude.js';
@@ -23,7 +22,7 @@ import { covers, planMatches } from '../bridge/hooks/register.js';
 const usage =
   'You are currently using your subscription to power your Claude Code usage\nCurrent session: 44% used\nCurrent week (all models): 11% used';
 function box() {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'vmax-bridge-')));
+  const home = realpathSync(temp('bridge'));
   const cwd = join(home, 'repo');
   mkdirSync(cwd);
   const hub = mailbox(home);

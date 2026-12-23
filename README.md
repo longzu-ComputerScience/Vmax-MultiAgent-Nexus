@@ -1,6 +1,14 @@
-# VMax Agent Hub 0.4
+# VMax Agent Hub 0.5
 
-Bạn nói chuyện với ChatGPT. ChatGPT giao việc cho Claude Code hoặc Codex trên máy bạn qua Hub. Hub giữ phiên làm việc, chạy kiểm tra của project, báo lỗi lại cho agent sửa và lưu kết quả thành commit cục bộ. Bạn không phải chép prompt hay kết quả giữa các agent.
+**Automate communication, minimize token usage, preserve agent capabilities.**
+
+Bạn chỉ giao việc trong ChatGPT. ChatGPT chọn một trong ba cách, hoặc theo đúng cách bạn chọn:
+
+1. Codex làm trọn.
+2. Claude làm trọn.
+3. Claude nghiên cứu và lập plan, Codex thực thi. Claude tự quyết kết quả của Codex về thẳng ChatGPT hay quay lại để Claude lập plan tiếp, và tự quyết khi nào dừng.
+
+Hub chỉ là đường truyền: chuyển yêu cầu và kết quả, giữ đúng phiên của từng agent, chạy kiểm tra của project, lưu kết quả thành commit cục bộ và bảo vệ repo. Agent dùng công cụ và skill của chính nó. ChatGPT luôn xét kết quả cuối và báo lại cho bạn.
 
 Đọc thêm: [hướng dẫn cho ChatGPT](README_FOR_CHATGPT.md), [kiến trúc và giới hạn bảo mật](ARCHITECTURE.md), [trạng thái nghiệm thu](HANDOFF.md), [cách đo benchmark](bench/README.md).
 
@@ -80,14 +88,14 @@ Lệnh thêm hai biến `CLAUDE_CODE_PLUGIN_DIRS` và `VMAX_BRIDGE_DIR` vào cà
 - Phiên đang mở giữ nguyên model và effort bạn đã chọn.
 - Chọn phiên: `session list P`, `session bind P ID --provider claude`. Tạo mới: `session new P --provider codex`. Không mở cùng một phiên Claude ở hai cửa sổ.
 - Hủy việc: trạng thái `STOPPING` nghĩa là lượt trong VS Code có thể chưa dừng. Claude thường dừng trong vài giây. Với Codex, bấm Stop trong panel.
-- Phiên Codex với extension 26.1215 (codex-cli 0.179): chỉ cửa sổ đang giữ phiên mới chạy được hàng đợi của phiên đó, và panel chỉ chạy tin nhắn do chính người dùng gõ. Vì vậy Hub làm như sau:
-  - Không cửa sổ nào giữ phiên: Hub chạy lượt ngay trong phiên đó, với model, quyền và lịch sử của phiên. Xong thì trả quyền và model về như cũ. Lượt nằm trong lịch sử, người dùng mở phiên là thấy và nhắn tiếp được.
-  - Một cửa sổ VS Code đã mở phiên: cửa sổ giữ phiên cho tới khi đóng (đã thử 20 phút và qua 6 giờ máy ngủ). Hub chờ ở `WAITING_SESSION` và không tính lượt gọi. Đóng cửa sổ đó, hoặc giao cho Codex chạy nền (`panel: false`), hoặc dùng panel Claude.
-  - Trong lúc Hub chạy, panel mở phiên đó chỉ thấy ảnh chụp kèm nút Retry. Bấm Retry sau khi Hub xong thì thấy đủ lượt.
+- Phiên Codex với extension từ 26.1218 (codex-cli 0.180):
+  - Cửa sổ VS Code đang mở phiên: việc của Hub chạy ngay trong panel đó. Bạn thấy từng bước, bấm Stop và nhắn tiếp được. Nếu bạn đang có lượt riêng, việc của Hub đợi trong hàng đợi của panel tối đa 5 phút.
+  - Không cửa sổ nào mở phiên: Hub chạy lượt trong chính phiên đó rồi trả quyền và model về như cũ. Mở phiên ra là thấy lượt trong lịch sử.
+  - Cửa sổ còn chạy Codex cũ (0.179): Hub chờ ở `WAITING_SESSION`. Reload cửa sổ để dùng bản mới.
 
 ## Nâng cấp và quay lại bản cũ
 
-Chạy `node bin/vmax.mjs stop` và chờ việc đang chạy kết thúc. Lần mở đầu tiên sau nâng cấp, Hub sao lưu dữ liệu cũ thành `hub-<phiên bản>-<id>.db` rồi mới chuyển đổi. Bản 0.4 dùng cùng định dạng dữ liệu với 0.3. Để quay lại, dừng Hub, giữ riêng toàn bộ thư mục home, rồi đặt bản sao lưu thành `hub.db` trong home trống với mã cũ. Dữ liệu sau thời điểm sao lưu chỉ có ở bản mới.
+Chạy `node bin/vmax.mjs stop` và chờ việc đang chạy kết thúc. Lần mở đầu tiên sau nâng cấp, Hub sao lưu dữ liệu cũ thành `hub-<phiên bản>-<id>.db` rồi mới chuyển đổi. Bản 0.5 và 0.4 dùng cùng định dạng dữ liệu với 0.3. Để quay lại, dừng Hub, giữ riêng toàn bộ thư mục home, rồi đặt bản sao lưu thành `hub.db` trong home trống với mã cũ. Dữ liệu sau thời điểm sao lưu chỉ có ở bản mới.
 
 Sau khi VS Code cập nhật extension, chạy `doctor --refresh`. Phần panel dựa trên giao diện còn thử nghiệm của hai extension. Khi không xác nhận được, Hub chờ và nêu lý do, không gửi bừa.
 

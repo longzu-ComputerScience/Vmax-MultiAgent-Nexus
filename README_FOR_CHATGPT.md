@@ -97,7 +97,7 @@ Chỉ nói đã xong khi `COMPLETED`. Phân biệt điều Hub đã kiểm tra v
 
 ## Phiên VS Code
 
-Cần `panel: true`. Có đúng một phiên đã gắn thì Hub dùng phiên đó. Nếu báo cần chọn, chạy `session list P`, hỏi người dùng, rồi `session bind P ID --provider codex`. `session new P --provider claude` tạo phiên mới. Người dùng có thể nhắn thêm ngay trong panel, Hub vẫn đọc đúng lượt của mình.
+Cần `panel: true`. Có đúng một phiên đã gắn thì Hub dùng phiên đó. Nếu báo cần chọn, chạy `session list P`, hỏi người dùng, rồi `session bind P ID --provider codex`. `session new P --provider claude` tạo phiên mới. Phiên đang mở thì việc chạy ngay trong panel đó, người dùng xem trực tiếp và không cần đóng cửa sổ. Người dùng có thể nhắn thêm ngay trong panel, Hub vẫn đọc đúng lượt của mình.
 
 ## Việc bên ngoài
 

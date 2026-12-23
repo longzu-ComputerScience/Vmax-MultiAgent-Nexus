@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-23",
+  "codexCli": "0.180.0-alpha.5.1",
+  "extension": "openai.chatgpt 26.1218.51550, test profile, test repo beta",
+  "vscode": "1.151.1",
+  "change": "On 0.179 a message queued by another client never ran. On 0.180 the process that holds the session starts it by itself.",
+  "probe": {
+    "script": "poc/native/codex-queue-probe.mjs, client A holds the thread, client B adds to its queue",
+    "observed": "A started the turn about 9 s after B added it. B itself still cannot call thread/queue/start."
+  },
+  "live": [
+    { "case": "session open in a VS Code panel, goal with surface panel", "result": "the turn ran in that panel with visible steps and Stop, COMPLETED, 1 call, prompt 279 characters without a Hub key, 41196 of 41701 input tokens from cache", "image": "evidence/panel/codex-open-window-live.png" },
+    { "case": "first attempt", "result": "Hub read the running turn as interrupted (completedAt null) and went BLOCKED while the turn finished normally. Fixed: over only with completedAt, or when no window holds the session." },
+    { "case": "Hub daemon and runner killed during the turn", "result": "the new daemon reattached to the same turn, COMPLETED, 1 call, no second run" },
+    { "case": "goal cancel during the turn", "result": "STOPPING with a request to press Stop, CANCELLED only after the turn had ended" }
+  ],
+  "notTested": ["an approval prompt inside the panel on 0.180", "a write task in an open panel on 0.180", "a turn of the user running while the Hub queues"],
+  "sessionManagement": {
+    "rootCause": "Code.exe was started with windowsHide, which hides the first window of a GUI program. After a cold start the folder window was open but invisible and the URI went to an empty window.",
+    "afterFix": ["session new --provider claude from a closed VS Code", "session new after unbind", "session new again", "session open of an open session reuses its window"]
+  }
+}

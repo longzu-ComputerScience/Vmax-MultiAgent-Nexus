@@ -1,0 +1,12 @@
+{
+  "dates": "2026-12-20 and 2026-12-23",
+  "repo": "scratch repo in ~/Documents/vmax05, not a user project",
+  "runs": [
+    { "workflow": "1 Codex", "goal": "54c1a47d7a0041e6", "state": "COMPLETED", "calls": 1, "promptChars": 644, "input": 73642, "output": 835 },
+    { "workflow": "2 Claude", "goal": "4c39c1413bc04665", "state": "COMPLETED", "calls": 1, "promptChars": 911, "input": 96841, "output": 3021, "model": "claude-sonnet-5-5 medium" },
+    { "workflow": "3 Claude plans, Codex executes, one round", "goal": "f0035ec0b46b44a1", "state": "COMPLETED", "calls": 2, "promptChars": [860, 3030], "closing": ["VMAX: execute", "VMAX: done"] },
+    { "workflow": "3 Claude plans, Codex executes", "goal": "fdc829e7f96e49da", "state": "BLOCKED", "calls": 2, "why": "Codex got the plan labelled as data and asked the user on the VMAX line. The parser missed it, so the goal ended with no implementation diff. All three causes fixed in 0a562aa. Not repeated with Claude: weekly usage 91%, above the cap of 80%, reset 2026-12-25 03:00 local." },
+    { "workflow": "3 with a Codex planner, several rounds", "goal": "cc4b7b938e8245d1", "state": "COMPLETED", "calls": 4, "modes": ["new", "new", "resume", "resume"], "promptChars": [589, 3171, 1248, 973], "note": "measure round without file changes went back to the planner, which then ordered the change. Stands in for the mechanism only, not for Claude's judgement." }
+  ],
+  "extraReviewOrInference": "none in any run"
+}
