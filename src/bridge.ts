@@ -140,7 +140,7 @@ export function mailbox(home: string) {
         if (
           !v ||
           v.session !== id ||
-          v.version !== 4 ||
+          ![4, 5].includes(v.version) ||
           !Number.isFinite(v.at) ||
           v.at > now + 2000 ||
           now - v.at > 12000
@@ -181,6 +181,7 @@ export function claudeRows(home: string, cwd: string) {
       updated: v.at,
       model: v.model,
       approval: v.mode,
+      bridge: v.version,
       status: v.status,
       turns: v.turns,
       started: v.started,

@@ -195,7 +195,7 @@ export function quota(account: unknown, limits: unknown, maxUsage: number): Snap
     [r.primary, r.secondary].some(
       (w) => w.resetsAt * 1000 <= at || w.resetsAt * 1000 > at + (w.windowDurationMins + 60) * 60000,
     ) ||
-    !(maxUsage > 0 && maxUsage <= 80)
+    !(maxUsage > 0 && maxUsage <= 100)
   )
     return { ...blocked, reason: 'unknown quota windows or plan mismatch' };
   const stats = {
@@ -279,7 +279,7 @@ export async function preflight(
       child.once('error', () => reject(failure));
       child.once('spawn', resolve);
     });
-    await read(1, 'initialize', { clientInfo: { name: 'vmax-hub', version: '0.6.0' } });
+    await read(1, 'initialize', { clientInfo: { name: 'vmax-hub', version: '0.6.1' } });
     send({ method: 'initialized' });
     const a = await read(2, 'account/read');
     const limits = a?.account?.type === 'chatgpt' ? await read(3, 'account/rateLimits/read') : null;

@@ -58,7 +58,7 @@ async function live($) {
     started: u.startedAt,
     turns: await $.session.turns(),
     at: await $.clock.now(),
-    version: 4,
+    version: 5,
   });
 }
 async function allowed($, task) {
@@ -92,7 +92,7 @@ export function planMatches(text, task) {
     near(Number(session[1]), task.fiveHour) &&
     near(Number(week[1]), task.weekly) &&
     task.cap > 0 &&
-    task.cap <= 80 &&
+    task.cap <= 100 &&
     Number(session[1]) < task.cap &&
     Number(week[1]) < task.cap
   );

@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { type Brief, type Policy, parseBrief, name, restrictions } from './contracts.ts';
-import { authorize, globalPolicy, hash, localPath, pattern, inside, requireSafeText } from './policy.ts';
+import { sameRights, authorize, globalPolicy, hash, localPath, pattern, inside, requireSafeText } from './policy.ts';
 import { initial, next, reviewOnly, type Progress, type Outcome } from './workflow.ts';
 import { head, position, repoRoot } from './workspace.ts';
 
@@ -301,7 +301,7 @@ export class Store {
       g.brief.panelSession === brief.panelSession &&
       !g.owner &&
       (prior.sessions[at] || prior.panels?.[at]) &&
-      hash(prior.rights) === hash(rights) &&
+      sameRights(prior.rights, rights) &&
       prior.candidate &&
       prior.stage !== 'prepare' &&
       !g.reason.includes('uncertain') &&

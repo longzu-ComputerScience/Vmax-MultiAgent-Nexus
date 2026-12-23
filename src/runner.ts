@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { ZodError } from 'zod';
 import { infer, weighted, type Turn, type Snapshot, type Request } from './adapters.ts';
 import { active, randomId, Store, type Goal } from './store.ts';
-import { authorize, checkedPath, globalPolicy, hash, redact, type Step } from './policy.ts';
+import { sameRights, authorize, checkedPath, globalPolicy, hash, redact, type Step } from './policy.ts';
 import { applyTurn, next, outOfScope, noChange, prompt, releasable, stepOf, verified, type Outcome } from './workflow.ts';
 import { panel, selection, settle, type Delivery } from './panel.ts';
 import { mailbox } from './bridge.ts';
@@ -38,7 +38,7 @@ export function message(e: unknown) {
 function checkPolicy(s: Store, g: Goal) {
   const project = s.project(g.project);
   const rights = authorize(globalPolicy(s.home), project.policy, g.brief);
-  if (project.repo !== g.repo || hash(rights) !== hash(g.p.rights))
+  if (project.repo !== g.repo || !sameRights(rights, g.p.rights))
     throw Error('policy changed, amend required');
   if (Date.now() >= g.deadline) throw Error('wall budget exhausted');
 }
@@ -72,7 +72,7 @@ export async function reverify(s: Store, g: Goal, verifyChecks = verifyNative) {
   }
   if (!releasable(p)) throw Error('unverified revision');
   const r = authorize(globalPolicy(s.home), s.project(g.project).policy, g.brief);
-  if (hash(r) !== hash(p.rights)) throw Error('policy changed');
+  if (!sameRights(r, p.rights)) throw Error('policy changed');
   if (p.route === 'research' || p.answered)
     return { id: g.id, archived: true, verification: p.current, answer: p.answer };
   const tree = p.checkout ? g.repo : treePath(s.home, p.key);
@@ -448,7 +448,7 @@ export async function run(
         prompt: input,
         tools: p.rights.tools,
         web: p.rights.web,
-        cap: p.rights.maxUsage,
+        cap: authorize(globalPolicy(s.home), s.project(g.project).policy, b).maxUsage,
         deadline: g.deadline,
         signal: abort.signal,
         spawned: (pid) => pid && s.set('child-' + id, JSON.stringify({ pid, at: Date.now() })),

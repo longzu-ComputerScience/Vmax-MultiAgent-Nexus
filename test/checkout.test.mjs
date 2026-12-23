@@ -308,3 +308,19 @@ test('the proposed policy works in the repository and does not object to local c
   assert.match(d.notes.join('\n'), /1 files have uncommitted changes/);
   assert.ok(readdirSync(f.repo).includes('example.txt'));
 });
+
+test('a goal from before 0.6.1 with the old 80% limit keeps its session, a limit the user sets still counts', async () => {
+  const f = repo(),
+    id = f.submit(here);
+  await drive(f.s, () => claim());
+  const old = f.s.goal(id);
+  assert.equal(old.p.rights.maxUsage, 100);
+  old.p.rights.maxUsage = 80;
+  f.s.save(old);
+  f.s.control(id, 'amend', 'more');
+  await drive(f.s, (_role, _prompt, _signal, r) => (assert.deepEqual([r.mode, r.cap], ['resume', 100]), claim()));
+  assert.equal(f.s.goal(id).state, 'COMPLETED', f.s.goal(id).reason);
+  const low = f.submit({ ...here, policy: { maxUsage: 50 } });
+  await drive(f.s, (_role, _prompt, _signal, r) => (assert.equal(r.cap, 50), claim()));
+  assert.equal(f.s.goal(low).state, 'COMPLETED', f.s.goal(low).reason);
+});

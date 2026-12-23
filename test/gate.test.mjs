@@ -19,8 +19,8 @@ test('billing: missing auth, extra credits, unknown windows, overage, provider o
     spendControlReached: false,
     credits: { hasCredits: false, unlimited: false, balance: null },
   };
-  const check = (change, account = a) =>
-    quota(account, { ordinaryUsageAllowed: true, rateLimits: { ...r, ...change } }, 80).state;
+  const check = (change, account = a, cap = 100) =>
+    quota(account, { ordinaryUsageAllowed: true, rateLimits: { ...r, ...change } }, cap).state;
   assert.equal(check({}), 'READY');
   assert.equal(check({ credits: { ...r.credits, balance: '0' } }), 'READY');
   assert.equal(check({ credits: { ...r.credits, balance: '1' } }), 'BLOCKED');
@@ -32,7 +32,11 @@ test('billing: missing auth, extra credits, unknown windows, overage, provider o
     { planType: 'unknown' },
   ])
     assert.equal(check(change), 'BLOCKED');
-  assert.equal(check({ primary: { ...window, usedPercent: 80 } }), 'WAITING_QUOTA');
+  // No percentage limit of the Hub: only a used up window waits, or a limit the user set.
+  for (const usedPercent of [80, 91, 99]) assert.equal(check({ primary: { ...window, usedPercent } }), 'READY');
+  assert.equal(check({ primary: { ...window, usedPercent: 100 } }), 'WAITING_QUOTA');
+  assert.equal(check({ primary: { ...window, usedPercent: 91 }, credits: { ...r.credits, hasCredits: true } }), 'BLOCKED');
+  assert.equal(check({ primary: { ...window, usedPercent: 60 } }, a, 60), 'WAITING_QUOTA');
   process.env.ANTHROPIC_API_KEY = 'dummy';
   process.env.OPENAI_BASE_URL = 'dummy';
   process.env.VMAX_CODEX_PATH = 'dummy';
@@ -81,7 +85,8 @@ const decide = ({
   extra = { is_enabled: false },
   result = end,
   error = '',
-} = {}) => decideClaude(auth, init, { rate_limits: { limits, extra_usage: extra } }, result, error, 70);
+  cap = 70,
+} = {}) => decideClaude(auth, init, { rate_limits: { limits, extra_usage: extra } }, result, error, cap);
 test('Claude gate requires matching subscription and zero API usage, no MCP, shell only through the sandbox hook', () => {
   assert.equal(decide().state, 'READY');
   const tree = temp('profile');
@@ -170,6 +175,9 @@ test('Claude quota uses latest reset across high windows', () => {
   const v = decide({ limits: rows.map((w) => ({ ...w, percent: 70 })) });
   assert.equal(v.state, 'WAITING_QUOTA');
   assert.equal(v.reset, Date.parse(rows[1].resets_at));
+  const at = (percent, more = {}) => decide({ limits: rows.map((w) => ({ ...w, percent })), cap: 100, ...more }).state;
+  assert.deepEqual([at(80), at(91), at(99), at(100)], ['READY', 'READY', 'READY', 'WAITING_QUOTA']);
+  assert.equal(at(91, { extra: { is_enabled: true } }), 'BLOCKED');
 });
 test('model rates, unknown and non-monotone session counters', () => {
   const u = { input_tokens: 200, cached_input_tokens: 100, output_tokens: 10, reasoning_output_tokens: 4 };

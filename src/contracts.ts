@@ -41,7 +41,8 @@ export const restrictions = z.strictObject({
   maxRounds: z.int().min(1).max(8).optional(),
   maxCalls: z.int().min(1).max(20).optional(),
   minutes: z.int().min(1).max(240).optional(),
-  maxUsage: z.int().min(1).max(80).optional(),
+  // Percent of a quota window. Optional: without it only a used up window stops work.
+  maxUsage: z.int().min(1).max(100).optional(),
 });
 export type Policy = z.infer<typeof restrictions>;
 

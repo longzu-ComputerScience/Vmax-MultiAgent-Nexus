@@ -379,6 +379,12 @@ export async function panel(
         step = adopt(r.step, row);
         if (!models.claude.includes(step.model) || row.model !== step.model)
           return wait('Claude session uses ' + row.model + ', expected ' + (r.step.keep?.model ? models.claude.join(' or ') : step.model));
+        // A window opened before 0.6.1 still runs the hook that refuses everything from 80%.
+        if (row.bridge === 4) {
+          if (Math.max(snapshot.fiveHour ?? 0, snapshot.weekly ?? 0) >= 80)
+            return wait('this VS Code window still runs the older Hub bridge, which stops at 80% quota. Reload the window, then goal resume');
+          r = { ...r, cap: Math.min(r.cap, 80) };
+        }
         mailbox(s.home).prune();
       }
       const created = Date.now();

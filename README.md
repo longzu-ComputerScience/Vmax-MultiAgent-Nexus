@@ -69,7 +69,7 @@ node bin/vmax.mjs project add churn --repo 'C:\projects\churn' --policy-file 'C:
 | `panel` | Chạy trong phiên VS Code để bạn xem và can thiệp |
 | `web` | Cho tra cứu công khai |
 | `approval` | Hỏi bạn trước mỗi commit |
-| `maxCalls`, `minutes`, `maxUsage` | Hạ trần số lượt, thời gian, phần trăm quota. Trần mặc định 12 lượt, 60 phút, 80% |
+| `maxCalls`, `minutes`, `maxUsage` | Hạ trần số lượt, thời gian, phần trăm quota. Trần mặc định 12 lượt, 60 phút. Quota không có trần mặc định, `maxUsage` chỉ có tác dụng khi bạn đặt |
 
 File chứa bí mật như `.env`, khóa và thư mục `.git`, `.claude`, `.codex`, `node_modules` không bao giờ được đưa vào commit của Hub. Giới hạn chung cho mọi project đặt ở `~/.vmax-hub/policy.json`. Đổi `checkout`, `panel` và `commit` sau này bằng `project access P --policy-file ABS.json`.
 
@@ -104,6 +104,7 @@ Lệnh thêm hai biến `CLAUDE_CODE_PLUGIN_DIRS` và `VMAX_BRIDGE_DIR` vào cà
   - Cửa sổ VS Code đang mở phiên: việc của Hub chạy ngay trong panel đó. Bạn thấy từng bước, bấm Stop và nhắn tiếp được. Nếu bạn đang có lượt riêng, việc của Hub đợi trong hàng đợi của panel tối đa 5 phút.
   - Không cửa sổ nào mở phiên: Hub chạy lượt trong chính phiên đó rồi trả quyền và model về như cũ. Mở phiên ra là thấy lượt trong lịch sử.
   - Cửa sổ còn chạy Codex cũ (0.179): Hub chờ ở `WAITING_SESSION`. Reload cửa sổ để dùng bản mới.
+- Quota: Hub không dừng ở mức phần trăm nào. Chỉ khi một cửa sổ quota đã dùng hết, việc mới chờ tới giờ reset. Hub không bao giờ dùng Usage credits.
 
 ## Nâng cấp và quay lại bản cũ
 

@@ -90,7 +90,7 @@ export function decideClaude(
     !r.success ||
     !e.success ||
     i.data.session_id !== e.data.session_id ||
-    !(cap > 0 && cap <= 80)
+    !(cap > 0 && cap <= 100)
   )
     return blocked;
   const rows = r.data.rate_limits.limits;

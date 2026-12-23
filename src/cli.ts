@@ -171,7 +171,7 @@ function pending(s: Store) {
 function guide(s: Store) {
   const quota = (key: string) => {
     const q = JSON.parse(s.meta(key) ?? 'null') as Snapshot | null;
-    return q && { state: q.state, used5h: q.fiveHour === undefined ? null : q.fiveHour + '%', usedWeek: q.weekly === undefined ? null : q.weekly + '%', stopsAt: '80%', minutesOld: Math.round((Date.now() - q.at) / 60000) };
+    return q && { state: q.state, used5h: q.fiveHour === undefined ? null : q.fiveHour + '%', usedWeek: q.weekly === undefined ? null : q.weekly + '%', minutesOld: Math.round((Date.now() - q.at) / 60000) };
   };
   return {
     start:
@@ -184,7 +184,7 @@ function guide(s: Store) {
       acceptance: { criteria: 'behaviour that must hold', commands: ['named check from the project'] },
     },
     routing:
-      'Answer yourself when the machine is not needed; status for progress; goal amend for follow-up work. Otherwise follow the user\'s choice, else pick one: 1 runtime codex (code, fixes, tests, also long work, when cheaper overall); 2 runtime claude (research, writing, design, slides, documents); 3 steps [{role:research,runtime:claude},{role:implement,runtime:codex}] when the work needs research first or results decide the next step. In 3 Claude decides whether Codex reports to you or back to Claude, and when the rounds end. Quota never outranks fit: switch only near 80% used or on a tie, and say so. No review by default; review:true only for hard to undo work the checks do not cover. You judge the final report.',
+      'Answer yourself when the machine is not needed; status for progress; goal amend for follow-up work. Otherwise follow the user\'s choice, else pick one: 1 runtime codex (code, fixes, tests, also long work, when cheaper overall); 2 runtime claude (research, writing, design, slides, documents); 3 steps [{role:research,runtime:claude},{role:implement,runtime:codex}] when the work needs research first or results decide the next step. In 3 Claude decides whether Codex reports to you or back to Claude, and when the rounds end. Quota never outranks fit: there is no percentage limit, a goal waits by itself only when a window is used up. Switch agent for quota only then or on a tie, and say so. No review by default; review:true only for hard to undo work the checks do not cover. You judge the final report.',
     place:
       'Agents work in the user repository on its current branch, with uncommitted changes in place. Finished means COMPLETED, not committed. Add "commit": true or a message to the brief only when the user asked for a commit. "place":"worktree" only when the user wants an isolated copy. Permission modes, sandbox, model and effort of an open session stay as the user set them.',
     research:
@@ -295,7 +295,7 @@ async function main() {
         },
         dir,
         dir,
-        80,
+        100,
         new AbortController().signal,
       );
       // Windows keeps a folder busy for a moment after the provider exits. Never fail the check on it.
@@ -427,7 +427,7 @@ async function main() {
       )
       .get();
     const daemon = wake ? await ensure(s) : { pid: await ping(s) };
-    if (cmd === 'guide') return { ...guide(s), version: '0.6.0' };
+    if (cmd === 'guide') return { ...guide(s), version: '0.6.1' };
     return id ? { ...view(s.goal(id)), daemon } : { goals: s.list().map(view), daemon };
   }
   let result;

@@ -14,7 +14,7 @@ const here = import.meta.dirname;
 const work = resolve(process.env.BENCH_WORK ?? join(homedir(), 'Documents', 'vmax04', 'bench'));
 const models = { claude: 'claude-sonnet-5-5', codex: 'gpt-6.2-sol' };
 const effort = 'medium';
-const cap = Number(process.env.BENCH_CAP ?? 80);
+const cap = Number(process.env.BENCH_CAP ?? 100);
 
 // The user's own environment, without variables of the session that started the benchmark.
 export const env = Object.fromEntries(

@@ -159,6 +159,10 @@ test('subscription wording, both quota windows and credits required before the f
   assert.ok(planMatches(usage.replace('44', '46'), t));
   assert.ok(!planMatches(usage.replace('44', '46'), { ...t, cap: 45 }));
   assert.ok(!planMatches(usage, { ...t, cap: 40 }));
+  const high = usage.replace('44', '91');
+  assert.ok(planMatches(high, { ...t, fiveHour: 91, cap: 100 }));
+  assert.ok(!planMatches(high + '\nUsage credits enabled', { ...t, fiveHour: 91, cap: 100 }));
+  assert.ok(!planMatches(usage.replace('44', '100'), { ...t, fiveHour: 100, cap: 100 }));
 });
 test('real mod claims once for correct session and cwd, preserves the answer and model settings', async () => {
   const b = box(),

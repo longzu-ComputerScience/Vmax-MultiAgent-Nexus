@@ -26,7 +26,7 @@ Còn lại, chọn một trong ba cách. Người dùng đã chọn agent hoặc
 | 2. Claude làm trọn | Chất lượng trình bày hoặc lập luận là chính: nghiên cứu, nội dung, thiết kế giao diện, slide, tài liệu, PDF | `"runtime": "claude"` |
 | 3. Claude lập plan, Codex thực thi | Phải tìm hiểu kỹ trước khi làm, hoặc kết quả thực thi quyết định bước tiếp theo, và phần thực thi hợp với Codex | `"steps": [{"role":"research","runtime":"claude"},{"role":"implement","runtime":"codex"}]` |
 
-Cân tổng chi phí: thời gian, bối cảnh dùng lại được, rủi ro phải làm lại. Quota không xếp trên độ phù hợp. Chỉ đổi agent vì quota khi agent phù hợp sắp chạm 80% (`used5h`, `usedWeek` là phần **đã dùng**; tới 80% thì Hub chờ) hoặc khi hai cách ngang nhau, và nói rõ với người dùng. Chỉ cần câu trả lời, không sửa gì thì thêm `"route": "research"` vào cách 1 hoặc 2.
+Cân tổng chi phí: thời gian, bối cảnh dùng lại được, rủi ro phải làm lại. Quota không xếp trên độ phù hợp. Hub không dừng ở mức phần trăm nào: việc chạy tiếp tới khi cửa sổ quota hết hẳn, lúc đó Hub tự chờ giờ reset (`used5h`, `usedWeek` là phần **đã dùng**). Chỉ đổi agent vì quota khi agent phù hợp đã hết quota hoặc khi hai cách ngang nhau, và nói rõ với người dùng. Chỉ cần câu trả lời, không sửa gì thì thêm `"route": "research"` vào cách 1 hoặc 2.
 
 Cách 3 chạy như sau, bạn không phải điều khiển từng bước:
 

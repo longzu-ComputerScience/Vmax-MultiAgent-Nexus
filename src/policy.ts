@@ -194,7 +194,7 @@ export function authorize(global: Policy, project: Policy, b: Brief) {
     maxCalls: cap('maxCalls', 12),
     maxRounds: cap('maxRounds', 6),
     minutes: cap('minutes', 60),
-    maxUsage: cap('maxUsage', 80),
+    maxUsage: cap('maxUsage', 100),
     digest: hash(layers),
   };
   if (!research) for (const f of files) if (!f.includes('*')) writable(f, rights);
@@ -202,4 +202,7 @@ export function authorize(global: Policy, project: Policy, b: Brief) {
   return rights;
 }
 export type Rights = ReturnType<typeof authorize>;
+// The default quota limit is not part of what an agent may do. A limit the user sets is in the
+// digest. So goals from before 0.6.1, which stored 80, keep their session and evidence.
+export const sameRights = (a: Rights, b: Rights) => hash({ ...a, maxUsage: 0 }) === hash({ ...b, maxUsage: 0 });
 export type Step = Planned;

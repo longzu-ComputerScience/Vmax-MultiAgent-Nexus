@@ -2,11 +2,15 @@
 
 **Phán quyết: PARTIAL.** Ba cách làm đã chạy thật, và việc của Hub giờ hiện trực tiếp trong panel Codex đang mở. Chưa gọi là READY vì:
 
-- Chưa đo lại chất lượng h5 sau bản sửa quyền xem ảnh. Quota tuần của Claude ở 91%, trên ngưỡng 80% của Hub, reset lúc 03:00 ngày 25/12.
+- Chưa đo lại chất lượng h5 sau bản sửa quyền xem ảnh. Lúc đó quota tuần của Claude ở 91%, trên ngưỡng 80% cũ của Hub. Từ 0.6.1 ngưỡng này đã bỏ, có thể chạy bất cứ lúc nào.
 - Cách 3 nhiều vòng đã chạy thật với planner là Codex, chưa chạy với planner là Claude, cùng lý do quota.
 - Bản 0.6 chưa được ChatGPT nghiệm thu. Hai goal `name.md` ngày 23/12 là trên bản 0.5.
 
 Ngày 23/12/2026. Bàn giao 0.3 ở `git show 8cc0783:HANDOFF.md`.
+
+## 0C. Bản 0.6.1: bỏ ngưỡng dừng 80% quota (24/12)
+
+Theo yêu cầu của người dùng, áp dụng cho cả Claude và Codex, headless và panel. Goal chỉ chờ khi một cửa sổ quota đã dùng hết (100%) hoặc chạm `maxUsage` do người dùng tự đặt. Kiểm tra subscription, chặn Usage credits và API key giữ nguyên. Goal tạo trước bản này giữ phiên cũ khi `amend`. Cửa sổ VS Code mở từ trước còn chạy hook Claude cũ, vẫn từ chối từ 80%: Hub nhận ra và nhắc reload. Các chỗ ghi 80% ở những mục dưới là trạng thái lịch sử.
 
 ## 0B. Đợt 0.6: làm tại repo gốc, không bắt commit, giữ quyền native (23/12, sau `164b6a6`)
 
@@ -74,7 +78,7 @@ Không lượt nào phát sinh review hay bàn giao thừa. Ba lỗi lộ ra khi
 | Codex chạy nền | theo cấu hình người dùng | model và sandbox của Hub, tắt apps, plugins, hooks, web khi được phép |
 | Panel | như người dùng | giữ nguyên model, quyền, công cụ của phiên |
 
-**Việc còn lại khi quota Claude dưới 80%:**
+**Việc còn lại (cần quota Claude):**
 1. `node bench/run.mjs h5-evidence-report hub-claude 3`, rồi `node bench/judge.mjs h5-evidence-report claude.1 hub-claude.3` và tương tự với `claude.2`.
 2. Gửi lại `C:\Users\asus\Documents\vmax05\briefs\w3b.json` với key mới: `bash ~/Documents/vmax05/v.sh goal submit --project scratch --key w3b-2 --brief-file <đường dẫn>`.
 
@@ -130,7 +134,7 @@ Chưa đo: lượt h5 mới qua Hub và chấm mù. Lệnh chạy khi quota tu�
 | Panel Codex (extension 26.1215, codex-cli 0.179) | Owner mode: chạy trong đúng phiên khi không cửa sổ nào giữ, chờ khi có cửa sổ giữ (mục 0) | `evidence/codex-panel-0.179.json` |
 | Chạy nền (headless) Claude và Codex | Toàn bộ benchmark chạy qua đường này | [benchmark](evidence/benchmark-0.4.json) |
 | Khôi phục sau reboot thật | Lượt 3 của h6 tiếp tục đúng phiên, không lặp, đạt 18/18 | `bench/README.md`, mục 16/12 20:18 |
-| Quota gate, subscription-only | Dừng ở 80%, đọc lại khi không đọc được quota, không bao giờ gửi khi chưa xác minh. Chờ quota không còn tính vào trần thời gian | test `gate`, `integration` |
+| Quota gate, subscription-only | Dừng khi cửa sổ quota đã hết, đọc lại khi không đọc được quota, không bao giờ gửi khi chưa xác minh. Chờ quota không còn tính vào trần thời gian | test `gate`, `integration` |
 | Tách "đã làm xong" khỏi "lỗi kết nối" | `work` trong báo cáo goal, `goal skip-review` khi chỉ còn review chờ | test `integration` |
 | Cầu nối Claude trong profile chính | Đã bật, chỉ thêm `claudeCode.environmentVariables`, 20 mục khác giữ nguyên. Không reload cửa sổ nào | mục 5 |
 | ChatGPT gọi CLI | Desktop Commander chạy `vmax.mjs guide routing` trên máy này, trả bản 0.4.0 và quota mới | mục 5 |
@@ -209,7 +213,7 @@ Hướng dẫn nghiệm thu bằng ChatGPT trong hội thoại mới (chưa ai c
 1. Mở hội thoại ChatGPT mới có Desktop Commander, nói: "Đọc `C:\Users\asus\Documents\GITHUB PROJECT\Vmax Agent Hub\README_FOR_CHATGPT.md` rồi cho tôi biết trạng thái Hub". Đạt nếu ChatGPT tự chạy `guide`, báo quota đúng nghĩa "đã dùng".
 2. Hỏi một câu không cần máy, ví dụ giải thích một khái niệm. Đạt nếu ChatGPT tự trả lời, không giao việc.
 3. Giao một việc sửa mã nhỏ trên repo thử, không chỉ định agent. Đạt nếu ChatGPT chọn Codex, goal tới COMPLETED, và ChatGPT tóm tắt `work` cùng bằng chứng mà không gọi review.
-4. Giao một bộ slide ngắn, không chỉ định agent. Đạt nếu ChatGPT chọn Claude. Khi quota Claude dưới 80%, mở report xem agent có xem ảnh slide của mình không.
+4. Giao một bộ slide ngắn, không chỉ định agent. Đạt nếu ChatGPT chọn Claude. Mở report xem agent có xem ảnh slide của mình không.
 5. Nói "dùng Codex" cho một việc viết nội dung. Đạt nếu ChatGPT giữ đúng Codex.
 6. Panel Codex: gắn một phiên Codex của repo thử bằng `session bind`, để cửa sổ mở phiên đó, giao việc với `panel: true`. Đạt nếu lượt chạy ngay trong panel và goal COMPLETED. Đóng cửa sổ rồi giao tiếp: đạt nếu goal COMPLETED và mở lại phiên thấy lượt trong lịch sử.
 7. Khi extension Codex cập nhật, chạy `doctor --refresh` rồi lặp lại bước 6.
