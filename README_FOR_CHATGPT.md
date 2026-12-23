@@ -37,7 +37,7 @@ Cách 3 chạy như sau, bạn không phải điều khiển từng bước:
 
 Cần Claude nghiên cứu thêm:
 
-- Goal theo cách 3, kể cả đã xong: `goal amend G --research --note-file ABS.txt`. Claude trả lời trong phiên cũ, rồi giao Codex làm tiếp hoặc kết thúc bằng câu trả lời mà không tạo commit mới.
+- Goal theo cách 3, kể cả đã xong: `goal amend G --research --note-file ABS.txt`. Claude trả lời trong phiên cũ, rồi giao Codex làm tiếp hoặc kết thúc bằng câu trả lời.
 - Goal theo cách 1: khi Codex cần nghiên cứu, Goal dừng ở `AWAITING_APPROVAL` với lý do bắt đầu bằng `Codex asks for research:`. Gửi câu hỏi đó cho Claude bằng một Goal `"route": "research", "runtime": "claude"`, rồi `approve ID --note-file` với câu trả lời.
 
 ## Giao việc
@@ -57,7 +57,9 @@ Cần Claude nghiên cứu thêm:
 - `objective`: giữ đủ chi tiết người dùng đã nêu. Đừng tóm tắt làm mất yêu cầu, đừng thêm kế hoạch, đừng dán mã nguồn.
 - `criteria`: nêu hành vi người dùng sẽ thấy mà test có thể chưa phủ, gồm cả khi nhập sai hoặc lỗi mạng. Không viết cách agent phải nghiên cứu, thiết kế hay kiểm thử.
 - `commands`: tên các check đã đăng ký. Hub chạy sau khi agent xong, trượt thì gửi lỗi cho chính agent đó sửa. Project chưa có check nào thì bỏ trống, báo cáo sẽ ghi rõ là chưa có kiểm tra tự động.
-- Không đặt `model`, `effort`, `surface`, `place`, `files` nếu không có lý do. Phiên VS Code đang mở giữ nguyên model và effort người dùng đã chọn. `effort: "high"` hoặc `claude-opus-5-5` dành cho việc thật sự khó.
+- Agent làm ngay trong repo gốc, trên nhánh hiện tại, kể cả khi repo có thay đổi chưa commit. Đừng yêu cầu người dùng dọn repo, commit hay stash trước.
+- `"commit": true` hoặc `"commit": "nội dung"` chỉ khi người dùng yêu cầu commit. `"place": "worktree"` chỉ khi họ muốn bản tách riêng.
+- Không đặt `model`, `effort`, `surface`, `files` nếu không có lý do. Phiên VS Code đang mở giữ nguyên model, effort và chế độ quyền người dùng đã chọn, kể cả Full Access. Đừng bảo họ đổi chế độ quyền. `effort: "high"` hoặc `claude-opus-5-5` dành cho việc thật sự khó.
 - Mất kết nối thì gửi lại đúng `key` và brief cũ, Hub trả về việc đã có. Đổi key sẽ tạo việc thứ hai.
 
 ## Xét kết quả
@@ -74,10 +76,10 @@ Hub chạy nền, hội thoại đóng cũng không sao. Dùng `status G`, khi x
 
 | Trạng thái | Làm gì |
 | --- | --- |
-| `COMPLETED` | Giải thích kết quả, kiểm tra đã đạt, rủi ro còn lại. Commit nằm ở nhánh riêng. Hỏi rồi `goal accept G` để đưa vào nhánh của người dùng |
-| `AWAITING_APPROVAL` | Chuyển câu hỏi cho người dùng, rồi `approve ID --note-file ABS.txt` hoặc `deny ID` |
+| `COMPLETED` | Giải thích kết quả, kiểm tra đã đạt, rủi ro còn lại. Kết quả đã nằm trong repo của người dùng, thường là chưa commit. Không cần `accept`, không cần chép hay dọn gì |
+| `AWAITING_APPROVAL` | Chuyển câu hỏi cho người dùng, rồi `approve ID --note-file ABS.txt` hoặc `deny ID`. Với câu hỏi về commit, `deny` vẫn hoàn tất việc và giữ thay đổi chưa commit. Với file ngoài phạm vi, `approve` giữ lại, `goal amend` để agent tự hoàn tác, `deny` hủy việc |
 | `WAITING_QUOTA` | Chưa gửi gì cho model. Hub tự chạy lại sau giờ reset hoặc khi đọc lại được tài khoản. Thời gian chờ không tính vào hạn của việc. Không đổi cách thanh toán |
-| `WAITING_SESSION` | Đọc `reason`. Thường là cần mở hoặc chọn phiên VS Code |
+| `WAITING_SESSION` | Đọc `reason`. Thường là cần mở hoặc chọn phiên VS Code, hoặc một việc khác đang sửa cùng repo (tự chạy tiếp khi việc đó xong) |
 | `STOPPING` | Đã yêu cầu dừng nhưng lượt trong VS Code có thể còn chạy. Nói đúng như vậy. Với Codex, người dùng bấm Stop trong panel |
 | `BLOCKED`, `STAGNATED`, `EXHAUSTED` | Đọc `reason` và `feedback`, sửa nguyên nhân rồi `goal resume G` hoặc `goal amend G` |
 
@@ -87,13 +89,15 @@ Chỉ nói đã xong khi `COMPLETED`. Phân biệt điều Hub đã kiểm tra v
 
 ## Điều khiển và làm tiếp
 
-- Yêu cầu tiếp theo cho cùng việc, kể cả sau `COMPLETED`: `goal amend G --note-file ABS.txt`. Hub dùng lại phiên, nhánh và cache cũ, rẻ hơn tạo việc mới.
+- Yêu cầu tiếp theo cho cùng việc, kể cả sau `COMPLETED`: `goal amend G --note-file ABS.txt`. Hub dùng lại phiên, repo và cache cũ, rẻ hơn tạo việc mới.
 - `goal pause G`, `goal resume G`, `goal cancel G`. Phần mã đang dở vẫn còn trên đĩa.
-- `goal accept G` chỉ fast-forward nhánh của người dùng và từ chối nếu họ có thay đổi đè lên. Hub không push, merge hay deploy.
+- Người dùng muốn commit sau khi xong: `goal commit G --note "nội dung"`. Lệnh chỉ commit file của việc đó. Nếu Hub báo file đã có thay đổi từ trước, hỏi người dùng rồi thêm `--with-existing`.
+- `goal accept G` chỉ dành cho việc chạy trong worktree: fast-forward nhánh của người dùng, từ chối nếu họ có thay đổi đè lên. Hub không push, merge hay deploy.
+- Trong report: `changes` là file việc này đã đổi, `alsoChangedBefore` là file trong số đó vốn đã có thay đổi của người dùng, `copiesBefore` là bản trước khi làm, `git` cho biết HEAD hoặc index có đổi trong lúc làm.
 
 ## Project mới
 
-`project detect --repo ABS` trả một policy gợi ý và các câu cần hỏi. Hỏi người dùng một lần, ghi policy ra file, rồi `project add P --repo ABS --policy-file ABS.json`. Xin phép riêng cho `checkout` (sửa ngay trong thư mục đang mở) và `panel` (chạy trong phiên VS Code để người dùng xem trực tiếp).
+`project detect --repo ABS` trả một policy gợi ý và các câu cần hỏi. Hỏi người dùng một lần, ghi policy ra file, rồi `project add P --repo ABS --policy-file ABS.json`. Policy gợi ý đặt sẵn `checkout: true`: agent sửa ngay trong repo đang mở. Chỉ đăng ký như vậy sau khi người dùng đồng ý. Project cũ báo `checkout permission missing` thì hỏi rồi chạy `project access P --policy-file ABS.json` với `{"checkout": true}`. Xin phép riêng cho `panel` (chạy trong phiên VS Code để người dùng xem trực tiếp).
 
 ## Phiên VS Code
 

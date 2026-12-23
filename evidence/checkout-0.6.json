@@ -1,0 +1,82 @@
+{
+  "date": "2026-12-23",
+  "hub": "0.6.0",
+  "base": "164b6a6",
+  "codex": "codex-cli 0.180.0-alpha.5.1",
+  "tests": {
+    "passed": 116,
+    "failed": 0
+  },
+  "live": {
+    "repo": "scratch, name.md edited by the user, staged.md staged, untracked.md untracked",
+    "surface": "panel session, no window open (owner mode)",
+    "model": "gpt-6-luna low",
+    "goals": [
+      {
+        "id": "1ba2d288c7424c9c",
+        "task": "add a line 'age 21'",
+        "state": "COMPLETED",
+        "commit": null,
+        "tokens": {
+          "input": 35076,
+          "cached": 23217,
+          "output": 296
+        }
+      },
+      {
+        "id": "a097a52d66514466",
+        "task": "add a line '00000', new goal, same session",
+        "state": "COMPLETED",
+        "commit": null,
+        "tokens": {
+          "input": 24336,
+          "cached": 23934,
+          "output": 188
+        }
+      }
+    ],
+    "gitAfterBothGoals": [
+      " M name.md",
+      "A  staged.md",
+      "?? untracked.md"
+    ],
+    "branches": [
+      "main"
+    ],
+    "worktree": null,
+    "goalCommit": {
+      "withoutFlag": "refused, name.md had uncommitted changes before the task",
+      "withExisting": "committed name.md only, staged.md still staged"
+    },
+    "sessionAfter": "on-request, workspaceWrite, profile :workspace"
+  },
+  "failedRunsBeforeTheFix": [
+    {
+      "id": "7bcb3da1ea0f4702",
+      "cause": "session created by the Hub was read-only again in the next process"
+    },
+    {
+      "id": "ca87840854e6497a",
+      "cause": "model answered only 'VMAX: blocked', permissions were correct"
+    }
+  ],
+  "closingInstruction": {
+    "where": "gpt-6-luna low, resumed session with user plugins",
+    "oldWording": {
+      "runs": 3,
+      "onlyBlocked": 2,
+      "note": "a fourth run is not counted, it was read-only and blocked for that reason"
+    },
+    "newWording": {
+      "runs": 5,
+      "onlyBlocked": 0
+    },
+    "note": "small sample"
+  },
+  "configToml": "hash unchanged by session creation and permission updates",
+  "notRunLive": [
+    "a turn in a Full Access session",
+    "Claude panel with the new hook",
+    "two agents over several rounds in the original repository"
+  ]
+}

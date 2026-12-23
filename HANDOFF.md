@@ -1,12 +1,44 @@
-# VMax Agent Hub 0.5: báo cáo nghiệm thu
+# VMax Agent Hub 0.6: báo cáo nghiệm thu
 
 **Phán quyết: PARTIAL.** Ba cách làm đã chạy thật, và việc của Hub giờ hiện trực tiếp trong panel Codex đang mở. Chưa gọi là READY vì:
 
 - Chưa đo lại chất lượng h5 sau bản sửa quyền xem ảnh. Quota tuần của Claude ở 91%, trên ngưỡng 80% của Hub, reset lúc 03:00 ngày 25/12.
 - Cách 3 nhiều vòng đã chạy thật với planner là Codex, chưa chạy với planner là Claude, cùng lý do quota.
-- Chưa có lượt nghiệm thu bằng chính ChatGPT trong hội thoại mới.
+- Bản 0.6 chưa được ChatGPT nghiệm thu. Hai goal `name.md` ngày 23/12 là trên bản 0.5.
 
 Ngày 23/12/2026. Bàn giao 0.3 ở `git show 8cc0783:HANDOFF.md`.
+
+## 0B. Đợt 0.6: làm tại repo gốc, không bắt commit, giữ quyền native (23/12, sau `164b6a6`)
+
+Bằng chứng: `evidence/checkout-0.6.json`. Test 116/116.
+
+**Nguyên nhân của hai goal lỗi:**
+- `46c7e8c512324297`: repo có thay đổi nên Hub lặng lẽ chuyển sang worktree, và commit là cách duy nhất để goal hoàn tất.
+- `3813b220cbf942fc`: `checkout()` từ chối mọi repo chưa sạch, rồi gộp ba nguyên nhân vào một thông báo. Một goal BLOCKED cũ cũng bị tính là đang chiếm repo mãi mãi.
+
+**Kết quả theo bảng yêu cầu** (test tự động trong `test/checkout.test.mjs`, `test/panel.test.mjs`, `test/bridge.test.mjs`):
+
+| Tình huống | Kết quả | Chạy thật |
+| --- | --- | --- |
+| Repo sạch | Làm tại chỗ, không worktree | |
+| Có thay đổi chưa commit | Làm tiếp, chỉ báo phần của việc | Có, Codex |
+| Staged, untracked | Giữ nguyên nội dung và index | Có, Codex |
+| Hai việc liên tiếp | Cùng repo, cùng phiên | Có, Codex |
+| Codex Full Access | Không bị từ chối, không ghi đè sandbox | Chưa |
+| Không yêu cầu commit | COMPLETED, không commit | Có, Codex |
+| Yêu cầu commit | Đúng file của việc, phần staged giữ nguyên | Có, `goal commit` |
+| Hai agent nhiều vòng | Cùng repo gốc | Chưa ở bản này |
+| Xung đột thật | Dừng, nêu đúng lý do, giữ dữ liệu | |
+
+**Lỗi chỉ lộ ra khi chạy thật, đã sửa:** phiên Codex do Hub tạo mất quyền ghi khi tiến trình khác mở lại, nên Codex trả "blocked". Ngoài ra `gpt-6-luna` mức low đôi khi trả ngay "VMAX: blocked" mà không làm gì: 2 trên 3 lượt đủ quyền với câu kết cũ, 0 trên 5 với câu mới. Mẫu nhỏ, chưa coi là đã chứng minh.
+
+**Giới hạn còn lại:**
+- Chưa chạy lượt thật nào trong phiên Full Access, và chưa thử panel Claude với hook mới (quota Claude 91%).
+- Không phân biệt được file người dùng tự sửa trong lúc agent đang chạy.
+- Phiên Codex không cửa sổ nào mở: hộp hỏi quyền không trả lời được nên lượt đó dùng `never`, sandbox vẫn là của phiên.
+- Lượt chạy nền trong phiên mới do Hub tạo vẫn dùng sandbox của Hub, không tự nhận Full Access.
+- Cửa sổ VS Code mở từ trước cần reload để nhận hook Claude mới.
+- Hub chỉ gửi tới các model trong danh sách ở `src/contracts.ts`.
 
 ## 0A. Đợt 0.5: Hub là hạ tầng giao tiếp (20/12 đến 23/12, sau `6235c88`)
 
@@ -190,6 +222,8 @@ Ngày 19/12 khoảng 01:32, tôi chạy `session open alpha --provider codex` th
 Bảng ghi giao thức từng sai về phiên bản hướng dẫn dùng cho các lượt `hub`. Đã đính chính trong `bench/README.md`.
 
 ## 8. Dọn dẹp
+
+Đợt 0.6: đã xóa repo thử `vmax05\name`, các bản sao so sánh prompt và lưu trữ (archive) các phiên Codex thử. Không đụng repo hub-test, các nhánh `vmax/*` trong đó và Hub home chính.
 
 Đợt 0.5: đã xóa 3.419 thư mục tạm do bộ test để lại. Test giờ tự dọn, chỉ còn phần của lần chạy gần nhất. Đã đóng VS Code thử và xóa extension chép vào profile thử. Giữ `vmax05` (repo thử và hub thử) để chạy lại cách 3. Không đụng tới `vmax-chatgpt-accept-b4b81d77a45d` và hai thư mục `vmax-hub-test-*` trong TEMP vì không phải do đợt này tạo.
 
