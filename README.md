@@ -1,60 +1,47 @@
-<p align="center">
-  <img src="docs/images/logo.svg" width="100%" alt="Vmax Nexus">
-</p>
-
-<p align="center"><b>English</b> &nbsp;·&nbsp; <a href="README.vi.md">Tiếng Việt</a></p>
+<p align="center"><img src="docs/images/logo.svg" width="760" alt="Vmax Nexus"></p>
 
 # Vmax Multi-Agent Nexus
 
-**Automate communication, not agent intelligence. Save tokens without sacrificing capability.**
+**Automate communication, not agent intelligence. Save tokens without sacrificing capability.**<br>
+Tự động hóa việc giao tiếp, không can thiệp vào trí tuệ của agent. Tiết kiệm token mà không đánh đổi năng lực.
 
-Vmax Nexus lets ChatGPT hand work to the Claude Code and Codex sessions on your own computer, and brings their answers back. You describe the task once. Nexus delivers it word for word to the right session, follows it, passes results between the agents and keeps every session going from one round to the next.
+Vmax Nexus giúp ChatGPT giao việc cho các phiên Claude Code và Codex trên chính máy của bạn, rồi mang câu trả lời về. Bạn chỉ cần mô tả công việc một lần. Nexus chuyển nguyên văn đến đúng phiên, theo dõi tiến độ, chuyển kết quả giữa các agent và giữ mọi phiên liền mạch từ vòng này sang vòng khác.
 
-It is a communication layer and nothing more. The agents keep their own tools, models, skills and permissions. Nexus does not restrict them, raise their rights, judge their work or call a model itself.
+Nexus chỉ là lớp giao tiếp, không hơn. Agent vẫn dùng công cụ, model, skill và quyền của chính nó. Nexus không hạn chế agent, không nâng quyền, không chấm điểm kết quả và không tự gọi model.
 
-[Install](docs/INSTALL.md) · [Guide for ChatGPT](README_FOR_CHATGPT.md) · [Guide for Claude and Codex](docs/claude-and-codex.md) · [Architecture](ARCHITECTURE.md)
+[Cài đặt](docs/INSTALL.md) · [Hướng dẫn cho ChatGPT](README_FOR_CHATGPT.md) · [Hướng dẫn cho Claude và Codex](docs/claude-and-codex.md) · [Kiến trúc](ARCHITECTURE.md) (các tài liệu này viết bằng tiếng Anh)
 
-## Three ways to work
+## Ba cách làm việc
 
-<p align="center">
-  <picture>
-    <source media="(max-width: 600px)" srcset="docs/images/workflows-small.svg">
-    <img src="docs/images/workflows.svg" width="100%" alt="Three workflows. One: ChatGPT sends the request to Codex, which does everything. Two: the same with Claude. Three: Claude researches and plans, Codex carries the plan out. The last line of Claude decides the route: finished, the result of Codex goes to ChatGPT, or it comes back to Claude for another round. ChatGPT reviews the result in all three.">
-  </picture>
-</p>
+<p align="center"><img src="docs/images/workflows.svg" width="760" alt="Ba cách làm việc. Một: ChatGPT giao Codex làm trọn rồi nhận kết quả. Hai: ChatGPT giao Claude làm trọn. Ba: Claude nghiên cứu và lập kế hoạch, Codex thực thi. Trong mỗi vòng, Claude chọn kết quả của Codex về thẳng ChatGPT hay quay lại Claude để làm thêm vòng. Ở cả ba cách, ChatGPT xem lại kết quả cuối."></p>
 
-You choose the way, or let ChatGPT choose. One agent is enough for most work. In the third way Claude decides in each round whether Codex reports to ChatGPT or back to Claude, and a question from Codex goes to Claude. Nobody copies text between windows.
+Bạn chọn cách làm, hoặc để ChatGPT chọn. Phần lớn công việc chỉ cần một agent. Ở cách thứ ba, trong mỗi vòng Claude quyết định Codex báo kết quả cho ChatGPT hay trả về cho Claude, còn câu hỏi của Codex sẽ đến Claude. Không ai phải sao chép nội dung giữa các cửa sổ.
 
-## What you get
+## Bạn có được gì
 
-- **Your real sessions.** Work appears live in the Claude or Codex panel in VS Code. You can watch, stop it or type there yourself. Without an open window the same session runs in the background.
-- **Native capability.** Agents load your settings, instructions, MCP servers and skills as usual. When an agent needs permission, it asks you: in the panel, or through ChatGPT for background work.
-- **Whole messages.** Requests, plans and answers are passed on complete. If a shell damages a text on the way in, Nexus refuses it instead of sending half of it.
-- **Work that survives.** Closing ChatGPT does not stop a task. A lost connection never sends it twice. When your quota is used up the task waits for the reset.
-- **Subscription only.** Nexus checks the sign-in and quota before each turn. It sends nothing while an API key or paid credits would be used.
-- **Your folders, your Git.** Agents work where you work. Nexus itself never commits, stages, stashes, switches branches or pushes.
+- **Làm việc trong phiên thật.** Công việc hiện trực tiếp trong panel Claude hoặc Codex ở VS Code. Bạn có thể theo dõi, bấm dừng hoặc tự nhắn thêm. Khi không có cửa sổ nào mở, chính phiên đó chạy ở nền.
+- **Giữ nguyên năng lực gốc.** Agent nạp cài đặt, chỉ dẫn, MCP server và skill của bạn như bình thường. Khi cần xin quyền, agent hỏi bạn: ngay trong panel, hoặc qua ChatGPT nếu đang chạy nền.
+- **Tin nhắn trọn vẹn.** Yêu cầu, kế hoạch và câu trả lời được chuyển đầy đủ. Nếu shell làm hỏng nội dung trên đường vào, Nexus từ chối gửi thay vì gửi một nửa.
+- **Công việc không bị mất.** Đóng ChatGPT thì việc vẫn chạy. Mất kết nối không khiến yêu cầu bị gửi hai lần. Hết hạn mức thì công việc chờ đến giờ reset.
+- **Chỉ dùng gói subscription.** Trước mỗi lượt, Nexus kiểm tra đăng nhập và hạn mức. Nexus không gửi gì nếu lượt đó có thể dùng API key hoặc credit trả phí.
+- **Thư mục của bạn, Git của bạn.** Agent làm việc ngay tại nơi bạn làm việc. Bản thân Nexus không bao giờ commit, stage, stash, chuyển nhánh hay push.
 
-## How it fits together
+## Các thành phần kết nối ra sao
 
-<p align="center">
-  <picture>
-    <source media="(max-width: 600px)" srcset="docs/images/architecture-small.svg">
-    <img src="docs/images/architecture.svg" width="100%" alt="Claude Code and Codex work on your computer in your own sessions, with your model, tools, skills and permissions. Nexus is a thin line below them. It reaches a session in the open VS Code window, or runs the same session in the background when no window holds it. ChatGPT reaches Nexus through Desktop Commander.">
-  </picture>
-</p>
+<p align="center"><img src="docs/images/architecture.svg" width="760" alt="ChatGPT kết nối đến máy của bạn qua Desktop Commander. Trên máy, Nexus chuyển tin đến Claude Code và Codex. Phiên đang mở trong VS Code nhận tin ngay tại cửa sổ, qua vmax-bridge với Claude và hàng đợi gốc với Codex. Phiên không mở thì chạy ở nền. Phiên, model, công cụ, skill và quyền đều là của bạn."></p>
 
-The details, and the reason for each remaining constraint, are in [ARCHITECTURE.md](ARCHITECTURE.md).
+Chi tiết, cùng lý do của từng ràng buộc còn lại, có trong [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Requirements
+## Yêu cầu
 
-- Windows, x64. Tested on Windows 11 only. macOS and Linux are not supported.
-- Node.js 24.13 or newer, and Git. Tested on Node 24.13.
-- VS Code with the Claude Code extension, the Codex extension, or both, signed in with a subscription. Claude usage credits and Codex credits must be off.
-- ChatGPT with the [Remote Desktop Commander](https://mcp.desktopcommander.app) connection. Whether you can add it depends on your plan and workspace.
+- Windows x64. Mới kiểm chứng trên Windows 11. Chưa hỗ trợ macOS và Linux.
+- Node.js 24.13 trở lên và Git. Đã kiểm chứng với Node 24.13.
+- VS Code có extension Claude Code, Codex hoặc cả hai, đăng nhập bằng gói subscription. Usage credits của Claude và credits của Codex phải đang tắt.
+- ChatGPT đã kết nối [Remote Desktop Commander](https://mcp.desktopcommander.app). Bạn có thêm được kết nối này hay không tùy vào gói và workspace.
 
-## Install
+## Cài đặt
 
-**A. In a terminal.** The short version, with the full guide in [docs/INSTALL.md](docs/INSTALL.md#a-install-in-a-terminal):
+**Cách A. Bằng terminal.** Đây là bản rút gọn, hướng dẫn đầy đủ ở [docs/INSTALL.md](docs/INSTALL.md#a-install-in-a-terminal):
 
 ```powershell
 git clone https://github.com/longzu-ComputerScience/Vmax-MultiAgent-Nexus.git vmax-nexus
@@ -65,55 +52,55 @@ node bin/vmax.mjs doctor --refresh
 node bin/vmax.mjs bridge install
 ```
 
-`npm test` builds the program and runs offline tests, without a model. The last command is only for Claude in VS Code windows: reload each open window once afterwards. Then [connect ChatGPT](docs/INSTALL.md#4-connect-chatgpt).
+`npm test` build chương trình và chạy bộ test offline, không gọi model. Lệnh cuối chỉ cần khi bạn dùng Claude trong cửa sổ VS Code: chạy xong, hãy reload mỗi cửa sổ đang mở một lần. Sau đó [kết nối ChatGPT](docs/INSTALL.md#4-connect-chatgpt).
 
-**B. Let an agent do it.** Paste [this prompt](docs/INSTALL.md#b-let-an-agent-install-it) into Claude Code or Codex. It checks the computer, installs Nexus and Vmax Workflow, and asks you only to sign in or approve.
+**Cách B. Để agent cài giúp.** Dán [prompt này](docs/INSTALL.md#b-let-an-agent-install-it) vào Claude Code hoặc Codex. Agent sẽ kiểm tra máy, cài Nexus và Vmax Workflow, và chỉ hỏi khi cần bạn đăng nhập hoặc đồng ý. Prompt viết bằng tiếng Anh. Muốn agent trả lời bằng tiếng Việt, bạn thêm một câu yêu cầu ở cuối.
 
-### Companion: Vmax Workflow
+### Skill đồng hành: Vmax Workflow
 
-[Vmax Workflow](https://github.com/longzu-ComputerScience/vmax-workflow) is a separate skill for evidence-based work in Codex and Claude Code. It goes well with Nexus and is optional. Nexus never requires it, checks for it or adds it to a message. [How to install it](docs/INSTALL.md#5-optional-vmax-workflow).
+[Vmax Workflow](https://github.com/longzu-ComputerScience/vmax-workflow) là một skill riêng, giúp Codex và Claude Code làm việc dựa trên bằng chứng. Skill này hợp để dùng cùng Nexus nhưng không bắt buộc. Nexus không đòi hỏi, không kiểm tra và không tự chèn skill vào tin nhắn. [Cách cài đặt](docs/INSTALL.md#5-optional-vmax-workflow).
 
-## First task
+## Công việc đầu tiên
 
-Ask ChatGPT something like:
+Hãy nói với ChatGPT, chẳng hạn:
 
-> Use Vmax Nexus. In `C:\work\my-app`, have Codex find out why the login test fails and fix it.
+> Dùng Vmax Nexus. Trong `C:\work\my-app`, nhờ Codex tìm nguyên nhân test đăng nhập bị lỗi rồi sửa.
 
-> Use Vmax Nexus. In `C:\work\my-app`, let Claude research and plan the new export, then Codex build it. Claude should see the result before we finish.
+> Dùng Vmax Nexus. Trong `C:\work\my-app`, để Claude nghiên cứu và lập kế hoạch cho tính năng xuất dữ liệu mới, sau đó Codex thực hiện. Claude cần xem lại kết quả trước khi kết thúc.
 
-A folder is all Nexus needs. There is no project setup. If sessions are already open for that folder, ChatGPT asks once which one to use, and Nexus remembers it.
+Nexus chỉ cần một thư mục, không phải khai báo dự án. Nếu thư mục đó đang có phiên mở, ChatGPT sẽ hỏi một lần xem dùng phiên nào, và Nexus ghi nhớ lựa chọn này.
 
-## When something waits or fails
+## Khi công việc phải chờ hoặc gặp lỗi
 
-| You see | What it means |
+| Bạn thấy | Ý nghĩa |
 | --- | --- |
-| `WAITING_SESSION` | Read `reason`. Usually the session is busy, or the VS Code window needs one reload. The message goes out by itself |
-| `WAITING_QUOTA` | The subscription window is used up. The task goes on after the reset |
-| `NEEDS_INPUT`, `NEEDS_APPROVAL` | The agent asks you something. Answer through ChatGPT or in the panel |
-| `STOPPING` with Codex | A turn in an open Codex window can only be stopped there. Press Stop in the panel |
-| `BLOCKED` | The turn failed or the sign-in is not safe to use. Read `reason`, then `resume` |
-| `Nothing was sent` | The text was damaged by the shell or the file is not UTF-8. Send it with `--file` |
+| `WAITING_SESSION` | Đọc `reason`. Thường là phiên đang bận, hoặc cửa sổ VS Code cần reload một lần. Tin nhắn sẽ tự được gửi |
+| `WAITING_QUOTA` | Đã hết hạn mức của gói. Công việc chạy tiếp sau giờ reset |
+| `NEEDS_INPUT`, `NEEDS_APPROVAL` | Agent đang hỏi bạn. Trả lời qua ChatGPT hoặc ngay trong panel |
+| `STOPPING` với Codex | Lượt đang chạy trong cửa sổ Codex chỉ dừng được tại đó. Hãy bấm Stop trong panel |
+| `BLOCKED` | Lượt bị lỗi hoặc trạng thái đăng nhập chưa an toàn. Đọc `reason`, rồi dùng `resume` |
+| `Nothing was sent` | Shell làm hỏng nội dung, hoặc file không phải UTF-8. Hãy gửi bằng `--file` |
 
-After an extension update run `node bin/vmax.mjs doctor --refresh`. More cases are in the [install guide](docs/INSTALL.md#troubleshooting).
+Sau khi cập nhật extension, hãy chạy `node bin/vmax.mjs doctor --refresh`. Các trường hợp khác có trong [hướng dẫn cài đặt](docs/INSTALL.md#troubleshooting).
 
-## Limits you should know
+## Những giới hạn cần biết
 
-- Nexus relies on interfaces that can still change: the Codex app-server queue and the Claude Code mods API. Versions used in the last live tests: Claude Code 2.1.357 and Codex 0.180.0-alpha.5.1.
-- The slogan is the design goal, not a benchmark result. Version 0.8 adds about 80 characters to the first message of a single agent and nothing later. We have not measured total tokens or quality against working without Nexus. Background Claude loads your full setup, which costs tokens on its first turn.
-- Not yet proven in live use: approving a Claude file edit through ChatGPT, waiting out a used-up quota, and a computer restart in the middle of a task. These have offline tests only.
+- Nexus dựa vào các giao diện còn có thể thay đổi: hàng đợi của Codex app-server và mods API của Claude Code. Phiên bản trong lần kiểm chứng thực tế gần nhất: Claude Code 2.1.357 và Codex 0.180.0-alpha.5.1.
+- Khẩu hiệu là mục tiêu thiết kế, không phải kết quả benchmark. Bản 0.8 thêm khoảng 80 ký tự vào tin nhắn đầu tiên khi dùng một agent, các lượt sau không thêm gì. Chúng tôi chưa đo tổng token hay chất lượng so với khi không dùng Nexus. Claude chạy nền nạp toàn bộ cấu hình của bạn nên lượt đầu có tốn token.
+- Chưa được chứng minh khi dùng thật: đồng ý cho Claude sửa file qua ChatGPT, chờ qua lúc hết hạn mức, và khởi động lại máy giữa chừng. Các phần này mới có test offline.
 
-## Privacy
+## Quyền riêng tư
 
-Nexus keeps requests, answers, status and token counts in `~/.vmax-hub` on your computer. It never stores sign-in tokens, and refuses requests that contain a recognizable API key. ChatGPT, Desktop Commander, Claude and Codex are online services, and what you send through them follows their own terms. Remote Desktop Commander lets ChatGPT run commands under your Windows account while it is running, so stop it when you do not need it.
+Nexus lưu yêu cầu, câu trả lời, trạng thái và số token trong `~/.vmax-hub` trên máy bạn. Nexus không bao giờ lưu token đăng nhập và từ chối các yêu cầu chứa API key nhận dạng được. ChatGPT, Desktop Commander, Claude và Codex là dịch vụ trực tuyến, nội dung bạn gửi qua đó tuân theo điều khoản của từng dịch vụ. Khi đang chạy, Remote Desktop Commander cho phép ChatGPT thực thi lệnh dưới tài khoản Windows của bạn, vì vậy hãy tắt khi không dùng.
 
-## Names you will still see
+## Những tên cũ bạn vẫn gặp
 
-The project was called VMax Agent Hub up to version 0.8.0. The command `bin/vmax.mjs`, the folder `~/.vmax-hub`, the variables `VMAX_*`, the `vmax-bridge` plugin and the closing lines `VMAX: ...` keep their names, so existing sessions, settings and history go on working.
+Đến hết bản 0.8.0, dự án mang tên VMax Agent Hub. Lệnh `bin/vmax.mjs`, thư mục `~/.vmax-hub`, các biến `VMAX_*`, plugin `vmax-bridge` và dòng kết `VMAX: ...` được giữ nguyên tên để phiên, cài đặt và lịch sử hiện có tiếp tục hoạt động.
 
-## Development
+## Phát triển
 
-`npm test` runs everything offline. `poc/`, `bench/`, `evidence/` and [docs/history](docs/history) are the research record of earlier versions, mostly in Vietnamese. They are not needed to run Nexus. [docs/images/build.py](docs/images/build.py) draws the images.
+`npm test` chạy toàn bộ test offline. `poc/`, `bench/`, `evidence/` và [docs/history](docs/history) là hồ sơ nghiên cứu của các phiên bản trước, phần lớn bằng tiếng Việt, không cần để chạy Nexus. Các hình trong README được vẽ bằng [docs/images/build.py](docs/images/build.py).
 
-## License
+## Giấy phép
 
-No license has been chosen yet. Until there is a `LICENSE` file, all rights are reserved.
+Dự án chưa chọn giấy phép. Khi chưa có file `LICENSE`, mọi quyền được bảo lưu.

@@ -4,13 +4,6 @@
 
 The design rule: anything that gets in the way of ChatGPT or an agent, however little, is removed, unless messages could not be carried without it, or it protects one of three things the user requires: subscription only, no lost or doubled turn, no leaked credential.
 
-<p align="center">
-  <picture>
-    <source media="(max-width: 600px)" srcset="docs/images/architecture-small.svg">
-    <img src="docs/images/architecture.svg" width="100%" alt="Claude Code and Codex work on your computer in your own sessions, with your model, tools, skills and permissions. Nexus is a thin line below them. It reaches a session in the open VS Code window, or runs the same session in the background when no window holds it. ChatGPT reaches Nexus through Desktop Commander.">
-  </picture>
-</p>
-
 ## The way of a request
 
 ```text
