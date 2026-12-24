@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
-    <img src="docs/images/logo-light.svg" width="380" alt="Vmax Nexus">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/vmax-nexus-dark.svg">
+    <img src="docs/images/vmax-nexus-light.svg" width="380" alt="Vmax Nexus">
   </picture>
 </p>
 
@@ -123,7 +123,12 @@ Sao chép [prompt cài đặt](docs/INSTALL.md#b-let-an-agent-install-it) vào C
 
 ## Kiến trúc
 
-<p align="center"><img src="docs/images/architecture.svg" width="100%" alt="Kiến trúc Vmax Nexus. ChatGPT kết nối đến máy tính qua Remote Desktop Commander. Trên máy, Nexus chuyển tin nguyên văn, duy trì phiên, hàng đợi và lịch sử. Claude Code nhận tin trong cửa sổ VS Code qua vmax-bridge hoặc chạy nền bằng claude -p. Codex nhận tin trong cửa sổ VS Code qua hàng đợi gốc hoặc chạy nền bằng app-server."></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
+    <img src="docs/images/architecture-light.svg" width="100%" alt="Kiến trúc Vmax Nexus. ChatGPT kết nối đến máy tính qua Remote Desktop Commander. Trên máy, Nexus chuyển tin nguyên văn, duy trì phiên, hàng đợi và lịch sử. Claude Code nhận tin trong cửa sổ VS Code qua vmax-bridge hoặc chạy nền bằng claude -p. Codex nhận tin trong cửa sổ VS Code qua hàng đợi gốc hoặc chạy nền bằng app-server.">
+  </picture>
+</p>
 
 | Nguyên tắc | Cách thực hiện |
 | --- | --- |
