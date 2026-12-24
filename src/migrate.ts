@@ -20,7 +20,7 @@ const json = (v: unknown) => (v ? JSON.parse(String(v)) : undefined);
 export function migrate(db: DatabaseSync, home: string, tx: (fn: () => void) => void) {
   const version = () => Number(db.prepare('PRAGMA user_version').get()!.user_version);
   if (version() === 4) return;
-  if (![0, 2, 3].includes(version())) throw Error('this database belongs to a newer Hub');
+  if (![0, 2, 3].includes(version())) throw Error('this database belongs to a newer version of Nexus');
   const has = (name: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
   tx(() => {
     if (version() === 4) return;
@@ -75,7 +75,7 @@ function running(pid: number) {
   }
 }
 // A goal of Hub 0.7 or older. Its request, sessions, answers and results stay. Limits, checks and
-// approvals of the Hub are gone, so a goal that waited for one of them can simply go on.
+// approvals of Nexus are gone, so a goal that waited for one of them can simply go on.
 export function upgrade(o: any, home: string, cwds = new Map<string, string>()): Goal {
   const b = o.brief ?? {},
     p = o.p ?? {},

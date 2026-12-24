@@ -1,7 +1,9 @@
 {
-  "name": "vmax-agent-hub",
-  "version": "0.8.0",
+  "name": "vmax-nexus",
+  "version": "0.8.1",
+  "description": "Vmax Multi-Agent Nexus: a thin communication layer between ChatGPT, Claude Code and Codex",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "engines": {
     "node": ">=24.13.0"

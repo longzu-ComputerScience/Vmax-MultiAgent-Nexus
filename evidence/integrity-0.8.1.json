@@ -1,0 +1,185 @@
+{
+ "date": "2026-12-24",
+ "hub": "0.8.1",
+ "base": "3cbf3ab",
+ "note": "Characters compared between source file, Hub database, native transcript and report. Test sessions on fixture repositories only. The incident was read from the Hub database and the local Desktop Commander history, no text of it is kept here and nothing was sent to that session.",
+ "incident": {
+  "goal": "2d88dd47ec194617",
+  "cause": "Windows PowerShell 5.1 does not escape double quotes for native programs; the Hub CLI ignored the extra arguments",
+  "turns": [
+   {
+    "turn": 1,
+    "quotes": 0,
+    "original": 4837,
+    "stored": 4837,
+    "same": true
+   },
+   {
+    "turn": 2,
+    "quotes": 0,
+    "original": 4462,
+    "stored": 4462,
+    "same": true
+   },
+   {
+    "turn": 3,
+    "quotes": 2,
+    "original": 4483,
+    "stored": 3488,
+    "originalSha": "9dc156622932c520",
+    "storedSha": "639f21f315940d34",
+    "replayPS51": "639f21f315940d34",
+    "replayPS7": "9dc156622932c520",
+    "argv": "16 instead of 4"
+   },
+   {
+    "turn": 4,
+    "quotes": 0,
+    "original": 1842,
+    "stored": 1842,
+    "same": true
+   },
+   {
+    "turn": 5,
+    "quotes": 2,
+    "original": 1416,
+    "stored": 389,
+    "originalSha": "46f1029fd91fedad",
+    "storedSha": "7fcc8278adbcec68",
+    "replayPS51": "7fcc8278adbcec68",
+    "replayPS7": "46f1029fd91fedad",
+    "argv": "7 instead of 4"
+   }
+  ],
+  "lastReportReadByChatGPT": {
+   "chars": 2887,
+   "through": "ConvertFrom-Json in PowerShell 5.1 and Desktop Commander",
+   "same": true
+  }
+ },
+ "native": {
+  "goal": "ad742a86980c4b75",
+  "sessions": {
+   "claude": "9e8a731b-dd72-45b5-a114-973e468d70cb",
+   "codex": "01a2a798-93f5-78b2-9416-b0df4764266a"
+  },
+  "passed": 28,
+  "failed": 0,
+  "checks": [
+   "PASS ChatGPT -> Claude turn 1 U1 3612 chars sha 8bbbfaff3376",
+   "PASS ChatGPT -> Claude turn 1 C1 1010 chars sha b55ec076a0a7",
+   "PASS nothing lost or added by the Hub (panel) 5016 chars, then the 144 char note of Claude Code",
+   "PASS Claude -> Hub answer turn 1 2733 chars sha 64f805757b4f",
+   "PASS ChatGPT -> Claude turn 2 U2 967 chars sha 984714cdb922",
+   "PASS nothing lost or added by the Hub (panel) 1040 chars, then the 144 char note of Claude Code",
+   "PASS Claude -> Hub answer turn 2 310 chars sha 3908df990ed6",
+   "PASS ChatGPT -> Codex turn 1 U1 3612 chars sha 8bbbfaff3376",
+   "PASS ChatGPT -> Codex turn 1 C1 1010 chars sha b55ec076a0a7",
+   "PASS Claude -> Codex 290 chars sha c3f8009f1285",
+   "PASS nothing lost or added by the Hub (panel) 5068 chars",
+   "PASS Codex -> Hub answer turn 1 581 chars sha b1c160b46da0",
+   "PASS Codex -> Claude 581 chars sha b1c160b46da0",
+   "PASS nothing lost or added by the Hub (panel) 673 chars, then the 144 char note of Claude Code",
+   "PASS Claude -> Hub answer turn 3 593 chars sha 6280275d34c7",
+   "PASS ChatGPT -> Codex turn 2 U3 2265 chars sha 80e21c9a8461",
+   "PASS Claude -> Codex 581 chars sha b1c160b46da0",
+   "PASS nothing lost or added by the Hub (panel) 2861 chars",
+   "PASS Codex -> Hub answer turn 2 290 chars sha 65eedba944c1",
+   "PASS ChatGPT -> Codex turn 3 U4 354 chars sha af4f7a6362d6",
+   "PASS nothing lost or added by the Hub (panel) 354 chars",
+   "PASS Codex -> Hub answer turn 3 290 chars sha 6797fc15f368",
+   "PASS Hub -> report (codex)",
+   "PASS report names what it leaves out",
+   "PASS Hub -> report --full (claude)",
+   "PASS report --full: every turn",
+   "PASS report --full: request and context",
+   "PASS report | ConvertFrom-Json, longest answer 2733 chars"
+  ]
+ },
+ "background": {
+  "goal": "1438e51bfba24618",
+  "sessions": {
+   "claude": "6bc09e8f-e978-4745-a2a9-f4cefbdab96d",
+   "codex": "01a2a799-af7d-7210-8162-348d7cacc785"
+  },
+  "passed": 28,
+  "failed": 0,
+  "checks": [
+   "PASS ChatGPT -> Claude turn 1 U1 3612 chars sha 8bbbfaff3376",
+   "PASS ChatGPT -> Claude turn 1 C1 1010 chars sha b55ec076a0a7",
+   "PASS prompt length Hub = native (background) 5016 / 5016",
+   "PASS Claude -> Hub answer turn 1 2733 chars sha 64f805757b4f",
+   "PASS ChatGPT -> Claude turn 2 U2 967 chars sha 984714cdb922",
+   "PASS prompt length Hub = native (background) 1040 / 1040",
+   "PASS Claude -> Hub answer turn 2 310 chars sha 3908df990ed6",
+   "PASS ChatGPT -> Codex turn 1 U1 3612 chars sha 8bbbfaff3376",
+   "PASS ChatGPT -> Codex turn 1 C1 1010 chars sha b55ec076a0a7",
+   "PASS Claude -> Codex 290 chars sha c3f8009f1285",
+   "PASS prompt length Hub = native (background) 5068 / 5068",
+   "PASS Codex -> Hub answer turn 1 581 chars sha b1c160b46da0",
+   "PASS Codex -> Claude 581 chars sha b1c160b46da0",
+   "PASS prompt length Hub = native (background) 673 / 673",
+   "PASS Claude -> Hub answer turn 3 593 chars sha 6280275d34c7",
+   "PASS ChatGPT -> Codex turn 2 U3 2265 chars sha 80e21c9a8461",
+   "PASS Claude -> Codex 581 chars sha b1c160b46da0",
+   "PASS prompt length Hub = native (background) 2861 / 2861",
+   "PASS Codex -> Hub answer turn 2 290 chars sha 65eedba944c1",
+   "PASS ChatGPT -> Codex turn 3 U4 354 chars sha af4f7a6362d6",
+   "PASS prompt length Hub = native (background) 354 / 354",
+   "PASS Codex -> Hub answer turn 3 290 chars sha 6797fc15f368",
+   "PASS Hub -> report (codex)",
+   "PASS report names what it leaves out",
+   "PASS Hub -> report --full (claude)",
+   "PASS report --full: every turn",
+   "PASS report --full: request and context",
+   "PASS report | ConvertFrom-Json, longest answer 2733 chars"
+  ]
+ },
+ "remoteConnector": {
+  "path": "remote Desktop Commander, Windows PowerShell 5.1, open Claude window",
+  "goal": "ad742a86980c4b75",
+  "session": "9e8a731b-dd72-45b5-a114-973e468d70cb",
+  "textWithQuotes": "refused, nothing sent (cut text and lost quotes)",
+  "file": {
+   "chars": 374,
+   "sha": "1550421c5c9e",
+   "inNativeSession": true
+  },
+  "answer": {
+   "chars": 1784,
+   "sha": "089514ae1489",
+   "hubEqualsNative": true,
+   "reportThroughConnectorEqual": true
+  }
+ },
+ "approvalOfClaudeInBackground": {
+  "command": 2446,
+  "before": {
+   "goal": "42fd3f7fe79642c6",
+   "shown": "505 and 2000 chars, not marked"
+  },
+  "after": {
+   "goal": "7b7b6f7a9c2745a5",
+   "detail": "whole, equal to the native call"
+  },
+  "decision": "denied both times"
+ },
+ "tests": {
+  "passed": 51,
+  "failed": 0,
+  "sameTestsOn0.8.0": "--text through PowerShell 5.1 and unreadable files fail"
+ },
+ "onlyShortened": [
+  "what of an approval (says so, whole in ask.detail)",
+  "otherAnswer in report (says so, whole in --full)",
+  "changed files over 40 (says how many)",
+  "session names in lists",
+  "Desktop Commander keeps outputs over 4 KiB out of its own history file, the caller still gets them"
+ ],
+ "notVerifiedLive": [
+  "the ChatGPT product itself as the caller, the same connector was called by another client",
+  "approve",
+  "question tool of an agent answered through reply",
+  "messages over 6000 characters in an open Claude window"
+ ]
+}

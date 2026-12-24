@@ -69,7 +69,7 @@ export function find(id: string): { agent: Agent; session: Session } {
   if (!cwd) throw Error('no Claude or Codex session ' + id + ' on this computer');
   return { agent: 'claude', session: { id, cwd } };
 }
-// Which session a new task goes to. The Hub never guesses between the sessions of the user.
+// Which session a new task goes to. Nexus never guesses between the sessions of the user.
 export function choose(s: Store, project: Project, agent: Agent, choice: Choice, code = codeRunning) {
   if (isUuid(choice.session)) return { session: find(choice.session).session };
   if (choice.session) return {};
@@ -84,7 +84,7 @@ export async function create(s: Store, project: Project, agent: Agent, choice: C
     const rpc = await server(cwd);
     let id;
     try {
-      id = await createThread(rpc, { cwd, name: '[VMax] ' + project.id, model: choice.model, effort: choice.effort });
+      id = await createThread(rpc, { cwd, name: '[Vmax] ' + project.id, model: choice.model, effort: choice.effort });
     } finally {
       rpc.close();
     }

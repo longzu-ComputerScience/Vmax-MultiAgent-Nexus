@@ -91,7 +91,7 @@ export function quota(account: any, limits: any, limit = 100): Snapshot {
   const r = limits?.rateLimits;
   if (!r || typeof limits.ordinaryUsageAllowed !== 'boolean') return { state: 'BLOCKED', at, unread: true, reason: 'Codex quota not readable' };
   if (r.credits?.hasCredits || r.credits?.unlimited)
-    return { state: 'BLOCKED', at, reason: 'Codex has usage credits. The Hub stays on the subscription and sends nothing while they can be spent' };
+    return { state: 'BLOCKED', at, reason: 'Codex has usage credits. Nexus stays on the subscription and sends nothing while they can be spent' };
   const windows = [r.primary, r.secondary]
     .filter((w) => w && Number.isFinite(w.usedPercent))
     .map((w) => ({ kind: w.windowDurationMins > 1440 ? 'weekly' : 'session', percent: w.usedPercent, reset: (w.resetsAt ?? 0) * 1000 }));
@@ -237,7 +237,7 @@ async function answer(r: Request, method: string, p: any): Promise<object | unde
 
 export type Attached = { session: Session; own: boolean; pid?: number; at?: number; run: (r: Request) => Promise<Turn | Wait>; close: () => void };
 // A window that holds the session gets the message in the session's queue and runs it there, live. Without
-// one the Hub runs the turn in the same session, with that session's own settings.
+// one Nexus runs the turn in the same session, with that session's own settings.
 export function otherModel(start: { model?: string; effort?: string }, row?: { model: unknown; effort: unknown }) {
   if (!row || ((!start.model || start.model === row.model) && (!start.effort || start.effort === row.effort))) return;
   const names = (v: { model?: unknown; effort?: unknown }) => [v.model, v.effort].filter(Boolean).join(' ');

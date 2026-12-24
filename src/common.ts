@@ -7,7 +7,7 @@ export const agentName = { codex: 'Codex', claude: 'Claude' };
 // session: a native session ID, new (opened in VS Code) or background (no window).
 // Model and effort are the user's own unless the request names them.
 export type Choice = { session?: string; model?: string; effort?: string };
-// Only what the user asked for. The Hub has no limits of its own.
+// Only what the user asked for. Nexus has no limits of its own.
 export type Budget = { turns?: number; minutes?: number; percent?: number };
 export type Brief = {
   text: string;
@@ -43,7 +43,7 @@ export function folder(path: string) {
   if (!statSync(real).isDirectory()) throw Error('not a folder: ' + path);
   return real;
 }
-// Known credential formats only. They are kept out of the Hub database, code is left as it is.
+// Known credential formats only. They are kept out of the Nexus database, code is left as it is.
 const credential =
   /\bsk-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}|\bAKIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{35}|\bxox[abprs]-[0-9A-Za-z-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----)?/g;
 export const redact = (text: string) => text.replace(credential, '[redacted credential]');

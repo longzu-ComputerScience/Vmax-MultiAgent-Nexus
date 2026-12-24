@@ -133,7 +133,7 @@ export async function attach(home: string, session: Session | undefined, cwd: st
   const open = session && agents().find((a) => a.sessionId === session.id && a.kind === 'interactive');
   if (session && open) {
     const row = windows(home).find((v) => v.session === session.id);
-    if (!row) return { wait: 'the Claude window of this session has no Hub bridge yet. Reload that VS Code window once, the session stays' };
+    if (!row) return { wait: 'the Claude window of this session has no Nexus bridge yet. Reload that VS Code window once, the session stays' };
     if (row.status !== 'idle') return { wait: 'the Claude session is busy' };
     return { session: { ...session, background: undefined }, own: false, run: (r) => runWindow(r), close() {} };
   }
@@ -186,7 +186,9 @@ async function runOwn(r: Request): Promise<Turn> {
   if (r.signal.aborted) throw Error('stopped');
   return { ...turn, failure: turn.failure || (ended ? undefined : failure || 'Claude ended without a result'), unsent: !ended && !kept(d) };
 }
-async function permit(r: Request, q: any) {
+// What was shortened says so. The whole request is in the detail.
+const short = (s: string) => (s.length > 500 ? s.slice(0, 500) + ' ... (shortened, all of it in detail)' : s);
+export async function permit(r: Request, q: any) {
   const input = q.input ?? {};
   if (q.tool_name === 'AskUserQuestion') {
     const list = input.questions ?? [];
@@ -194,8 +196,8 @@ async function permit(r: Request, q: any) {
     return { behavior: 'allow', updatedInput: { ...input, answers: Object.fromEntries(list.map((v: any) => [v.question, text])) } };
   }
   const { allow, session, text } = await r.ask({
-    what: q.tool_name + ' ' + String(input.command ?? input.file_path ?? input.url ?? q.description ?? '').slice(0, 500),
-    detail: { reason: q.decision_reason, input: JSON.stringify(input).slice(0, 2000) },
+    what: q.tool_name + ' ' + short(String(input.command ?? input.file_path ?? input.url ?? q.description ?? '')),
+    detail: { reason: q.decision_reason, input },
   });
   return allow
     ? { behavior: 'allow', updatedInput: input, ...(session && q.permission_suggestions ? { updatedPermissions: q.permission_suggestions } : {}) }
@@ -205,7 +207,7 @@ async function runWindow(r: Request) {
   const d = r.delivery,
     box = mailbox(r.home);
   box.prune();
-  box.send({ ...d, text: '[VMax ' + d.key + ']\n' + r.text, model: r.model, effort: r.effort });
+  box.send({ ...d, text: '[Vmax ' + d.key + ']\n' + r.text, model: r.model, effort: r.effort });
   return watch(r);
 }
 async function watch(r: Request): Promise<Turn | Wait> {

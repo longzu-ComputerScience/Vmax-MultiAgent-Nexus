@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" role="img" aria-labelledby="t d" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif">
+<title id="t">How a message travels through Vmax Nexus</title>
+<desc id="d">ChatGPT reaches the computer through Desktop Commander. On the computer Nexus stores the message, waits for the right session and delivers it either to the open VS Code window or, when no window holds the session, to the same agent in the background. Claude Code and Codex work with their own settings, tools and permissions. The answer goes back the same way.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#6d3fd4"/></marker></defs>
+<rect x=".5" y=".5" width="1199" height="519" rx="14" fill="#ffffff" stroke="#d5dae3"/>
+<text x="36" y="50" font-size="26" font-weight="700" fill="#1b2130" text-anchor="start">A thin layer between native sessions</text>
+<text x="36" y="78" font-size="15.5" font-weight="400" fill="#5a6478" text-anchor="start">The agents are the ones you already use. Nexus knows which session to talk to, delivers once and brings the answer back.</text>
+<rect x="24" y="106" width="350" height="330" rx="12" fill="#fafbfd" stroke="#d5dae3"/>
+<text x="44" y="134" font-size="14" font-weight="600" fill="#5a6478" text-anchor="start">Online services</text>
+<rect x="398" y="106" width="778" height="330" rx="12" fill="#fafbfd" stroke="#d5dae3"/>
+<text x="418" y="134" font-size="14" font-weight="600" fill="#5a6478" text-anchor="start">Your computer</text>
+<rect x="44" y="206" width="130" height="110" rx="10" fill="#eef2f7" stroke="#8a97ab" stroke-width="1.5"/>
+<text x="109.0" y="256.5" font-size="17" font-weight="600" fill="#1b2130" text-anchor="middle">ChatGPT</text>
+<text x="109.0" y="277.5" font-size="15" font-weight="400" fill="#5a6478" text-anchor="middle">talks with you</text>
+<rect x="224" y="206" width="130" height="110" rx="10" fill="#ffffff" stroke="#d5dae3" stroke-width="1.5"/>
+<text x="289.0" y="247.0" font-size="17" font-weight="600" fill="#1b2130" text-anchor="middle">Desktop</text>
+<text x="289.0" y="268.0" font-size="15" font-weight="400" fill="#5a6478" text-anchor="middle">Commander</text>
+<text x="289.0" y="287.0" font-size="15" font-weight="400" fill="#5a6478" text-anchor="middle">(remote)</text>
+<rect x="424" y="186" width="220" height="150" rx="10" fill="#f3eefd" stroke="#6d3fd4" stroke-width="1.5"/>
+<text x="534.0" y="237.5" font-size="17" font-weight="600" fill="#1b2130" text-anchor="middle">Vmax Nexus</text>
+<text x="534.0" y="258.5" font-size="15" font-weight="400" fill="#5a6478" text-anchor="middle">one command, one answer</text>
+<text x="534.0" y="277.5" font-size="15" font-weight="400" fill="#5a6478" text-anchor="middle">local queue and history</text>
+<text x="534.0" y="296.5" font-size="15" font-weight="400" fill="#5a6478" text-anchor="middle">starts when needed</text>
+<path d="M176 261H220" fill="none" stroke="#6d3fd4" stroke-width="2.2" marker-end="url(#a)" marker-start="url(#a)"/>
+<path d="M356 261H420" fill="none" stroke="#6d3fd4" stroke-width="2.2" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="836" y="156" width="316" height="112" rx="10" fill="#fdf0e8" stroke="#d0774a" stroke-width="1.5"/>
+<text x="994.0" y="198.0" font-size="17" font-weight="600" fill="#1b2130" text-anchor="middle">Claude Code</text>
+<text x="994.0" y="219.0" font-size="15" font-weight="400" fill="#5a6478" text-anchor="middle">its session, model, permission mode,</text>
+<text x="994.0" y="238.0" font-size="15" font-weight="400" fill="#5a6478" text-anchor="middle">CLAUDE.md, MCP servers, skills</text>
+<rect x="836" y="300" width="316" height="112" rx="10" fill="#e9f5f1" stroke="#2f8f76" stroke-width="1.5"/>
+<text x="994.0" y="342.0" font-size="17" font-weight="600" fill="#1b2130" text-anchor="middle">Codex</text>
+<text x="994.0" y="363.0" font-size="15" font-weight="400" fill="#5a6478" text-anchor="middle">its thread, model, sandbox, approvals,</text>
+<text x="994.0" y="382.0" font-size="15" font-weight="400" fill="#5a6478" text-anchor="middle">AGENTS.md, apps, skills</text>
+<path d="M646 236C710 236 740 212 832 212" fill="none" stroke="#6d3fd4" stroke-width="2.2" marker-end="url(#a)" marker-start="url(#a)"/>
+<path d="M646 286C710 286 740 356 832 356" fill="none" stroke="#6d3fd4" stroke-width="2.2" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="738" y="186" font-size="15" font-weight="600" fill="#6d3fd4" text-anchor="middle">open VS Code</text>
+<text x="738" y="203" font-size="15" font-weight="600" fill="#6d3fd4" text-anchor="middle">window</text>
+<text x="738" y="262" font-size="15" font-weight="600" fill="#6d3fd4" text-anchor="middle">or the same session</text>
+<text x="738" y="279" font-size="15" font-weight="600" fill="#6d3fd4" text-anchor="middle">in the background</text>
+<text x="600" y="470" font-size="15" font-weight="600" fill="#1b2130" text-anchor="middle">Not in the middle: no second sandbox, no approval rules, no tool or path lists, no default limits, no reviewer, no Git commits.</text>
+<text x="600" y="495" font-size="14.5" font-weight="400" fill="#5a6478" text-anchor="middle">Subscription only: nothing is sent while an API key or paid credits would be used.</text>
+</svg>

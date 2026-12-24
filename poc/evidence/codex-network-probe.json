@@ -3,7 +3,7 @@
     {
       "method": "item/commandExecution/requestApproval",
       "command": "\"C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe\" -Command 'curl.exe -s -o NUL -w \"%{http_code}\" https://example.com'",
-      "cwd": "C:\\Users\\asus\\AppData\\Local\\Temp\\claude\\s\\443361241320\\scratchpad\\ws1"
+      "cwd": "C:\\Users\\<user>\\AppData\\Local\\Temp\\claude\\s\\443361241320\\scratchpad\\ws1"
     }
   ],
   "effective": {

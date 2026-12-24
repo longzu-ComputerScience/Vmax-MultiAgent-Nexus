@@ -86,8 +86,8 @@
       "newModule": "used"
     }
   },
-  "vnpt": {
-    "project": "vnpt",
+  "realProject": {
+    "project": "a project of the user, name removed",
     "granted": [
       "native",
       "panel"
@@ -98,7 +98,7 @@
       "folders"
     ],
     "listed": 2,
-    "bound": "c7bea3b2-ce56-4661-8d36-3b62416452e1",
+    "bound": "session ID removed",
     "sessionCwd": "workspace",
     "gitRoot": "workspace/repo",
     "sent": 0,

@@ -110,6 +110,10 @@ test('closing lines are read loosely, text is never lost', () => {
   assert.equal(parse('x\nVMAX: needs_user').signal, 'question');
   assert.deepEqual(parse('x\nVMAX: codexish'), { report: 'x\nVMAX: codexish' });
 });
+test('indentation at the start of an answer is part of it', () => {
+  assert.deepEqual(parse('    x = 1\n    y = 2\n\nVMAX: codex\n'), { report: '    x = 1\n    y = 2', signal: 'codex' });
+  assert.equal(parse(' \n').report, '');
+});
 test('a session open elsewhere learns where the project is, once', () => {
   const g = { agent: 'codex', told: {}, brief: { to: 'codex', text: 'Do it' } },
     project = { id: 'p', repo: 'C:\\w\\repo', workspace: 'C:\\w' };

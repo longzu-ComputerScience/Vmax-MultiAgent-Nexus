@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Agent } from './common.ts';
 
-export const version = '0.8.0';
+export const version = '0.8.1';
 // The user's own environment, so agents find the same tools, Git identity and settings as in a direct
 // session. Left out: variables that move the work to paid API billing or another endpoint, and those
-// of the Claude or VS Code process the Hub itself may have been started from.
+// of the Claude or VS Code process Nexus itself may have been started from.
 export function userEnv(): NodeJS.ProcessEnv {
   const drop =
     /^(?:ANTHROPIC_(?:API_KEY|AUTH_TOKEN|BASE_URL|CUSTOM_HEADERS)|CLAUDE_CODE_(?:USE_\w+|OAUTH\w*|ENTRYPOINT|SSE_PORT|SESSION\w*|CHILD\w*|EXECPATH|PLUGIN_DIRS)|CLAUDECODE|CLAUDE_AGENT_SDK\w*|CLAUDE_PID|OPENAI_(?:API_KEY|BASE_URL)|CODEX_(?:API_KEY|ACCESS_TOKEN|SANDBOX\w*|THREAD_ID)|VMAX_BRIDGE_DIR|ELECTRON_\w+|VSCODE_\w+)$/i;
@@ -24,7 +24,7 @@ export function killTree(child: ChildProcess) {
   child.kill();
 }
 // After a lost runner its provider process can still be working. Stop it only when pid, name and
-// start time prove it is the one the Hub started. True means nothing is left running.
+// start time prove it is the one Nexus started. True means nothing is left running.
 export function reap(child: { pid: number; at: number }) {
   const find = () => {
     const [name, at] = execFileSync(
@@ -126,7 +126,7 @@ export type Delivery = {
   cwd: string;
   created: number;
   expires: number;
-  // The Hub runs the turn itself, because no window holds the session.
+  // Nexus runs the turn itself, because no window holds the session.
   own?: boolean;
   child?: { pid: number; at: number };
 };

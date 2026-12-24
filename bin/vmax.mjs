@@ -1,11 +1,6 @@
-#!/usr/bin/env -S node --disable-warning=ExperimentalWarning
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-
-const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
-const child = spawnSync(
-  process.execPath,
-  ['--disable-warning=ExperimentalWarning', cli, ...process.argv.slice(2)],
-  { stdio: 'inherit', windowsHide: true },
-);
-process.exitCode = child.status ?? 1;
+#!/usr/bin/env node
+// SQLite in Node still announces itself as experimental. Other warnings stay.
+const print = process.listeners('warning');
+process.removeAllListeners('warning');
+process.on('warning', (w) => w.name === 'ExperimentalWarning' || print.forEach((show) => show(w)));
+await import('../dist/cli.js');

@@ -1,5 +1,7 @@
 # VMax Agent Hub - Research và Feasibility
 
+> Tài liệu lịch sử. Dự án nay tên là Vmax Multi-Agent Nexus. Hướng dẫn đang dùng ở [README](../../README.md).
+
 Agent A, 2026-12-13, bổ sung vòng 2 ngày 2026-12-16. Windows 11, Node 24.13.0, Python 3.12.9.
 
 **Mục 10 là kết quả mới nhất** và thay thế các kết luận cũ khi mâu thuẫn. Những chỗ đã sửa được ghi chú ngay tại dòng.
@@ -238,7 +240,7 @@ Quy tắc dừng tự động hóa: nếu Hub tăng lượt model hơn 30% mà k
 
 ## 10. Vòng 2: điều phối mỏng và hiệu quả token (2026-12-16)
 
-Codex 0.178.0-alpha.5, `gpt-6.2-sol`, tốc độ chuẩn. Claude Code 2.1.347, `claude-sonnet-5-5`. Chỉ dùng repo tạm. Dữ liệu: [evidence/thin-pilot.json](evidence/thin-pilot.json). Mã: [poc/thin/](poc/thin/). Các lượt đều qua cổng quota trước khi chạy.
+Codex 0.178.0-alpha.5, `gpt-6.2-sol`, tốc độ chuẩn. Claude Code 2.1.347, `claude-sonnet-5-5`. Chỉ dùng repo tạm. Dữ liệu: [evidence/thin-pilot.json](../../evidence/thin-pilot.json). Mã: [poc/thin/](../../poc/thin/). Các lượt đều qua cổng quota trước khi chạy.
 
 ### 10.1 Đo token thế nào cho đúng
 
@@ -324,7 +326,7 @@ Lượt native trượt do brief không nói file được nạp dưới dạng 
 
 ### 10.6 Nghiệm thu từ ChatGPT
 
-Đã đối chiếu DB, Git và chạy lại `goal verify` cho goal `55813edfcaf34d7d`: khớp toàn bộ số ChatGPT báo, commit kết quả có cha là commit nền, chỉ đổi `result.txt`, `main` và cây làm việc không đổi. Prompt của Hub dài 1.331 ký tự nhưng lượt gọi tốn 10.890 input, tức gần như toàn bộ là chi phí cố định của runtime. [evidence/chatgpt-acceptance.json](evidence/chatgpt-acceptance.json)
+Đã đối chiếu DB, Git và chạy lại `goal verify` cho goal `55813edfcaf34d7d`: khớp toàn bộ số ChatGPT báo, commit kết quả có cha là commit nền, chỉ đổi `result.txt`, `main` và cây làm việc không đổi. Prompt của Hub dài 1.331 ký tự nhưng lượt gọi tốn 10.890 input, tức gần như toàn bộ là chi phí cố định của runtime. [evidence/chatgpt-acceptance.json](../../evidence/chatgpt-acceptance.json)
 
 ### 10.7 Chưa kiểm chứng
 
@@ -335,7 +337,7 @@ Lượt native trượt do brief không nói file được nạp dưới dạng 
 
 ## 11. Vòng 3: phiên native và theo dõi trực tiếp (2026-12-16)
 
-Câu hỏi: Hub có thể giao việc vào đúng phiên Codex hoặc Claude đang mở trong VS Code để người dùng xem trực tiếp hay không. Thử trên VS Code tách riêng (profile, extension, cổng điều khiển riêng), repo tạm và phiên tạo mới. Số liệu, session ID và ảnh ở [native-sessions.json](evidence/native-sessions.json). `[LIVE]` trong mục này nghĩa là đã thấy trên giao diện extension.
+Câu hỏi: Hub có thể giao việc vào đúng phiên Codex hoặc Claude đang mở trong VS Code để người dùng xem trực tiếp hay không. Thử trên VS Code tách riêng (profile, extension, cổng điều khiển riêng), repo tạm và phiên tạo mới. Số liệu, session ID và ảnh ở [native-sessions.json](../../evidence/native-sessions.json). `[LIVE]` trong mục này nghĩa là đã thấy trên giao diện extension.
 
 ### 11.1 Kết luận
 
@@ -353,8 +355,8 @@ Câu hỏi: Hub có thể giao việc vào đúng phiên Codex hoặc Claude đa
 | Kịch bản | Codex | Claude |
 | --- | --- | --- |
 | 1. Giao việc vào phiên đã có, dùng lại ngữ cảnh | PASS | PASS |
-| 2. Prompt, tool và kết quả hiện ngay, không cần mở lại | PASS ([ảnh](evidence/native/codex-live-tools.png)) | PASS ([ảnh](evidence/native/claude-live-tools.png)) |
-| 3. Phiên Hub tạo có trong lịch sử, mở và chat tiếp được | PASS ([ảnh](evidence/native/codex-history.png)) | PASS ([ảnh](evidence/native/claude-history-continued.png)) |
+| 2. Prompt, tool và kết quả hiện ngay, không cần mở lại | PASS ([ảnh](../../evidence/native/codex-live-tools.png)) | PASS ([ảnh](../../evidence/native/claude-live-tools.png)) |
+| 3. Phiên Hub tạo có trong lịch sử, mở và chat tiếp được | PASS ([ảnh](../../evidence/native/codex-history.png)) | PASS ([ảnh](../../evidence/native/claude-history-continued.png)) |
 | 4. Hai repo hoặc worktree, không nhầm phiên | PASS | PASS, kể cả việc gửi sai địa chỉ bị bỏ qua |
 | 5a. Phiên đang bận, người dùng chen vào hoặc bấm Stop | PASS | PASS |
 | 5b. Đóng VS Code rồi mở lại | PASS, chạy đúng một lần | PASS, chạy đúng một lần |
@@ -369,7 +371,7 @@ Câu hỏi: Hub có thể giao việc vào đúng phiên Codex hoặc Claude đa
 | Phương án | Live | Trong lịch sử | Nhận xét |
 | --- | --- | --- | --- |
 | Codex: hàng đợi chung, panel chạy | Có | Có | **Chọn** |
-| Codex: Hub tự chạy bằng app-server | Không, panel báo "This is open in another app" ([ảnh](evidence/native/codex-headless-not-live.png)) | Có | Dùng cho việc nền, thay `codex exec` |
+| Codex: Hub tự chạy bằng app-server | Không, panel báo "This is open in another app" ([ảnh](../../evidence/native/codex-headless-not-live.png)) | Có | Dùng cho việc nền, thay `codex exec` |
 | Codex: `codex exec` như 0.2 | Không | Không, extension ẩn `source=exec` | Bỏ |
 | Codex: daemon dùng chung | Chưa thử | | Không cần. Phải đổi cách extension khởi động runtime |
 | Claude: mod và hộp thư | Có, prompt có nhãn nguồn | Có | **Chọn** |
@@ -386,7 +388,7 @@ Câu hỏi: Hub có thể giao việc vào đúng phiên Codex hoặc Claude đa
 - **Codex, fork:** fork từ phiên có lượt cuối bị dừng thì hàng đợi không chạy. Truyền `lastTurnId` của lượt hoàn tất gần nhất.
 - **Codex, thiết lập:** phiên mới mở lần đầu trong panel nhận effort và tốc độ mặc định của người dùng. Gọi `thread/settings/update` trước khi nhả phiên. Tốc độ `priority` tốn gấp đôi credits.
 - **Codex, config:** `thread/start` với `workspace-write` tự ghi repo vào danh sách tin cậy trong `~/.codex/config.toml`. Pilot đã tạo hai mục như vậy cho repo tạm và đã hoàn nguyên, hash file khớp bản trước pilot. Hub chỉ được gọi khi người dùng đã tin cậy repo.
-- **Claude, tách lịch sử:** `claude -p --resume` vào phiên đang mở tạo nhánh thứ hai trong transcript. Panel không thấy và trả lời không biết nội dung của nhánh kia ([ảnh](evidence/native/claude-headless-resume-splits.png)).
+- **Claude, tách lịch sử:** `claude -p --resume` vào phiên đang mở tạo nhánh thứ hai trong transcript. Panel không thấy và trả lời không biết nội dung của nhánh kia ([ảnh](../../evidence/native/claude-headless-resume-splits.png)).
 - **Claude, cổng quyền:** bản mod đầu ghi `refused` nhưng lượt vẫn chạy, do hook `classic.*` trong mod phải trả `{ block }` thay vì `{ decision: 'block' }`. Receipt không thay được việc đếm request thật.
 - **Claude, tin cậy thư mục:** lần đầu mở một repo, panel chờ người dùng trả lời hộp "Trust this folder". Với hộp thoại kiểu Windows, cửa sổ chỉ hiện "Starting Claude Code". Worktree của repo đã tin cậy không hỏi lại.
 - **Link mở phiên:** VS Code hỏi xác nhận lần đầu cho mỗi extension. Link đi vào cửa sổ đang được focus. Với Claude, phiên phải thuộc thư mục đang mở.
@@ -416,7 +418,7 @@ Nguồn: mã `openai/codex` tag `rust-v0.178.0-alpha.5` (`ext/queue/src/service.
 
 ## 12. Vòng 4: hoàn thiện 0.4 và benchmark (2026-12-19)
 
-Báo cáo đầy đủ, số liệu và phán quyết ở [HANDOFF.md](HANDOFF.md). Giao thức benchmark ở [bench/README.md](bench/README.md), số liệu thô gọn ở [evidence/benchmark-0.4.json](evidence/benchmark-0.4.json), tái lập bằng `node bench/summarize.mjs` và `node bench/analyze.mjs`.
+Báo cáo đầy đủ, số liệu và phán quyết ở [HANDOFF.md](HANDOFF.md). Giao thức benchmark ở [bench/README.md](../../bench/README.md), số liệu thô gọn ở [evidence/benchmark-0.4.json](../../evidence/benchmark-0.4.json), tái lập bằng `node bench/summarize.mjs` và `node bench/analyze.mjs`.
 
 Những điều học được có giá trị cho thiết kế:
 

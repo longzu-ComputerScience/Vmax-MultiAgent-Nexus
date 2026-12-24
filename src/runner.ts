@@ -147,7 +147,7 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
         const folder = placed?.cwd ?? startFolder(g, project);
         const at = await ports.attach(s.home, agent, placed, {
           cwd: folder,
-          name: '[VMax] ' + g.brief.text.split('\n')[0].slice(0, 60),
+          name: '[Vmax] ' + g.brief.text.split('\n')[0].slice(0, 60),
           model: choice.model,
           effort: choice.effort,
         });

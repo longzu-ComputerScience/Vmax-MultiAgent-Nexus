@@ -2,7 +2,7 @@ import { agentName, home, same, type Agent, type Project } from './common.ts';
 import type { Goal, Outcome } from './store.ts';
 
 // The three workflows. One agent does everything, or Claude plans and Codex carries out. Agents decide
-// who goes next with one closing line, the Hub only passes texts on.
+// who goes next with one closing line, Nexus only passes texts on.
 export function compose(g: Goal, project: Project, cwd: string) {
   const first = !g.told[g.agent],
     both = g.brief.to === 'claude+codex';
@@ -29,13 +29,13 @@ const signals = 'done|question|codex_return|codex';
 // Sessions that were told the closing lines of an earlier Hub version still use those.
 const older: Record<string, string> = { execute: 'codex', execute_and_return: 'codex_return', blocked: 'question', needs_user: 'question', needs_research: 'question' };
 export function parse(raw: string) {
-  const text = raw.trim();
+  const text = raw.trimEnd();
   const match = new RegExp('(?:^|\\n)[*_`\\s]*VMAX:[*_`\\s]*(' + signals + '|' + Object.keys(older).reverse().join('|') + ')(?!\\w)([^\\n]*)$', 'i').exec(text);
   if (!match) return { report: text };
   // A question is often put on the closing line itself. It belongs to the report.
   const rest = match[2].replace(/^[*_`.\s:,-]*[\u2013\u2014]?\s*|[*_`\s]+$/g, '');
   const signal = match[1].toLowerCase();
-  return { report: (text.slice(0, match.index) + (rest && '\n' + rest)).trim(), signal: older[signal] ?? signal };
+  return { report: (text.slice(0, match.index) + (rest && '\n' + rest)).trimEnd(), signal: older[signal] ?? signal };
 }
 export function hand(g: Goal, to: Agent, text: string): Outcome {
   g.agent = to;
