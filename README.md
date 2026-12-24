@@ -1,3 +1,9 @@
+<p align="center">
+  <img src="docs/images/logo.svg" width="100%" alt="Vmax Nexus">
+</p>
+
+<p align="center"><b>English</b> &nbsp;·&nbsp; <a href="README.vi.md">Tiếng Việt</a></p>
+
 # Vmax Multi-Agent Nexus
 
 **Automate communication, not agent intelligence. Save tokens without sacrificing capability.**
@@ -6,13 +12,18 @@ Vmax Nexus lets ChatGPT hand work to the Claude Code and Codex sessions on your 
 
 It is a communication layer and nothing more. The agents keep their own tools, models, skills and permissions. Nexus does not restrict them, raise their rights, judge their work or call a model itself.
 
-[Tiếng Việt](README.vi.md) · [Install](docs/INSTALL.md) · [Guide for ChatGPT](README_FOR_CHATGPT.md) · [Guide for Claude and Codex](docs/claude-and-codex.md) · [Architecture](ARCHITECTURE.md)
+[Install](docs/INSTALL.md) · [Guide for ChatGPT](README_FOR_CHATGPT.md) · [Guide for Claude and Codex](docs/claude-and-codex.md) · [Architecture](ARCHITECTURE.md)
 
 ## Three ways to work
 
-![Three workflows. One: ChatGPT sends the request to Codex and gets the full answer. Two: the same with Claude Code. Three: Claude Code plans, Codex carries the plan out, and the result goes straight to ChatGPT or back to Claude for another round. ChatGPT reviews the result with you in all three.](docs/images/workflows.svg)
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/images/workflows-small.svg">
+    <img src="docs/images/workflows.svg" width="100%" alt="Three workflows. One: ChatGPT sends the request to Codex, which does everything. Two: the same with Claude. Three: Claude researches and plans, Codex carries the plan out. The last line of Claude decides the route: finished, the result of Codex goes to ChatGPT, or it comes back to Claude for another round. ChatGPT reviews the result in all three.">
+  </picture>
+</p>
 
-You choose the way, or let ChatGPT choose. One agent is enough for most work. In the third way Claude decides after each round whether Codex reports to ChatGPT or back to Claude. Nobody copies text between windows.
+You choose the way, or let ChatGPT choose. One agent is enough for most work. In the third way Claude decides in each round whether Codex reports to ChatGPT or back to Claude, and a question from Codex goes to Claude. Nobody copies text between windows.
 
 ## What you get
 
@@ -25,7 +36,12 @@ You choose the way, or let ChatGPT choose. One agent is enough for most work. In
 
 ## How it fits together
 
-![ChatGPT reaches your computer through Desktop Commander. Nexus on your computer keeps a local queue and history and delivers each message to the open VS Code window or to the same session in the background. Claude Code and Codex work with their own settings.](docs/images/architecture.svg)
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/images/architecture-small.svg">
+    <img src="docs/images/architecture.svg" width="100%" alt="Claude Code and Codex work on your computer in your own sessions, with your model, tools, skills and permissions. Nexus is a thin line below them. It reaches a session in the open VS Code window, or runs the same session in the background when no window holds it. ChatGPT reaches Nexus through Desktop Commander.">
+  </picture>
+</p>
 
 The details, and the reason for each remaining constraint, are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -41,7 +57,7 @@ The details, and the reason for each remaining constraint, are in [ARCHITECTURE.
 **A. In a terminal.** The short version, with the full guide in [docs/INSTALL.md](docs/INSTALL.md#a-install-in-a-terminal):
 
 ```powershell
-git clone <REPOSITORY_URL> vmax-nexus
+git clone https://github.com/longzu-ComputerScience/Vmax-MultiAgent-Nexus.git vmax-nexus
 cd vmax-nexus
 npm ci
 npm test
@@ -49,7 +65,7 @@ node bin/vmax.mjs doctor --refresh
 node bin/vmax.mjs bridge install
 ```
 
-`<REPOSITORY_URL>` is the address of this repository. `npm test` builds the program and runs offline tests, without a model. The last command is only for Claude in VS Code windows: reload each open window once afterwards. Then [connect ChatGPT](docs/INSTALL.md#4-connect-chatgpt).
+`npm test` builds the program and runs offline tests, without a model. The last command is only for Claude in VS Code windows: reload each open window once afterwards. Then [connect ChatGPT](docs/INSTALL.md#4-connect-chatgpt).
 
 **B. Let an agent do it.** Paste [this prompt](docs/INSTALL.md#b-let-an-agent-install-it) into Claude Code or Codex. It checks the computer, installs Nexus and Vmax Workflow, and asks you only to sign in or approve.
 
@@ -92,11 +108,11 @@ Nexus keeps requests, answers, status and token counts in `~/.vmax-hub` on your 
 
 ## Names you will still see
 
-The project was called VMax Agent Hub until version 0.8. The command `bin/vmax.mjs`, the folder `~/.vmax-hub`, the variables `VMAX_*`, the `vmax-bridge` plugin and the closing lines `VMAX: ...` keep their names, so existing sessions, settings and history go on working.
+The project was called VMax Agent Hub up to version 0.8.0. The command `bin/vmax.mjs`, the folder `~/.vmax-hub`, the variables `VMAX_*`, the `vmax-bridge` plugin and the closing lines `VMAX: ...` keep their names, so existing sessions, settings and history go on working.
 
 ## Development
 
-`npm test` runs everything offline. `poc/`, `bench/`, `evidence/` and [docs/history](docs/history) are the research record of earlier versions, mostly in Vietnamese. They are not needed to run Nexus.
+`npm test` runs everything offline. `poc/`, `bench/`, `evidence/` and [docs/history](docs/history) are the research record of earlier versions, mostly in Vietnamese. They are not needed to run Nexus. [docs/images/build.py](docs/images/build.py) draws the images.
 
 ## License
 

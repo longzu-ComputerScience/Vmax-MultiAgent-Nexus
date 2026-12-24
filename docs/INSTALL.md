@@ -24,10 +24,10 @@ Open each extension once in VS Code and sign in with your subscription. Keep usa
 
 ### 2. Get and check Nexus
 
-Choose a folder that will stay where it is, because VS Code and ChatGPT will remember its path. Replace `<REPOSITORY_URL>` with the address of this repository.
+Choose a folder that will stay where it is, because VS Code and ChatGPT will remember its path.
 
 ```powershell
-git clone <REPOSITORY_URL> vmax-nexus
+git clone https://github.com/longzu-ComputerScience/Vmax-MultiAgent-Nexus.git vmax-nexus
 cd vmax-nexus
 npm ci
 npm test
@@ -89,17 +89,17 @@ For ChatGPT itself the skill is uploaded separately, see [its instructions](http
 
 ## B. Let an agent install it
 
-Paste this into Claude Code or Codex on the computer you want to set up. Replace `<REPOSITORY_URL>` first. ChatGPT can also run it when it already reaches the computer through Desktop Commander.
+Paste this into Claude Code or Codex on the computer you want to set up. ChatGPT can also run it when it already reaches the computer through Desktop Commander.
 
 ```text
 Set up Vmax Nexus and Vmax Workflow on this Windows computer.
 
 Sources, use exactly these:
-- Vmax Nexus: <REPOSITORY_URL>
+- Vmax Nexus: https://github.com/longzu-ComputerScience/Vmax-MultiAgent-Nexus (branch main)
 - Vmax Workflow: https://github.com/longzu-ComputerScience/vmax-workflow (branch main)
 
 Rules
-- First check that you have a terminal on this computer, network access and Windows x64. If one is missing, say so and stop. If <REPOSITORY_URL> was not replaced or cannot be reached, ask me for it. Do not guess another repository.
+- First check that you have a terminal on this computer, network access and Windows x64. If one is missing, say so and stop. If one of the two repositories cannot be reached, tell me. Do not guess another one.
 - Read docs/INSTALL.md of Nexus and the README and scripts/install.py of Vmax Workflow before you run anything from them. Use only commands that are in those files. If a command fails, show the error and find the cause instead of inventing another command.
 - Do not change my permission modes, sandbox or approval settings. Do not turn on usage credits, do not use or ask for an API key, do not read credential files. Do not overwrite existing skills, instructions or settings.
 - Ask me only when I must act: sign in, approve something, choose a folder, reload a window. Then wait for my answer.
