@@ -39,7 +39,12 @@ Nexus chỉ đảm nhận việc giao tiếp. Mỗi agent vẫn sử dụng mode
 
 ## Quy trình làm việc
 
-<p align="center"><img src="docs/images/workflows.svg" width="100%" alt="Ba quy trình làm việc. Quy trình 1: ChatGPT giao yêu cầu, Codex thực hiện toàn bộ, ChatGPT đánh giá. Quy trình 2: ChatGPT giao yêu cầu, Claude thực hiện toàn bộ, ChatGPT đánh giá. Quy trình 3: Claude lập kế hoạch, Codex thực hiện. Kết quả được gửi thẳng đến ChatGPT, hoặc quay lại Claude để xem xét trước khi Claude giao vòng tiếp theo hay gửi kết luận."></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/workflows-dark.svg">
+    <img src="docs/images/workflows-light.svg" width="100%" alt="Ba quy trình làm việc. Quy trình 1: ChatGPT giao yêu cầu, Codex thực hiện toàn bộ, ChatGPT đánh giá. Quy trình 2: ChatGPT giao yêu cầu, Claude thực hiện toàn bộ, ChatGPT đánh giá. Quy trình 3: Claude lập kế hoạch, Codex thực hiện. Kết quả được gửi thẳng đến ChatGPT, hoặc quay lại Claude để xem xét trước khi Claude giao vòng tiếp theo hay gửi kết luận.">
+  </picture>
+</p>
 
 | Quy trình | Phù hợp với |
 | --- | --- |

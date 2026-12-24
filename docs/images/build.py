@@ -5,8 +5,9 @@ Needs: pip install fonttools uharfbuzz
 FONT_FOLDER holds Geist.ttf and JBM.ttf (OFL, github.com/google/fonts, ofl/geist and ofl/jetbrainsmono).
 social-preview.svg is written there too. Its PNG goes into the GitHub settings of the repository.
 
-The mark: a V that connects three points, ChatGPT, Claude and Codex, inside a hexagon.
-In the diagrams white is ChatGPT, green Claude, blue Codex. A line has the color of its sender.
+The mark: three agents at the ends of a V, connected. Blue is Codex, green Claude, white ChatGPT.
+The diagrams use the same colors, and a line has the color of its sender.
+workflows and the logo have no background, so there is one file for dark and one for light pages.
 """
 import sys
 from io import BytesIO
@@ -22,6 +23,10 @@ from fontTools.varLib.instancer import instantiateVariableFont
 OUT = Path(__file__).parent
 COLORS = dict(card='#0b1629', node='#122139', inset='#0d1a2f', edge='#243753', ink='#f2f6fc', soft='#9fb1cb',
               chatgpt='#dfe8f5', claude='#34d399', codex='#5aa0ff')
+DARK = dict(COLORS, node='#151b23', inset='#1b232e', edge='#3d444d', ink='#f0f6fc', soft='#a8b3c1', chatgpt='#c9d5e3', claude='#3ddc97', codex='#6aaaff',
+            tclaude='#10261f', tcodex='#111f36', tchatgpt='#232c38', eye='#0f1722')
+LIGHT = dict(COLORS, node='#f6f8fa', inset='#ffffff', edge='#c9d1da', ink='#10233f', soft='#55606e', chatgpt='#4a5768', claude='#0b8f5f', codex='#1f63e0',
+             tclaude='#ebf9f3', tcodex='#edf4ff', tchatgpt='#e6ebf1', eye='#ffffff')
 TILE = dict(chatgpt='#26364f', claude='#12403c', codex='#17386b')
 ICONS = dict(  # 24 x 24, drawn as lines
     chatgpt='M6.5 4.5h11a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H11l-4.5 3.5V16.5a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3zM8 9h8M8 12.2h5',
@@ -64,9 +69,8 @@ class Face:
 
 
 class Svg:
-    def __init__(self, w, h, title, desc='', ink=COLORS['ink']):
-        self.w, self.h, self.title, self.desc = w, h, title, desc
-        self.c = dict(COLORS, ink=ink)
+    def __init__(self, w, h, title, desc='', colors=COLORS):
+        self.w, self.h, self.title, self.desc, self.c = w, h, title, desc, colors
         self.defs, self.extra, self.body = {}, {}, []
 
     def add(self, s):
@@ -94,11 +98,18 @@ class Svg:
         return width
 
     def mark(self, x, y, size):
-        self.extra['mark'] = ('<linearGradient id="hue" gradientUnits="userSpaceOnUse" x1="14" y1="14" x2="86" y2="86"><stop stop-color="#3b86ff"/>'
-                              '<stop offset=".5" stop-color="#12a5cf"/><stop offset="1" stop-color="#25cf86"/></linearGradient>'
-                              '<g id="mark"><path d="M50 7 87 28.5V71.5L50 93 13 71.5V28.5z" fill="url(#hue)" stroke="url(#hue)" stroke-width="10" stroke-linejoin="round"/>'
-                              '<path d="M31 36 50 70 69 36" stroke="#fff" stroke-width="8.5" stroke-linejoin="round"/>'
-                              '<g fill="#fff"><circle cx="31" cy="36" r="8.5"/><circle cx="69" cy="36" r="8.5"/><circle cx="50" cy="70" r="8.5"/></g></g>')
+        def hue(name, top, low, x):
+            return (f'<linearGradient id="{name}" gradientUnits="userSpaceOnUse" x1="{x}" y1="8" x2="{x + 38}" y2="44">'
+                    f'<stop stop-color="{top}"/><stop offset="1" stop-color="{low}"/></linearGradient>')
+
+        def agent(x, y, fill, eye):
+            return (f'<rect x="{x - 19}" y="{y - 16.5}" width="38" height="33" rx="11.5" fill="{fill}"/>'
+                    f'<path d="M{x - 7.2} {y - 2.6}v5.2M{x + 7.2} {y - 2.6}v5.2" stroke="{eye}" stroke-width="5.2" stroke-linecap="round"/>')
+
+        self.extra['mark'] = (hue('blue', '#5aa6ff', '#1f63f2', 4) + hue('green', '#4be3a0', '#0fa66a', 58)
+                              + '<g id="mark"><path d="M25 26 50 74" stroke="#2487e6" stroke-width="10"/><path d="M75 26 50 74" stroke="#17b594" stroke-width="10"/>'
+                              + agent(22, 23, 'url(#blue)', '#fff') + agent(78, 23, 'url(#green)', '#fff')
+                              + agent(50, 77, self.c['ink'], self.c.get('eye', '#0f1a2c')) + '</g>')
         self.add(f'<use href="#mark" transform="translate({x:.1f} {y:.1f}) scale({size / 100:.4f})"/>')
 
     def icon(self, x, y, size, name, color, width=1.7):
@@ -133,12 +144,6 @@ class Svg:
         self.add(f'<g stroke="{self.c[who]}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{d}"'
                  + (' stroke-dasharray="1 5.5" stroke-width="2.2"' if dash else '') + f'/><path d="{heads}"/></g>')
 
-    def label(self, x, y, s, back='card'):
-        """Words on a line, the line makes room for them."""
-        w = FACES['text'].width(s, 14)
-        self.add(f'<path d="M{x - w / 2 - 9:.1f} {y - 6}h{w + 18:.1f}v12h-{w + 18:.1f}z" fill="{self.c[back]}"/>')
-        self.text(x, y + 5, s, 14, fill='soft', anchor='middle')
-
     def save(self, name, folder=OUT):
         glyphs = ''.join(f'<path id="{k}" d="{p}"/>' for k, p in self.defs.values())
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" width="{self.w}" height="{self.h}" fill="none" role="img" aria-label="{escape(self.title)}">'
@@ -150,7 +155,7 @@ class Svg:
 
 def lockup(svg, x, y, size, draw=True):
     """Mark and name, y is the middle. Returns the width."""
-    d, gap, space = size * 1.36, size * .3, size * .24
+    d, gap, space = size * 1.28, size * .34, size * .24
     a, b = FACES['heavy'].width('Vmax', size, -.03), FACES['light'].width('Nexus', size, -.025)
     if draw:
         svg.mark(x, y - d / 2, d)
@@ -159,65 +164,92 @@ def lockup(svg, x, y, size, draw=True):
     return d + gap + a + space + b
 
 
-def logo(name, ink):
-    svg = Svg(0, 100, 'Vmax Nexus', ink=ink)
-    svg.w = round(lockup(svg, 0, 50, 72)) + 2
+def logo(name, colors):
+    svg = Svg(0, 96, 'Vmax Nexus', colors=colors)
+    svg.w = round(lockup(svg, 0, 48, 72)) + 2
     svg.save(name)
 
 
-def workflows():
-    W, N, H = 880, 160, 66
-    svg = Svg(W, 640, 'Ba quy trình làm việc của Vmax Nexus',
-              'Quy trình 1: ChatGPT giao yêu cầu, Codex thực hiện toàn bộ, ChatGPT đánh giá. Quy trình 2: ChatGPT giao yêu cầu, Claude thực hiện toàn bộ, ChatGPT đánh giá. '
-              'Quy trình 3: ChatGPT giao yêu cầu, Claude lập kế hoạch, Codex thực hiện, ChatGPT đánh giá. Tùy quyết định của Claude, kết quả của Codex quay lại Claude để xem xét, '
-              'rồi Claude giao vòng tiếp theo hoặc gửi kết luận cho ChatGPT.')
-    gap = (W - 48 - 4 * N) / 3
-    x1, x2, x3, x4 = (24 + i * (N + gap) for i in range(4))
+def workflows(name, colors):
+    W, SIDE, X = 880, 124, 190  # X: left edge of the computer, the same distance on the right
+    svg = Svg(W, 566, 'Ba quy trình làm việc của Vmax Nexus',
+              'ChatGPT giao yêu cầu, Vmax Nexus trên máy tính của bạn chuyển đến agent, rồi ChatGPT đánh giá kết quả. '
+              'Quy trình 1: Codex thực hiện toàn bộ. Quy trình 2: Claude thực hiện toàn bộ. Quy trình 3: Claude lập kế hoạch, Codex thực hiện. '
+              'Khi Claude cần xem xét, kết quả của Codex quay lại Claude, rồi Claude giao vòng tiếp theo hoặc gửi kết luận cho ChatGPT.', colors)
+    L, R, B = X + 22, W - X - 22, 508
 
-    def card(y, h, n, title, note):
-        svg.box(0, y, W, h, 'card', r=16)
-        w = svg.text(24, y + 38, n, 15, 'mono', 'soft')
-        svg.text(24 + w + 12, y + 38, title, 18.5, 'bold', track=-.012)
-        svg.text(W - 24, y + 38, note, 14.5, fill='soft', anchor='end')
+    def side(x, title, lines):
+        svg.box(x, 0, SIDE, B, 'node', 'edge', 12)
+        svg.add(f'<rect x="{x + SIDE / 2 - 22}" y="176" width="44" height="44" rx="11" fill="{colors["tchatgpt"]}"/>')
+        svg.icon(x + SIDE / 2 - 12.5, 185.5, 25, 'chatgpt', 'chatgpt')
+        svg.text(x + SIDE / 2, 246, 'ChatGPT', 17, 'bold', anchor='middle')
+        svg.text(x + SIDE / 2, 269, title, 14.5, anchor='middle', fit=SIDE - 12)
+        for i, s in enumerate(lines):
+            svg.text(x + SIDE / 2, 296 + i * 20, s, 13.5, fill='soft', anchor='middle', fit=SIDE - 12)
 
-    def link(a, b, y, s, who):
-        svg.way([(a + 7, y), (b - 7, y)], who)
-        svg.text((a + b) / 2, y - 11, s, 13.5, fill='soft', anchor='middle', fit=b - a - 4)
+    def head(y, n, title, option):
+        svg.add(f'<circle cx="{L + 12}" cy="{y - 5.5}" r="12" stroke="{colors["soft"]}" stroke-width="1.4"/>')
+        svg.text(L + 12, y - .7, n, 13.5, 'bold', anchor='middle')
+        svg.text(L + 34, y, title, 16.5, 'bold', track=-.008)
+        svg.text(R, y - .5, option, 12, 'mono', 'soft', 'end')
 
-    for y, n, title, note, who, name, does in (
-            (0, '01', 'Codex thực hiện toàn bộ', 'Phát triển tính năng, sửa lỗi, kiểm thử', 'codex', 'Codex', 'Phân tích, lập trình và kiểm thử'),
-            (172, '02', 'Claude thực hiện toàn bộ', 'Nghiên cứu, soạn thảo, thiết kế giao diện', 'claude', 'Claude', 'Nghiên cứu, thiết kế, soạn thảo hoặc lập trình')):
-        card(y, 156, n, title, note)
-        t = y + 64
-        svg.node(x1, t, N, 'chatgpt', 'ChatGPT', 'Giao yêu cầu')
-        svg.node(x2, t, x3 + N - x2, who, name, does)
-        svg.node(x4, t, N, 'chatgpt', 'ChatGPT', 'Đánh giá')
-        link(x1 + N, x2, t + H / 2, 'yêu cầu', 'chatgpt')
-        link(x3 + N, x4, t + H / 2, 'kết quả', who)
+    def agent(x, x2, y, who, name, steps):
+        svg.add(f'<rect x="{x + .75}" y="{y + .75}" width="{x2 - x - 1.5}" height="60.5" rx="11" fill="{colors["t" + who]}" stroke="{colors[who]}" stroke-width="1.5"/>')
+        svg.icon(x + 16, y + 19.5, 23, who, who, 1.8)
+        svg.text(x + 52, y + 27, name, 16, 'bold')
+        svg.text(x + 52, y + 47, steps, 13.5, fill='soft', fit=x2 - x - 58)
 
-    y = 344
-    card(y, 296, '03', 'Claude lập kế hoạch, Codex thực hiện', 'Công việc cần nghiên cứu trước, một hoặc nhiều vòng')
-    t = y + 118
-    m, low, mid2, mid3, mid4 = t + H / 2, t + H, x2 + N / 2, x3 + N / 2, x4 + N / 2
-    svg.way([(mid2, t - 7), (mid2, t - 36), (mid4, t - 36), (mid4, t - 7)], 'claude', dash=True)
-    svg.label((mid2 + mid4) / 2, t - 36, 'Claude gửi kết luận')
-    svg.way([(mid3 + 0, low + 7), (mid3, low + 36), (mid2, low + 36), (mid2, low + 7)], 'codex', dash=True)
-    svg.label((mid2 + mid3) / 2, low + 36, 'trả kết quả cho Claude')
-    svg.node(x1, t, N, 'chatgpt', 'ChatGPT', 'Giao yêu cầu')
-    svg.node(x2, t, N, 'claude', 'Claude', 'Lập kế hoạch')
-    svg.node(x3, t, N, 'codex', 'Codex', 'Thực hiện')
-    svg.node(x4, t, N, 'chatgpt', 'ChatGPT', 'Đánh giá')
-    link(x1 + N, x2, m, 'yêu cầu', 'chatgpt')
-    link(x2 + N, x3, m, 'kế hoạch', 'claude')
-    link(x3 + N, x4, m, 'kết quả', 'codex')
-    b = y + 270
-    svg.way([(24, b), (52, b)], 'chatgpt')
-    svg.text(62, b + 5, 'Luồng chính', 13.5, fill='soft')
-    svg.way([(160, b), (188, b)], 'chatgpt', dash=True)
-    svg.text(198, b + 5, 'Khi Claude cần xem xét kết quả', 13.5, fill='soft')
-    svg.mark(W - 24 - 18 - 8 - FACES['text'].width('Mọi tin nhắn đi qua Vmax Nexus', 13.5), b - 9, 18)
-    svg.text(W - 24, b + 5, 'Mọi tin nhắn đi qua Vmax Nexus', 13.5, fill='soft', anchor='end')
-    svg.save('workflows.svg')
+    def note(x, y, s, anchor='middle'):
+        svg.text(x, y, s, 13.5, fill='soft', anchor=anchor)
+
+    side(0, 'Giao yêu cầu', ('mô tả công việc,', 'chọn quy trình'))
+    side(W - SIDE, 'Đánh giá', ('đối chiếu với', 'yêu cầu ban đầu'))
+    svg.add(f'<rect x="{X + .75}" y=".75" width="{W - 2 * X - 1.5}" height="{B - 1.5}" rx="14" stroke="{colors["edge"]}" stroke-width="1.5" stroke-dasharray="6 5"/>')
+    svg.mark(L, 15, 25)
+    w = svg.text(L + 34, 33, 'Vmax Nexus', 15, 'bold')
+    svg.text(L + 34 + w + 9, 33, 'trên máy tính của bạn', 14, fill='soft')
+    line = lambda y: svg.add(f'<path d="M{X + 1} {y + .5}H{W - X - 1}" stroke="{colors["edge"]}" stroke-opacity=".65"/>')
+
+    for y, n, title, who, who_name, steps in ((54, '1', 'Codex thực hiện toàn bộ', 'codex', 'Codex', 'Phân tích, lập trình, kiểm thử'),
+                                              (184, '2', 'Claude thực hiện toàn bộ', 'claude', 'Claude', 'Nghiên cứu, soạn thảo, thiết kế hoặc lập trình')):
+        line(y)
+        head(y + 32, n, title, '--to ' + who)
+        t = y + 50
+        agent(L, R, t, who, who_name, steps)
+        svg.way([(SIDE + 6, t + 31), (L - 6, t + 31)], 'chatgpt')
+        svg.way([(R + 6, t + 31), (W - SIDE - 6, t + 31)], who)
+        note((SIDE + X) / 2, t + 21, 'yêu cầu')
+        note((W - SIDE + W - X) / 2, t + 21, 'kết quả')
+
+    line(314)
+    head(346, '3', 'Claude lập kế hoạch, Codex thực hiện', '--to claude+codex')
+    t, mid = 392, (L + R) / 2
+    a, b = mid - 37, mid + 37
+    agent(L, a, t, 'claude', 'Claude', 'Lập kế hoạch')
+    agent(b, R, t, 'codex', 'Codex', 'Lập trình, kiểm thử')
+    svg.way([(SIDE + 6, t + 31), (L - 6, t + 31)], 'chatgpt')
+    note((SIDE + X) / 2, t + 21, 'yêu cầu')
+    svg.way([(a + 6, t + 31), (b - 6, t + 31)], 'claude')
+    note(mid, t + 21, 'kế hoạch')
+    svg.way([(R + 6, t + 31), (W - SIDE - 6, t + 31)], 'codex')
+    note((W - SIDE + W - X) / 2, t + 21, 'kết quả')
+    ca, cb = (L + a) / 2, (b + R) / 2
+    svg.way([(ca, t - 5), (ca, t - 23), (W - SIDE - 6, t - 23)], 'claude', dash=True)
+    note((W - SIDE + W - X) / 2, t - 33, 'kết luận')
+    svg.way([(cb, t + 67), (cb, t + 91), (ca, t + 91), (ca, t + 67)], 'codex', dash=True)
+    note(mid, t + 84, 'trả kết quả để Claude xem xét')
+
+    y, x = 545, 0
+    for who, dash, s in (('chatgpt', False, 'Luồng chính'), ('chatgpt', True, 'Khi Claude cần xem xét kết quả')):
+        svg.way([(x + 1, y), (x + 32, y)], who, dash=dash)
+        x += 42 + svg.text(x + 42, y + 5, s, 13.5, fill='soft') + 26
+    x = W
+    for who, s in (('codex', 'Codex'), ('claude', 'Claude'), ('chatgpt', 'ChatGPT')):
+        x -= svg.text(x, y + 5, s, 13.5, fill='soft', anchor='end') + 12
+        svg.add(f'<circle cx="{x + 1}" cy="{y}" r="4.5" fill="{colors[who]}"/>')
+        x -= 20
+    svg.text(x, y + 5, 'Màu đường nối theo bên gửi:', 13.5, fill='soft', anchor='end')
+    svg.save(name)
 
 
 def architecture():
@@ -271,9 +303,10 @@ if __name__ == '__main__':
     fonts = Path(sys.argv[1])
     FACES = {k: Face(fonts / f, w) for k, f, w in (('text', 'Geist.ttf', 420), ('bold', 'Geist.ttf', 600), ('heavy', 'Geist.ttf', 690),
                                                     ('light', 'Geist.ttf', 360), ('mono', 'JBM.ttf', 450))}
-    logo('logo-dark.svg', '#f5f8fd')
-    logo('logo-light.svg', '#0b1a30')
-    workflows()
+    logo('logo-dark.svg', DARK)
+    logo('logo-light.svg', LIGHT)
+    workflows('workflows-dark.svg', DARK)
+    workflows('workflows-light.svg', LIGHT)
     architecture()
     svg = Svg(1280, 640, 'Vmax Nexus')
     svg.add('<path d="M0 0H1280V640H0z" fill="#0b1629"/>')
