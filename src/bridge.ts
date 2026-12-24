@@ -14,34 +14,25 @@ import {
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser';
-import { z } from 'zod';
-import { cleanEnv, discover } from './adapters.ts';
-import { uuid } from './codex-server.ts';
-import { inside, localPath, same } from './policy.ts';
+import { isUuid, same, uuid } from './common.ts';
+import { discover, userEnv, type Delivery } from './provider.ts';
+
+// Windows with an older bridge must be reloaded once.
+const bridgeVersion = 7;
+type Open = { sessionId: string; cwd: string; status?: string; kind: string; name?: string; pid: number };
 
 // Replaced only by tests, which have no VS Code windows.
 export const registry = { read: () => running() };
 export const agents = () => registry.read();
-function running() {
+function running(): Open[] {
   const stdout = execFileSync(discover('claude').path, ['agents', '--json'], {
-    env: cleanEnv(),
+    env: userEnv(),
     encoding: 'utf8',
-    timeout: 7000,
+    timeout: 15000,
     windowsHide: true,
     stdio: 'pipe',
   });
-  return z
-    .array(
-      z.object({
-        sessionId: z.uuid(),
-        cwd: z.string(),
-        status: z.string().optional(),
-        kind: z.string(),
-        name: z.string().optional(),
-        pid: z.int(),
-      }),
-    )
-    .parse(JSON.parse(stdout));
+  return JSON.parse(stdout).filter((v: Open) => isUuid(v.sessionId));
 }
 function folder(path: string) {
   if (!existsSync(path)) mkdirSync(path, { recursive: true });
@@ -57,7 +48,7 @@ function regular(file: string) {
     !stat.isFile() ||
     stat.isSymbolicLink() ||
     stat.nlink !== 1 ||
-    stat.size > 200000 ||
+    stat.size > 2000000 ||
     !same(realpathSync(file), file)
   )
     throw Error('unsafe bridge file');
@@ -81,46 +72,15 @@ export function mailbox(home: string) {
   }
   return {
     root,
-    send(task: {
-      key: string;
-      nonce: string;
-      session: string;
-      cwd: string;
-      created: number;
-      expires: number;
-      text: string;
-      [k: string]: unknown;
-    }) {
+    send(task: Delivery & { text: string; model?: string; effort?: string }) {
       const id = uuid(task.key);
-      uuid(task.nonce);
-      uuid(task.session);
-      localPath(task.cwd);
-      if (same(root, task.cwd) || inside(task.cwd, root) || inside(root, task.cwd))
-        throw Error('bridge and project overlap');
-      if (
-        !Number.isSafeInteger(task.expires) ||
-        !Number.isSafeInteger(task.created) ||
-        task.created > Date.now() ||
-        task.expires <= Date.now() ||
-        task.expires - task.created > 60000 ||
-        !task.text.startsWith('[VMax ' + id + ']')
-      )
-        throw Error('stale or malformed task');
-      if (Buffer.byteLength(JSON.stringify(task)) >= 200000) throw Error('task too large for mailbox');
+      if (task.expires <= Date.now()) throw Error('message expired before it was sent');
       if (dirs.slice(1).some((d) => regular(path(d, id)))) throw Error('duplicate delivery');
       put(path('inbox', id), task);
     },
-    receipt(task: { key: string; nonce: string; session: string }, cwd: string) {
+    receipt(task: Delivery) {
       const r = read(path('out', task.key));
-      if (
-        r &&
-        (r.key !== task.key ||
-          r.nonce !== task.nonce ||
-          r.session !== task.session ||
-          !same(r.cwd, cwd) ||
-          !Number.isFinite(r.at))
-      )
-        throw Error('receipt identity mismatch');
+      if (r && r.state !== 'closed' && (r.key !== task.key || r.nonce !== task.nonce || r.session !== task.session)) throw Error('receipt identity mismatch');
       return r;
     },
     cancel(id: string) {
@@ -134,30 +94,16 @@ export function mailbox(home: string) {
       put(path('out', id), { key: id, state: 'closed', at: Date.now() });
       for (const d of ['claimed', 'inbox', 'cancel'] as const) remove(path(d, id));
     },
-    live(cwd: string | string[], now = Date.now()) {
-      const result = [];
-      for (const item of readdirSync(join(root, 'live'))) {
-        if (!/^[0-9a-f-]{36}\.json$/.test(item)) continue;
-        const id = item.slice(0, -5),
-          file = path('live', id),
-          v = read(file);
-        if (
-          !v ||
-          v.session !== id ||
-          ![4, 5, 6].includes(v.version) ||
-          !Number.isFinite(v.at) ||
-          v.at > now + 2000 ||
-          now - v.at > 12000
-        )
-          continue;
-        if ([cwd].flat().some((dir) => same(v.cwd, dir))) result.push(v);
-      }
-      return result;
+    live(now = Date.now()) {
+      return readdirSync(join(root, 'live'))
+        .filter((f) => f.endsWith('.json') && isUuid(f.slice(0, -5)))
+        .map((f) => read(path('live', f.slice(0, -5))))
+        .filter((v) => v && isUuid(v.session) && now - v.at < 12000);
     },
     prune() {
       for (const d of dirs)
         for (const item of readdirSync(folder(join(root, d)))) {
-          if (!/^[0-9a-f-]{36}\.json$/.test(item)) continue;
+          if (!isUuid(item.slice(0, -5))) continue;
           const file = path(d, item.slice(0, -5));
           if (!regular(file)) continue;
           if (d === 'inbox' && read(file)?.expires < Date.now()) {
@@ -169,29 +115,15 @@ export function mailbox(home: string) {
     },
   };
 }
-export function claudeRows(home: string, cwd: string | string[]) {
-  const open = agents(),
-    dirs = [cwd].flat();
-  return mailbox(home)
-    .live(dirs)
-    .filter(
-      (v) =>
-        open.filter((a) => a.sessionId === v.session).length === 1 &&
-        open.some((a) => a.sessionId === v.session && same(a.cwd, v.cwd) && a.kind === 'interactive'),
-    )
-    .map((v) => ({
-      provider: 'claude' as const,
-      session: v.session,
-      name: open.find((a) => a.sessionId === v.session)?.name,
-      cwd: dirs.find((dir) => same(v.cwd, dir))!,
-      updated: v.at,
-      model: v.model,
-      approval: v.mode,
-      bridge: v.version,
-      status: v.status,
-      turns: v.turns,
-      started: v.started,
-    }));
+// Claude sessions open in VS Code. Without a bridge entry the window has to be reloaded once.
+export function windows(home: string, open = agents()) {
+  const live = mailbox(home).live();
+  return open
+    .filter((a) => a.kind === 'interactive')
+    .flatMap((a) => {
+      const v = live.find((v) => v.session === a.sessionId && v.version >= bridgeVersion);
+      return v ? [{ agent: 'claude' as const, session: a.sessionId, name: a.name, cwd: a.cwd, updated: v.at, model: v.model, approval: v.mode, status: v.status, turns: v.turns, started: v.started }] : [];
+    });
 }
 export function bridgePaths(home: string) {
   const plugin = realpathSync(fileURLToPath(new URL('../bridge', import.meta.url)));

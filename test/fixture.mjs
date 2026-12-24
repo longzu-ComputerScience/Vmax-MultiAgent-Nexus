@@ -1,91 +1,64 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { temp } from './temp.mjs';
 import { randomUUID } from 'node:crypto';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { temp } from './temp.mjs';
 import { Store } from '../dist/store.js';
-import { verifyNative } from '../dist/checks.js';
 import { run } from '../dist/runner.js';
 import { tick } from '../dist/daemon.js';
 
-export const policy = {
-  native: true,
-  write: ['answer.txt', 'double.js'],
-  checks: { match: { argv: ['node', '-v'] } },
-};
-export const direct = {
-  objective: 'Replace answer.txt with exactly the text verified, without a newline.',
-  files: ['answer.txt'],
-  // The tests of the isolated mode. Direct work has its own file, checkout.test.mjs.
-  place: 'worktree',
-  acceptance: { commands: ['match'] },
-};
-export const research = { objective: 'What is in example.txt?', route: 'research' };
-export function fixture(root = temp('test'), granted = policy) {
-  const repo = join(root, 'repo'),
-    home = join(root, 'hub');
-  mkdirSync(repo, { recursive: true });
-  const git = (...args) =>
-    execFileSync(
-      'git',
-      [
-        '-c',
-        'core.hooksPath=NUL',
-        '-c',
-        'commit.gpgSign=false',
-        '-c',
-        'user.name=Fixture',
-        '-c',
-        'user.email=fixture@localhost',
-        ...args,
-      ],
-      { cwd: repo, encoding: 'utf8', stdio: 'pipe' },
-    ).trim();
-  git('init', '-q');
-  writeFileSync(join(repo, 'example.txt'), 'public reference text');
-  writeFileSync(join(repo, 'answer.txt'), 'baseline');
-  writeFileSync(join(repo, 'double.js'), 'x => x');
+export const ready = { state: 'READY', reason: 'simulated', at: 0 };
+export function repo(dir) {
+  mkdirSync(dir, { recursive: true });
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@localhost', '-c', 'core.autocrlf=false', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).trim();
+  git('init', '-q', '-b', 'main');
+  writeFileSync(join(dir, 'a.txt'), 'base');
   git('add', '.');
-  git('commit', '-qm', 'fixture');
-  writeFileSync(join(repo, 'example.txt'), 'dirty operator text');
-  for (const [key, value] of Object.entries({ policy, direct, research }))
-    writeFileSync(join(root, key + '.json'), JSON.stringify(value));
-  const s = new Store(home);
-  s.register('scratch', repo, granted);
-  const submit = (b = direct, key = randomUUID()) => s.submit('scratch', key, b).id;
-  return { root, repo, home, s, git, submit };
+  git('commit', '-qm', 'base');
+  return git;
 }
-
-export const claim = (content = 'verified') => ({ content, status: 'done', report: 'completed' });
-export function fake(fn) {
-  return async (r, audit, dispatch, record) => {
-    audit({ state: 'READY', reason: 'simulation', at: Date.now() });
-    dispatch();
-    const { content, ...out } = await fn(r.step.role, r.prompt, r.signal, r);
-    if (content !== undefined) writeFileSync(join(r.tree, 'answer.txt'), content);
-    const usage = { input_tokens: 14, cached_input_tokens: 3, output_tokens: 5 };
-    const total = { ...usage };
-    if (r.parent) for (const k of Object.keys(total)) total[k] += r.parent.usage[k];
-    const result = {
-      session: r.mode === 'resume' ? r.parent.id : randomUUID(),
-      usage,
-      total,
-      report: out.raw ?? out.report + '\nVMAX: ' + out.status,
-      items: {},
-    };
-    record(result);
-    return result;
+export function fixture() {
+  const root = realpathSync.native(temp('hub')),
+    path = join(root, 'repo'),
+    git = repo(path),
+    s = new Store(join(root, 'home'));
+  const project = s.locate(path).id;
+  const send = (text, to = 'codex', more = {}, sessions = {}, key = randomUUID()) =>
+    s.send(project, { text, to, codex: {}, claude: {}, budget: {}, ...more }, sessions, key).id;
+  return { root, path, git, s, project, send };
+}
+// Providers for the runner without a process. `answers` are what the agents say, in order.
+export function ports(answers = [], more = {}) {
+  const calls = [];
+  const say = async (r, agent, session, own) => {
+    calls.push({ agent, session: session.id, cwd: session.cwd, text: r.text, model: r.model, effort: r.effort, own });
+    const next = answers.shift();
+    const v = typeof next === 'function' ? await next(r, session) : next;
+    if (v === undefined) throw Error('unexpected turn of ' + agent);
+    return typeof v === 'string' ? { report: v, usage: { input_tokens: 10, cached_input_tokens: 4, output_tokens: 3 } } : v;
+  };
+  return {
+    calls,
+    gate: async () => ready,
+    attach: async (_home, agent, session, start) => {
+      const at = session ?? { id: randomUUID(), cwd: start.cwd, background: true },
+        own = !session || !!session.background;
+      return { session: at, own, run: (r) => say(r, agent, at, own), close() {} };
+    },
+    recover: async () => 'lost',
+    settle: async () => ({ ended: true, reason: 'stopped' }),
+    create: async (_s, _p, _agent, _c, cwd) => ({ id: randomUUID(), cwd }),
+    opened: async () => undefined,
+    ...more,
   };
 }
-export function check(...args) {
-  return verifyNative(...args, async (tree) => ({
-    exit: readFileSync(join(tree, 'answer.txt'), 'utf8') === 'verified' ? 0 : 1,
-    stdout: '',
-    stderr: 'expected verified',
-  }));
+// One pass of the daemon with the runners in this process.
+export async function drive(s, p, now) {
+  const jobs = [];
+  tick(s, (id, owner) => jobs.push(run(s, id, owner, p)), now);
+  await Promise.all(jobs);
 }
-export async function drive(s, fn, invoke = fake(fn), verify = check) {
-  const calls = [];
-  tick(s, (id, owner) => calls.push(run(s, id, owner, invoke, verify)));
-  await Promise.all(calls);
-}
+export const until = async (fn, ms = 8000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 20))) if (await fn()) return;
+  throw Error('timeout');
+};

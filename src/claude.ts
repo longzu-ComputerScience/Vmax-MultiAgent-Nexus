@@ -1,391 +1,252 @@
-import { execFileSync } from 'node:child_process';
-import { z } from 'zod';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { execFile, spawn } from 'node:child_process';
+import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { shellHook } from './claude-shell.ts';
-import { models } from './contracts.ts';
-import {
-  cleanEnv,
-  discover,
-  scratch,
-  stream,
-  usageSchema,
-  type Request,
-  type Snapshot,
-  type Turn,
-  type Usage,
-} from './adapters.ts';
-import { redact, type Step } from './policy.ts';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { isUuid, redact, type Session } from './common.ts';
+import { agents, mailbox, windows } from './bridge.ts';
+import type { Attached } from './codex.ts';
+import { allowance, discover, killTree, userEnv, type Delivery, type Request, type Snapshot, type Turn, type Usage, type Wait } from './provider.ts';
 
-const auth = z.object({
-  loggedIn: z.literal(true),
-  authMethod: z.literal('claude.ai'),
-  apiProvider: z.literal('firstParty'),
-  subscriptionType: z.enum(['pro', 'max', 'team', 'enterprise']),
-});
-const init = z.object({
-  type: z.literal('system'),
-  subtype: z.literal('init'),
-  apiKeySource: z.literal('none'),
-  session_id: z.uuid(),
-  model: z.enum(models.claude),
-  mcp_servers: z.array(z.unknown()).length(0),
-  tools: z.array(z.string()),
-});
-const window = z.object({
-  kind: z.string().min(1),
-  group: z.enum(['session', 'weekly']),
-  percent: z.number().min(0).max(100),
-  resets_at: z.iso.datetime({ offset: true }).nullable(),
-  is_active: z.boolean(),
-});
-const limits = z.object({
-  rate_limits: z.object({
-    limits: z.array(window).min(2),
-    extra_usage: z.object({ is_enabled: z.literal(false) }),
-  }),
-});
-const result = z.object({
-  type: z.literal('result'),
-  subtype: z.literal('success'),
-  is_error: z.literal(false),
-  session_id: z.uuid(),
-  duration_api_ms: z.literal(0),
-  usage: z.object({
-    input_tokens: z.literal(0),
-    output_tokens: z.literal(0),
-    cache_read_input_tokens: z.literal(0),
-    cache_creation_input_tokens: z.literal(0),
-  }),
-});
-export function decideClaude(
-  login: unknown,
-  start: unknown,
-  report: unknown,
-  end: unknown,
-  error: string,
-  cap: number,
-): Snapshot {
-  const at = Date.now();
-  const blocked: Snapshot = {
-    state: 'BLOCKED',
-    at,
-    reason: 'Claude subscription, usage credits, quota or stream unverifiable',
+const stdio = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
+const user = (text: string) => ({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: '' });
+type Lines = { cwd: string; args: string[]; first: object; signal?: AbortSignal; spawned?: (pid?: number) => void };
+// One Claude process: a line in, events out, until it reports a result.
+async function talk({ cwd, args, first, signal, spawned }: Lines, on: (e: any, send: (data: object) => void) => void) {
+  signal?.throwIfAborted();
+  const child = spawn(discover('claude').path, [...stdio, ...args], { cwd, env: userEnv(), windowsHide: true, stdio: 'pipe' });
+  spawned?.(child.pid);
+  let failure = '',
+    errors = '';
+  const stop = () => {
+    failure ||= 'stopped';
+    killTree(child);
   };
-  const a = auth.safeParse(login),
-    i = init.safeParse(start),
-    r = limits.safeParse(report),
-    e = result.safeParse(end);
-  if (login && !a.success) return { ...blocked, reason: 'Claude is not signed in with a claude.ai subscription' };
-  if ((report as any)?.rate_limits?.extra_usage?.is_enabled === true)
-    return { ...blocked, reason: 'Claude usage credits are on. Turn them off to stay on the subscription' };
-  if (start && (start as any).apiKeySource !== 'none')
-    return { ...blocked, reason: 'Claude would use an API key' };
-  blocked.unread = true;
-  if (
-    error ||
-    !a.success ||
-    !i.success ||
-    !r.success ||
-    !e.success ||
-    i.data.session_id !== e.data.session_id ||
-    !(cap > 0 && cap <= 100)
-  )
-    return blocked;
-  const rows = r.data.rate_limits.limits;
-  if (
-    new Set(rows.map((w) => w.kind)).size !== rows.length ||
-    !rows.some((w) => w.kind === 'session' && w.group === 'session') ||
-    !rows.some((w) => w.kind === 'weekly_all' && w.group === 'weekly')
-  )
-    return blocked;
-  const windows = [];
-  for (const row of rows) {
-    const reset = row.resets_at === null ? 0 : Date.parse(row.resets_at);
-    if (
-      row.resets_at === null
-        ? row.percent !== 0 || row.is_active
-        : !Number.isFinite(reset) || reset <= at || reset - at > (row.group === 'session' ? 6 : 169) * 3600000
-    )
-      return blocked;
-    windows.push({ kind: row.kind, percent: row.percent, reset });
-  }
-  const high = windows.filter((w) => w.percent >= cap);
-  const stats = {
-    at,
-    plan: a.data.subscriptionType,
-    windows,
-    fiveHour: windows.find((w) => w.kind === 'session')!.percent,
-    weekly: windows.find((w) => w.kind === 'weekly_all')!.percent,
-  };
-  return high.length
-    ? {
-        ...stats,
-        state: 'WAITING_QUOTA',
-        reason: 'Claude usage threshold reached',
-        reset: Math.max(...high.map((w) => w.reset)),
-      }
-    : {
-        ...stats,
-        state: 'READY',
-        reason: 'claude.ai subscription, credits disabled, /usage zero API time and tokens',
-      };
-}
-// Project instructions and skills load as in a direct session. Project settings can define
-// hooks, environment, credentials helpers or Bash rules, so a repository that has them runs
-// without the project source. User settings would also start hooks of synced plugins.
-export function sources(tree: string) {
-  return ['settings.json', 'settings.local.json'].some((f) => existsSync(join(tree, '.claude', f)))
-    ? ''
-    : 'project';
-}
-// A permission rule path: ~/ for the home folder, // for an absolute path.
-function rule(dir: string) {
-  const rel = relative(homedir(), dir);
-  if (rel && !rel.startsWith('..') && !/^[a-z]:/i.test(rel)) return '~/' + rel.replaceAll('\\', '/');
-  return '//' + dir.replace(/^([a-z]):/i, (_, d: string) => d.toLowerCase()).replaceAll('\\', '/').replace(/^\/+/, '');
-}
-// The user's own skills, without the rest of the user settings (which can start plugin hooks or set
-// another billing path). Each root is wrapped in a Hub plugin that holds nothing but a link to it.
-export function skillPlugins(base = join(homedir(), '.vmax-hub', 'plugins')) {
-  const dirs: string[] = [];
-  for (const [name, root] of [
-    ['vmax-user-skills', join(homedir(), '.claude', 'skills')],
-    ['vmax-agents-skills', join(homedir(), '.agents', 'skills')],
-  ]) {
+  signal?.addEventListener('abort', stop, { once: true });
+  child.stdin.on('error', () => {});
+  child.stderr.on('data', (d) => (errors = (errors + d).slice(-400)));
+  const send = (data: object) => void child.stdin.write(JSON.stringify(data) + '\n');
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    let e;
     try {
-      if (!existsSync(root)) continue;
-      const dir = join(base, name),
-        link = join(dir, 'skills'),
-        manifest = join(dir, '.claude-plugin', 'plugin.json'),
-        body = JSON.stringify({ name, version: '1.0.0', description: 'User skills for VMax Hub runs' });
-      if (!existsSync(link)) {
-        mkdirSync(dirname(manifest), { recursive: true });
-        writeFileSync(manifest, body);
-        symlinkSync(root, link, 'junction');
-      }
-      // Anything else in the plugin could add hooks, commands or servers, so it is not used.
-      if (
-        readdirSync(dir).sort().join() !== '.claude-plugin,skills' ||
-        readdirSync(dirname(manifest)).join() !== 'plugin.json' ||
-        readFileSync(manifest, 'utf8') !== body ||
-        realpathSync(link) !== realpathSync(root)
-      )
-        continue;
-      dirs.push(dir);
+      e = JSON.parse(line);
     } catch {
-      // Without the link Claude still works, only without these skills.
+      return;
     }
-  }
-  return dirs;
+    try {
+      on(e, send);
+    } catch (error) {
+      failure ||= error instanceof Error ? error.message : 'unexpected Claude event';
+      killTree(child);
+    }
+    if (e.type === 'result') child.stdin.end();
+  });
+  send(first);
+  const code = await new Promise<number | null>((done) => {
+    child.once('error', () => done(null));
+    child.once('close', done);
+  });
+  signal?.removeEventListener('abort', stop);
+  return failure || (code ? 'Claude exit ' + code + (errors.trim() ? ': ' + errors.trim() : '') : '');
 }
-// Headless Claude lists the user's skills but not their CLAUDE.md, which says when to use this one.
-// In 115 such sessions it was never used. Panels and Codex read the user's rule themselves.
-export const workflowHint = () =>
-  existsSync(join(homedir(), '.claude', 'skills', 'vmax-workflow', 'SKILL.md')) ||
-  existsSync(join(homedir(), '.agents', 'skills', 'vmax-workflow', 'SKILL.md'))
-    ? "For substantial work apply the vmax-workflow skill, the user's own way of working. Simple tasks do not need it."
-    : '';
-export function profile(step: Step, web: boolean, tree: string, tools: string[] = []) {
-  if (!models.claude.includes(step.model)) throw Error('unsupported subscription model');
-  const env = { ...cleanEnv(tools), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
-  const writes = step.role === 'implement';
-  // The shell runs in the Codex OS sandbox. Without that binary Claude works without a shell.
-  let sandbox = '';
-  try {
-    sandbox = discover('codex').path;
-  } catch {}
-  const config = [
-    '--setting-sources',
-    sources(tree),
-    '--strict-mcp-config',
-    ...skillPlugins().flatMap((dir) => ['--plugin-dir', dir]),
-    '--settings',
-    JSON.stringify(sandbox ? { hooks: shellHook(sandbox, tree, !writes, tools) } : {}),
-  ];
-  const local = ['Read', 'Glob', 'Grep', ...(writes ? ['Edit', 'Write'] : [])];
-  const online = web ? ['WebSearch', 'WebFetch'] : [];
-  const all = [...local, ...(sandbox ? ['Bash'] : []), 'Skill', ...online];
-  const args = [
-    '-p',
-    '--output-format',
-    'stream-json',
-    '--verbose',
-    '--permission-prompts',
-    'none',
-    ...config,
-    '--model',
-    step.model,
-    '--effort',
-    step.effort,
-    '--tools',
-    all.join(','),
-    '--allowedTools',
-    [
-      ...local.map((t) => t + '(./**)'),
-      ...(writes ? ['Read', 'Edit', 'Write'] : ['Read']).map((t) => t + '(' + rule(scratch(tree)) + '/**)'),
-      'Read(~/.agents/skills/**)',
-      'Read(~/.claude/skills/**)',
-      'Skill',
-      ...online,
-    ].join(','),
-  ];
-  return { env, config, args, tools: all };
+export function quota(login: any, report: any, limit = 100): Snapshot {
+  const at = Date.now();
+  if (login && (login.loggedIn !== true || login.authMethod !== 'claude.ai' || login.apiProvider !== 'firstParty'))
+    return { state: 'BLOCKED', at, reason: 'Claude is not signed in with a claude.ai subscription' };
+  const r = report?.rate_limits;
+  if (r?.extra_usage?.is_enabled === true)
+    return { state: 'BLOCKED', at, reason: 'Claude usage credits are on. Turn them off to stay on the subscription' };
+  if (!login || !Array.isArray(r?.limits) || r.extra_usage?.is_enabled !== false)
+    return { state: 'BLOCKED', at, unread: true, reason: 'Claude subscription or quota not readable' };
+  const windows = r.limits
+    .filter((w: any) => Number.isFinite(w.percent))
+    .map((w: any) => ({ kind: w.kind, percent: w.percent, reset: w.resets_at ? Date.parse(w.resets_at) : 0 }));
+  return allowance(windows, limit, false, login.subscriptionType);
 }
-function checkInit(e: unknown, tools: string[]) {
-  const parsed = init.parse(e);
-  if (parsed.tools.some((t) => !tools.includes(t))) throw Error('unexpected Claude tool');
-  return parsed.session_id;
-}
-export function isUiEvent(e: { type?: string; subtype?: string; error?: unknown; is_error?: boolean }) {
-  return e.type === 'system' && e.subtype === 'ui_invalidate' && !e.error && !e.is_error;
-}
-export async function preflightClaude(
-  bin: { path: string; version: string },
-  tree: string,
-  step: Step,
-  web: boolean,
-  cap: number,
-  signal: AbortSignal,
-  tools: string[] = [],
-) {
-  const p = profile(step, web, tree, tools);
-  const login = auth.parse(
-    JSON.parse(
-      execFileSync(bin.path, [...p.config, 'auth', 'status', '--json'], {
-        env: p.env,
-        cwd: tree,
-        windowsHide: true,
-        stdio: 'pipe',
-        encoding: 'utf8',
-        timeout: 10000,
-      }),
+// The sign-in with the user's own settings, and the built-in /usage command. No inference, and none
+// of the user's hooks or servers is started for it.
+export async function account(limit: number, signal?: AbortSignal) {
+  let report: unknown, key: unknown;
+  const [{ stdout }] = await Promise.all([
+    promisify(execFile)(discover('claude').path, ['auth', 'status', '--json'], { env: userEnv(), cwd: homedir(), windowsHide: true, encoding: 'utf8', timeout: 20000 }),
+    talk(
+      {
+        cwd: homedir(),
+        args: ['--setting-sources', '', '--strict-mcp-config', '--tools', '', '--no-session-persistence'],
+        first: user('/usage'),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(40000)]) : AbortSignal.timeout(40000),
+      },
+      (e) => {
+        if (e.type === 'system' && e.subtype === 'init') key = e.apiKeySource;
+        if (e.usage_report) report = e.usage_report;
+      },
     ),
-  );
-  const args = [...p.args, '--input-format', 'stream-json', '--no-session-persistence'];
-  let start: unknown, report: unknown, end: unknown;
-  const input =
-    JSON.stringify({
-      type: 'user',
-      message: { role: 'user', content: '/usage' },
-      parent_tool_use_id: null,
-      session_id: '',
-    }) + '\n';
-  const error = await stream(
-    bin.path,
-    args,
-    p.env,
-    tree,
-    input,
-    signal,
-    30000,
-    (e) => {
-      if (end || e.is_error || e.error) throw Error();
-      if (isUiEvent(e)) return;
-      if (e.type === 'system' && e.subtype === 'init' && !start) {
-        checkInit(e, p.tools);
-        start = e;
-      } else if (start && !report && e.type === 'assistant' && e.usage_report) report = e.usage_report;
-      else if (report && e.type === 'result') end = e;
-      else throw Error();
-    },
-    true,
-  );
-  return { ...decideClaude(login, start, report, end, error, cap), version: bin.version };
+  ]);
+  return key === 'none' ? quota(JSON.parse(stdout), report, limit) : quota(null, null, limit);
 }
-export function checkRate(info: any) {
-  if (
-    !['allowed', 'allowed_warning'].includes(info?.status) ||
-    info.isUsingOverage !== false ||
-    info.overageStatus !== 'rejected' ||
-    (info.overageEnabled !== undefined && info.overageEnabled !== false)
-  )
-    throw Error('unknown or unsafe overage');
+function usageOf(u: any): Usage | null {
+  if (!u || !Number.isFinite(u.input_tokens) || !Number.isFinite(u.output_tokens)) return null;
+  const read = u.cache_read_input_tokens ?? 0,
+    write = u.cache_creation_input_tokens ?? 0;
+  return {
+    input_tokens: u.input_tokens + read + write,
+    cached_input_tokens: read,
+    cache_write_input_tokens: write,
+    output_tokens: u.output_tokens,
+    ...(u.output_tokens_details?.thinking_tokens !== undefined ? { reasoning_output_tokens: u.output_tokens_details.thinking_tokens } : {}),
+  };
 }
-export function claudeUsage(u: any): Usage | null {
-  const c = z.int().nonnegative();
-  const v = z
-    .object({
-      input_tokens: c,
-      output_tokens: c,
-      cache_read_input_tokens: c,
-      cache_creation_input_tokens: c,
-      output_tokens_details: z.object({ thinking_tokens: c }).optional(),
-    })
-    .safeParse(u);
-  if (!v.success) return null;
-  const data = v.data;
-  return (
-    usageSchema.safeParse({
-      input_tokens: data.input_tokens + data.cache_read_input_tokens + data.cache_creation_input_tokens,
-      cached_input_tokens: data.cache_read_input_tokens,
-      cache_write_input_tokens: data.cache_creation_input_tokens,
-      output_tokens: data.output_tokens,
-      reasoning_output_tokens: data.output_tokens_details?.thinking_tokens,
-    }).data ?? null
-  );
+
+// Claude keeps the sessions of a folder under a name made from its path. Only file names and the
+// folder noted in the first lines are read, never the conversation.
+const projects = () => join(homedir(), '.claude', 'projects');
+const store = (cwd: string) => join(projects(), cwd.replace(/[^a-z0-9]/gi, '-'));
+const kept = (d: Delivery) => existsSync(join(store(d.cwd), d.session + '.jsonl'));
+export function closed(cwd: string, limit = 5) {
+  const dir = store(cwd);
+  return (existsSync(dir) ? readdirSync(dir) : [])
+    .filter((f) => f.endsWith('.jsonl') && isUuid(f.slice(0, -6)))
+    .map((f) => ({ agent: 'claude' as const, session: f.slice(0, -6), cwd, updated: Math.round(statSync(join(dir, f)).mtimeMs) }))
+    .sort((a, b) => b.updated - a.updated)
+    .slice(0, limit);
 }
-export async function inferenceClaude(bin: string, r: Request): Promise<Turn> {
-  const p = profile(r.step, r.web, r.tree, r.tools);
-  const args = [...p.args];
-  if (r.parent) args.push('--resume', r.parent.id);
-  if (r.step.role === 'review') args.push('--no-session-persistence');
-  let session: string | undefined,
-    report = '',
-    ended = false,
-    rate = false;
-  const items: Record<string, number> = Object.create(null);
-  const result: Turn = { usage: null, total: null, report, items };
-  const previews = scratch(r.tree);
-  mkdirSync(previews, { recursive: true });
-  const error = await stream(bin, args, p.env, r.tree, r.prompt, r.signal, r.deadline - Date.now(), (e) => {
-    if (ended || e.type === 'error' || (e.error && e.type !== 'result')) throw Error();
-    if (e.type === 'system' && e.subtype === 'init') {
-      if (session) throw Error();
-      session = checkInit(e, p.tools);
-      if (r.parent && r.parent.id !== session) throw Error();
-    } else if (e.type === 'rate_limit_event') {
-      checkRate(e.rate_limit_info);
-      rate = true;
-    } else if (e.type === 'assistant') {
-      if (!session || e.error) throw Error();
-      for (const block of e.message.content)
-        if (block.type === 'tool_use') {
-          if (!p.tools.includes(block.name)) throw Error();
-          items[block.name] = (items[block.name] ?? 0) + 1;
-        }
-    } else if (e.type === 'result') {
-      result.usage = claudeUsage(e.usage);
-      if (!result.usage?.output_tokens && !result.usage?.input_tokens) result.usage = null;
-      if (
-        !session ||
-        e.session_id !== session ||
-        e.error ||
-        e.subtype !== 'success' ||
-        e.is_error !== false ||
-        e.usage?.fallback_credit != null
-      )
-        throw Error();
-      report = redact(z.string().parse(e.result));
-      ended = true;
+export function folderOf(session: string) {
+  for (const dir of existsSync(projects()) ? readdirSync(projects()) : []) {
+    const file = join(projects(), dir, session + '.jsonl');
+    if (!existsSync(file)) continue;
+    const head = Buffer.alloc(64000),
+      fd = openSync(file, 'r');
+    try {
+      readSync(fd, head);
+    } finally {
+      closeSync(fd);
     }
-  }, false, r.spawned).finally(() => rmSync(previews, { recursive: true, force: true }));
-  // Claude print results are per invocation. Maintain a separate session sum.
-  if (result.usage) {
-    const total = { ...result.usage };
-    if (r.parent)
-      for (const k of Object.keys(total) as (keyof Usage)[]) {
-        const prev = r.parent.usage[k];
-        if (prev === undefined) delete total[k];
-        else total[k] = prev + total[k]!;
-      }
-    result.total = total;
+    const cwd = /"cwd":("(?:[^"\\]|\\.)*")/.exec(head.toString())?.[1];
+    if (cwd) return JSON.parse(cwd) as string;
   }
-  const failure =
-    error ||
-    (!ended || !rate || !report || !result.usage
-      ? 'incomplete Claude turn or missing rate event'
-      : undefined);
-  return { ...result, report, session, failure };
 }
+
+export async function attach(home: string, session: Session | undefined, cwd: string): Promise<Attached | Wait> {
+  const open = session && agents().find((a) => a.sessionId === session.id && a.kind === 'interactive');
+  if (session && open) {
+    const row = windows(home).find((v) => v.session === session.id);
+    if (!row) return { wait: 'the Claude window of this session has no Hub bridge yet. Reload that VS Code window once, the session stays' };
+    if (row.status !== 'idle') return { wait: 'the Claude session is busy' };
+    return { session: { ...session, background: undefined }, own: false, run: (r) => runWindow(r), close() {} };
+  }
+  return { session: session ?? { id: randomUUID(), cwd, background: true }, own: true, run: runOwn, close() {} };
+}
+// Without a window: Claude's own print mode with the user's settings, servers, skills and permission
+// mode. What that mode would ask is asked.
+async function runOwn(r: Request): Promise<Turn> {
+  const d = r.delivery;
+  const turn: Turn = { report: '', usage: null, effort: r.effort };
+  let ended = false,
+    count = 0;
+  const failure = await talk(
+    {
+      cwd: d.cwd,
+      args: [
+        ...(kept(d) ? ['--resume', d.session] : ['--session-id', d.session]),
+        ...(r.model ? ['--model', r.model] : []),
+        ...(r.effort ? ['--effort', r.effort] : []),
+        '--permission-prompt-tool',
+        'stdio',
+      ],
+      first: user(r.text),
+      signal: r.signal,
+      spawned: r.spawned,
+    },
+    (e, send) => {
+      if (e.type === 'system' && e.subtype === 'init') {
+        // Before the first request to the model.
+        if (e.apiKeySource !== 'none') throw Error('Claude would use an API key. Nothing was sent');
+        turn.model = e.model;
+      } else if (e.type === 'rate_limit_event' && e.rate_limit_info?.isUsingOverage === true) throw Error('Claude started to use paid credits, stopped');
+      else if (e.type === 'assistant' && e.message.content.some((b: any) => b.type === 'tool_use')) r.progress('working', ++count);
+      else if (e.type === 'control_request') {
+        const respond = (data: object) => send({ type: 'control_response', response: { request_id: e.request_id, ...data } });
+        if (e.request?.subtype !== 'can_use_tool') return respond({ subtype: 'error', error: 'not supported by this client' });
+        void permit(r, e.request).then(
+          (response) => respond({ subtype: 'success', response }),
+          () => {},
+        );
+      } else if (e.type === 'result') {
+        ended = true;
+        turn.usage = usageOf(e.usage);
+        turn.denied = e.permission_denials?.map((v: any) => v.tool_name + ' ' + JSON.stringify(v.tool_input).slice(0, 200));
+        turn.report = redact(e.result ?? '');
+        if (e.is_error || e.subtype !== 'success') turn.failure = 'Claude: ' + (turn.report || e.subtype).slice(0, 400);
+      }
+    },
+  );
+  if (r.signal.aborted) throw Error('stopped');
+  return { ...turn, failure: turn.failure || (ended ? undefined : failure || 'Claude ended without a result'), unsent: !ended && !kept(d) };
+}
+async function permit(r: Request, q: any) {
+  const input = q.input ?? {};
+  if (q.tool_name === 'AskUserQuestion') {
+    const list = input.questions ?? [];
+    const { text = '' } = await r.ask({ question: true, what: list.map((v: any) => v.question).join('\n'), detail: list });
+    return { behavior: 'allow', updatedInput: { ...input, answers: Object.fromEntries(list.map((v: any) => [v.question, text])) } };
+  }
+  const { allow, session, text } = await r.ask({
+    what: q.tool_name + ' ' + String(input.command ?? input.file_path ?? input.url ?? q.description ?? '').slice(0, 500),
+    detail: { reason: q.decision_reason, input: JSON.stringify(input).slice(0, 2000) },
+  });
+  return allow
+    ? { behavior: 'allow', updatedInput: input, ...(session && q.permission_suggestions ? { updatedPermissions: q.permission_suggestions } : {}) }
+    : { behavior: 'deny', message: text || 'The user declined this' };
+}
+async function runWindow(r: Request) {
+  const d = r.delivery,
+    box = mailbox(r.home);
+  box.prune();
+  box.send({ ...d, text: '[VMax ' + d.key + ']\n' + r.text, model: r.model, effort: r.effort });
+  return watch(r);
+}
+async function watch(r: Request): Promise<Turn | Wait> {
+  const d = r.delivery,
+    box = mailbox(r.home);
+  for (; ; await delay(950)) {
+    if (r.signal.aborted) throw Error('stopped');
+    const receipt = box.receipt(d);
+    if (receipt?.state === 'started')
+      r.progress(box.live().find((v) => v.session === d.session)?.status === 'waiting' ? 'waiting for the user in the Claude panel' : 'working', receipt.steps ?? 0);
+    if (receipt?.state === 'done')
+      return {
+        report: redact(receipt.answer ?? ''),
+        usage: usageOf(receipt.usage),
+        model: receipt.model,
+        effort: r.effort,
+        failure: receipt.reason === 'answer' ? undefined : 'Claude turn ' + receipt.reason,
+      };
+    // Refused means the window stopped before any request to the model, so trying again is safe.
+    if (receipt?.state === 'refused') return { wait: 'Claude panel: ' + receipt.reason };
+    if (receipt?.state !== 'started' && Date.now() >= d.expires) {
+      box.cancel(d.key);
+      if (!receipt) return { wait: 'the open Claude session did not take the message' };
+      throw Error('the Claude session claimed the message but did not start it');
+    }
+  }
+}
+export async function recover(r: Request): Promise<Turn | Wait | 'lost' | 'unsent'> {
+  if (!r.delivery.own) return watch(r);
+  return kept(r.delivery) ? 'lost' : 'unsent';
+}
+export function settle(home: string, d: Delivery) {
+  if (d.own) return { ended: true, unstarted: !kept(d), reason: 'stopped' };
+  const box = mailbox(home),
+    receipt = box.receipt(d);
+  if (receipt && !['claimed', 'started'].includes(receipt.state))
+    return { ended: true, unstarted: receipt.state === 'refused', reason: 'stopped', usage: usageOf(receipt.usage) };
+  box.cancel(d.key);
+  const open = agents().some((a) => a.sessionId === d.session);
+  return open && (receipt || Date.now() < d.expires + 3000)
+    ? { ended: false, reason: 'Claude is still working. Stop requested, or press Stop in the panel' }
+    : { ended: true, unstarted: !receipt, reason: 'stopped' };
+}
+export const finish = (home: string, d: Delivery) => mailbox(home).finish(d.key);

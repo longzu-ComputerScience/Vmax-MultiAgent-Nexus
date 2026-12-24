@@ -1,5 +1,7 @@
 # Benchmark VMax Hub
 
+> Benchmark này đo Hub 0.4 và chỉ chạy với mã tới 0.7 (commit `f4b1c36`). Bản 0.8 không chạy lại, số liệu cũ không đại diện cho 0.8.
+
 So sánh làm việc trực tiếp với một coding agent và làm việc qua Hub, trên cùng đề bài, cùng mã khởi đầu, cùng model và effort. Giao thức này được commit trước khi chạy đề chính thức. Mọi thay đổi sau đó ghi ở mục cuối.
 
 ## Câu hỏi

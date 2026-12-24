@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-24",
+  "hub": "0.8.0",
+  "base": "f4b1c36",
+  "claude": "2.1.357",
+  "codex": "codex-cli 0.180.0-alpha.5.1",
+  "note": "Live runs on fixture repositories with the user's own native settings. Claude was in its default permission mode, Codex in a folder the user already trusts unless noted. No permission was granted or raised, no approval request was approved. Tokens are raw provider counts: input includes cached input.",
+  "tests": { "passed": 46, "failed": 0, "inference": false },
+  "workflows": [
+    { "name": "Codex all", "goal": "0d69e490e30e42be", "turns": 1, "seconds": 50, "sessions": { "codex": "01a2a650-d3d4-7621-97e6-302393fbb8fd" }, "codex": { "input": 100846, "cached": 93144, "output": 897 }, "shows": "wrote in the repository and in the workspace outside the Git root, tests passed" },
+    { "name": "Claude all, research only", "goal": "73452140d86249a5", "turns": 1, "seconds": 50, "sessions": { "claude": "bf6ed914-a7eb-45b6-baa3-af8a910416aa" }, "claude": { "input": 188571, "cached": 155347, "output": 1150 } },
+    { "name": "Claude plans, Codex executes", "goal": "ad3fc0e553554630", "turns": "1+1", "seconds": 95, "sessions": { "claude": "1c6e7548-2b92-48cc-9b45-783e9f92c90c", "codex": "01a2a651-cc0b-7360-8c88-24964c39732d" }, "claude": { "input": 188747, "cached": 155040, "output": 1259 }, "codex": { "input": 71744, "cached": 66338, "output": 970 } },
+    { "name": "Several rounds, Claude decides", "goal": "fa6b92fda0514b95", "turns": "3+2", "sessions": { "claude": "77358b93-c642-4747-916d-506a22456057", "codex": "01a2a651-c0e3-7b11-8072-dad186facb46" }, "claude": { "input": 193473, "cached": 157364, "output": 1639 }, "codex": { "input": 77441, "cached": 70834, "output": 1018 } },
+    { "name": "Codex asks Claude, then goes on, result back to Claude", "goal": "98abc65aa2904d47", "turns": "3+2", "sessions": { "claude": "ed074dc8-8ca7-4a66-87c6-b5296208f51a", "codex": "01a2a662-39bc-7470-a680-4e6a2342b0ad" }, "claude": { "input": 361696, "cached": 319711, "output": 3466 }, "codex": { "input": 83538, "cached": 76284, "output": 903 } },
+    { "name": "Claude answer without a closing line", "goal": "11895769c1ca4f6d", "turns": 1, "state": "NEEDS_INPUT", "shows": "raw answer kept, no second call", "sessions": { "claude": "8710d325-cef4-4aaf-a1e9-a554550461c6" } }
+  ],
+  "parity": [
+    { "agent": "codex", "goal": "4902edb668b74273", "shows": "background http.server started, requested, stopped; web search; 16 apps callable; 86 skills; script created and run" },
+    { "agent": "claude", "goal": "531b898e40b94223", "shows": "MCP servers and skills of the user present without a window; a shell command asked for approval, was denied with a text and the turn went on" },
+    { "agent": "both", "goals": ["3cccc9399c5549a3", "2e75fa3843204198", "8834c2eb01cd4090"], "shows": "native approval requests for write, web search and shell relayed; deny and cancel worked; user changes intact" },
+    { "agent": "codex", "goal": "2294ea86cb9b49f4", "shows": "folder without trust: Codex itself is read-only there, the Hub changes nothing" }
+  ],
+  "windows": [
+    { "goal": "26402ca47cb742e4", "shows": "new Claude session in VS Code at the parent folder of a nested repository; second task in the same session with model and effort named", "session": "b6987326-2943-46ce-b5d3-beac03ddc91b" },
+    { "goal": "166afa375b924130", "shows": "separate goal, same session, earlier context remembered" },
+    { "goal": "75bbde48d7cc425b", "shows": "new Codex session in the VS Code window with a named model" },
+    { "goal": "d054fadecbae41e1", "shows": "open Codex session with another model than named: waits with the reason, 0 calls" },
+    { "goal": "693fd64a2c724871", "shows": "cancel during a panel turn" },
+    { "goal": "50b51170d8ab432d", "shows": "runner killed during a panel turn, 1 call, completed" },
+    { "goal": "0794afbe9b4742b3", "shows": "daemon killed, next command restarts it, completed" }
+  ],
+  "recovery": [
+    { "agent": "codex", "goal": "4294af9c59604384", "runs": ["LOST", "RETURNED"], "sameSession": true },
+    { "agent": "claude", "goal": "a6456f47f9ac4893", "runs": ["LOST", "RETURNED"], "sameSession": true }
+  ],
+  "duplicate": { "goal": "c9a127eba45e4c43", "shows": "same command twice returned the same goal. This goal also found the model bug fixed in this version (blocked before sending, 0 calls)" },
+  "migration": { "from": 3, "to": 4, "goals": 6, "runs": 7, "events": 211, "bindings": 2, "backup": true, "sentToRealProjects": 0 },
+  "beforeAfter": {
+    "method": "0.7 built from f4b1c36 in a separate folder, no inference",
+    "runtimeLines": [6340, 2570],
+    "typescriptFiles": [20, 13],
+    "tables": [9, 6],
+    "policyFields": [19, 0],
+    "guideCharacters": [3521, 2078],
+    "guideMilliseconds": [773, 396],
+    "hubCharactersFirstTurn": { "codex": [502, 80], "claude": [901, 80], "planner": [743, 351], "executor": [608, 93] },
+    "hubCharactersReturnToPlanner": [357, 73],
+    "caution": "Claude without a window now loads the user's servers, skills and plugins, so its first turn writes about 30000 tokens to the cache that 0.7 did not. No paired quality or token comparison with 0.7 was run."
+  },
+  "notVerifiedLive": ["approve of a native request", "Claude writing files through the Hub (its default mode asks first)", "waiting out a used up quota", "computer restart", "stopping a turn inside an open Codex window"]
+}
