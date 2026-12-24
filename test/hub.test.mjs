@@ -101,7 +101,6 @@ test('Codex and Claude accounts: subscription only, waiting only when a window i
   const limits = (percent, more = {}, top = {}) => ({ ordinaryUsageAllowed: true, rateLimits: { primary: { usedPercent: percent, windowDurationMins: 300, resetsAt: soon }, secondary: { usedPercent: 5, windowDurationMins: 10080, resetsAt: soon }, ...more }, ...top });
   assert.equal(codex.quota(chatgpt, limits(99)).state, 'READY');
   assert.equal(codex.quota(chatgpt, limits(100)).reset, soon * 1000);
-  assert.equal(codex.quota(chatgpt, limits(60), 50).state, 'WAITING_QUOTA');
   assert.equal(codex.quota(chatgpt, limits(1, {}, { ordinaryUsageAllowed: false })).state, 'WAITING_QUOTA');
   assert.equal(codex.quota(chatgpt, limits(1, { credits: { hasCredits: true } })).state, 'BLOCKED');
   assert.equal(codex.quota({ account: { type: 'apiKey' } }, null).state, 'BLOCKED');

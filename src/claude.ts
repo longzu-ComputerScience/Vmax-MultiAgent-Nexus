@@ -52,7 +52,7 @@ async function talk({ cwd, args, first, signal, spawned }: Lines, on: (e: any, s
   signal?.removeEventListener('abort', stop);
   return failure || (code ? 'Claude exit ' + code + (errors.trim() ? ': ' + errors.trim() : '') : '');
 }
-export function quota(login: any, report: any, limit = 100): Snapshot {
+export function quota(login: any, report: any): Snapshot {
   const at = Date.now();
   if (login && (login.loggedIn !== true || login.authMethod !== 'claude.ai' || login.apiProvider !== 'firstParty'))
     return { state: 'BLOCKED', at, reason: 'Claude is not signed in with a claude.ai subscription' };
@@ -64,11 +64,11 @@ export function quota(login: any, report: any, limit = 100): Snapshot {
   const windows = r.limits
     .filter((w: any) => Number.isFinite(w.percent))
     .map((w: any) => ({ kind: w.kind, percent: w.percent, reset: w.resets_at ? Date.parse(w.resets_at) : 0 }));
-  return allowance(windows, limit, false, login.subscriptionType);
+  return allowance(windows, false, login.subscriptionType);
 }
 // The sign-in with the user's own settings, and the built-in /usage command. No inference, and none
 // of the user's hooks or servers is started for it.
-export async function account(limit: number, signal?: AbortSignal) {
+export async function account() {
   let report: unknown, key: unknown;
   const [{ stdout }] = await Promise.all([
     promisify(execFile)(discover('claude').path, ['auth', 'status', '--json'], { env: userEnv(), cwd: homedir(), windowsHide: true, encoding: 'utf8', timeout: 20000 }),
@@ -77,7 +77,7 @@ export async function account(limit: number, signal?: AbortSignal) {
         cwd: homedir(),
         args: ['--setting-sources', '', '--strict-mcp-config', '--tools', '', '--no-session-persistence'],
         first: user('/usage'),
-        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(40000)]) : AbortSignal.timeout(40000),
+        signal: AbortSignal.timeout(40000),
       },
       (e) => {
         if (e.type === 'system' && e.subtype === 'init') key = e.apiKeySource;
@@ -85,7 +85,7 @@ export async function account(limit: number, signal?: AbortSignal) {
       },
     ),
   ]);
-  return key === 'none' ? quota(JSON.parse(stdout), report, limit) : quota(null, null, limit);
+  return key === 'none' ? quota(JSON.parse(stdout), report) : quota(null, null);
 }
 function usageOf(u: any): Usage | null {
   if (!u || !Number.isFinite(u.input_tokens) || !Number.isFinite(u.output_tokens)) return null;

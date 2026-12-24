@@ -17,7 +17,7 @@ import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser';
 import { isUuid, same, uuid } from './common.ts';
 import { discover, userEnv, type Delivery } from './provider.ts';
 
-// Windows with an older bridge must be reloaded once.
+// The oldest bridge that still works. Windows with an older one must be reloaded once.
 const bridgeVersion = 7;
 type Open = { sessionId: string; cwd: string; status?: string; kind: string; name?: string; pid: number };
 

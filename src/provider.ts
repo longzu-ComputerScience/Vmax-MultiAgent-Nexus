@@ -92,26 +92,25 @@ export type Snapshot = {
   // The provider gave no usable answer. Says nothing about the account, so it is read again.
   unread?: boolean;
 };
-// Subscription only: no usage credits, no API key. A window that is used up is waited for, a percentage
-// counts only when the user set one.
-export function allowance(windows: NonNullable<Snapshot['windows']>, limit: number, spent: boolean, plan?: string): Snapshot {
+export function allowance(windows: NonNullable<Snapshot['windows']>, spent: boolean, plan?: string): Snapshot {
   const at = Date.now(),
-    used = windows.filter((w) => w.percent >= limit);
+    used = windows.filter((w) => w.percent >= 100),
+    back = Math.max(0, ...used.map((w) => w.reset));
   return spent || used.length
-    ? { state: 'WAITING_QUOTA', at, plan, windows, reason: 'subscription quota used up', reset: Math.max(at + 60000, ...used.map((w) => w.reset)) }
+    ? { state: 'WAITING_QUOTA', at, plan, windows, reason: 'subscription quota used up', reset: back > at ? back : at + 900000 }
     : { state: 'READY', at, plan, windows, reason: 'subscription, no usage credits' };
 }
-// Reads the account without inference. Only an unreadable answer is tried again.
-export async function gate(agent: Agent, limit = 100, signal?: AbortSignal): Promise<Snapshot> {
+// Reads the account without inference: for doctor, and after a turn failed, to see whether the quota ran
+// out and when it is back. Never before a message. Only an unreadable answer is tried again.
+export async function gate(agent: Agent): Promise<Snapshot> {
   for (const wait of [2000, 8000, 0])
     try {
-      const seen = agent === 'codex' ? await (await import('./codex.ts')).account(limit) : await (await import('./claude.ts')).account(limit, signal);
+      const seen = agent === 'codex' ? await (await import('./codex.ts')).account() : await (await import('./claude.ts')).account();
       if (!seen.unread) return seen;
     } catch {
-      if (signal?.aborted) break;
       if (wait) await delay(wait);
     }
-  return { state: 'WAITING_QUOTA', unread: true, at: Date.now(), reset: Date.now() + 60000, reason: agent + ' account and quota could not be read. Nothing was sent' };
+  return { state: 'WAITING_QUOTA', unread: true, at: Date.now(), reset: Date.now() + 60000, reason: agent + ' account and quota could not be read' };
 }
 
 // An approval or question of the provider, passed on as it is and answered by ChatGPT or the user.

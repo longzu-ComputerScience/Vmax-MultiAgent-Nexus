@@ -20,7 +20,7 @@ Use PowerShell on Windows x64. Nexus has been tested on Windows 11.
 
 One of the two extensions is enough if you use one agent. Open a new terminal after installing Node or Git.
 
-Open each extension once in VS Code and sign in with your subscription. Keep usage credits off in both accounts. Nexus sends nothing while they are on.
+Open each extension once in VS Code and sign in with your subscription. Keep usage credits off in both accounts. Nexus does not check this before a message, `doctor --refresh` shows it.
 
 ### 2. Get and check Nexus
 

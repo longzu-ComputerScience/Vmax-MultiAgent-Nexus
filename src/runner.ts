@@ -128,18 +128,11 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
           continue;
         }
       } else {
-        const { turns, minutes: time, percent } = g.brief.budget;
+        const { turns, minutes: time } = g.brief.budget;
         if ((turns && g.turns >= turns) || (time && minutes(g) >= time))
           return state({ state: 'PAUSED', reason: 'the budget the user set is used up. Raise it with reply --turns or --minutes' });
-        const quota = await ports.gate(agent, percent, abort.signal);
-        s.set('quota-' + agent, JSON.stringify(quota));
-        if (quota.state !== 'READY')
-          return edit((g) => {
-            g.unread = quota.unread ? (g.unread ?? 0) + 1 : undefined;
-            g.due = g.unread ? Date.now() + Math.min(60000 * 2 ** (g.unread - 1), 900000) : (quota.reset ?? 0);
-            if (active.includes(g.state)) s.save(g, { state: quota.state, reason: quota.reason });
-          });
-        const placed = await place(s, edit, g, project, ports);
+        const said = g.said?.at,
+          placed = await place(s, edit, g, project, ports);
         if (typeof placed === 'string') return later(placed);
         const taken = () => placed && s.db.prepare("SELECT id FROM goals WHERE id<>? AND json_extract(data,'$.delivery.session')=?").get(id, placed.id);
         const queue = () => later('another goal is using this ' + name + ' session. This one follows by itself');
@@ -172,22 +165,24 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
           // Written down before anything is sent, so a crash can never lead to a second delivery.
           const sent = edit((g) => {
             if (!active.includes(g.state)) throw Error('superseded');
-            if (taken()) return false;
+            // Something was said while the session was being opened. It is read again and goes along.
+            if (g.said?.at !== said) return 'changed';
+            if (taken()) return 'taken';
             const known = g.message?.length ?? 0;
             s.db
-              .prepare("INSERT INTO runs(id,goal,provider,surface,session,cwd,delivery,started,state,model,effort,promptChars,hubChars,quota) VALUES(?,?,?,?,?,?,?,?,'RUNNING',?,?,?,?,?)")
+              .prepare("INSERT INTO runs(id,goal,provider,surface,session,cwd,delivery,started,state,model,effort,promptChars,hubChars) VALUES(?,?,?,?,?,?,?,?,'RUNNING',?,?,?,?)")
               .run(delivery.attempt, id, agent, session.background ? 'background' : 'panel', session.id, session.cwd, delivery.key, now, choice.model ?? null, choice.effort ?? null,
-                text.length, text.length - known - (g.told[agent] ? 0 : g.brief.text.length + (g.brief.context?.length ?? 0)), JSON.stringify(quota));
+                text.length, text.length - known - (g.told[agent] ? 0 : g.brief.text.length + (g.brief.context?.length ?? 0)));
             Object.assign(g, { delivery, seen: before });
             g.sessions[agent] = session;
             g.turns++;
             delete g.opening;
-            delete g.unread;
             if (!session.background) s.bind(g.project, agent, session);
             s.save(g, { state: 'RUNNING', reason: 'sent to ' + name });
-            return true;
+            return 'sent';
           });
-          if (!sent) return queue();
+          if (sent === 'changed') continue;
+          if (sent === 'taken') return queue();
           result = await at.run(request(text, delivery));
         } finally {
           at.close();
@@ -252,19 +247,37 @@ async function place(s: Store, edit: Edit, g: Goal, project: Project, ports: Por
   if (agent === 'claude' && !known.background && once()) return (await ports.opened(s.home, known)) ?? known;
   return known;
 }
+// The running turn was stopped to say something else right away, not to end the work.
+const cutIn = (g: Goal) => g.state === 'STOPPING' && g.after?.state === 'QUEUED' && !!g.next;
+// What the agent never got goes along, what it was working on it knows.
+function follow(g: Goal, unstarted: boolean): Outcome {
+  const { to, text } = g.next!;
+  g.message = [unstarted && to === g.agent && g.message, text].filter(Boolean).join('\n\n');
+  if (!unstarted) g.told[g.agent] = true;
+  if (to !== g.agent) g.returns = false;
+  Object.assign(g, { agent: to, due: 0, interval: 0, recoveries: 0 });
+  delete g.next;
+  delete g.after;
+  return { state: 'QUEUED', reason: 'stopped, the new message follows' };
+}
 async function finished(s: Store, edit: Edit, id: string, project: Project, result: Turn, ports: Ports) {
   const g = s.goal(id);
   const seen = g.seen && (await changes(project.repo, g.seen, await observe(project.repo)).catch(() => undefined));
   // A turn that ended because the quota ran out is continued when there is quota again.
-  const quota = result.failure ? await ports.gate(g.agent, g.brief.budget.percent) : undefined;
+  const quota = result.failure ? await ports.gate(g.agent) : undefined;
+  if (quota) s.set('quota-' + g.agent, JSON.stringify(quota));
   const d = edit((g) => {
     // The raw answer is stored whatever it looks like.
     const d = s.close(g, result.failure ? 'FAILED' : 'RETURNED', result);
     g.changes = seen;
     g.recoveries = g.interval = 0;
     delete g.ask;
-    if (!active.includes(g.state)) return d;
+    const cut = cutIn(g);
+    if (!active.includes(g.state) && !cut) return d;
+    // A turn that was done before the stop reached it counts, the new message follows it.
+    if (cut && !result.failure) delete g.after;
     if (!result.failure) s.save(g, route(g, result.report));
+    else if (cut) s.save(g, follow(g, !!result.unsent));
     else {
       if (!result.unsent) {
         g.told[g.agent] = true;
@@ -284,8 +297,10 @@ async function stopping(s: Store, edit: Edit, start: Goal, ports: Ports) {
   const result = d ? await ports.settle(s.home, d).catch((e) => ({ ended: false, reason: message(e) }) as Awaited<ReturnType<Ports['settle']>>) : { ended: true, reason: 'stopped' };
   edit((g) => {
     if (g.state !== 'STOPPING') return;
+    const cut = cutIn(g),
+      unstarted = !g.delivery || !!result.unstarted;
     if (!result.ended) {
-      g.interval = Math.min(Math.max(1500, g.interval * 2), 60000);
+      g.interval = Math.min(Math.max(1500, g.interval * 2), cut ? 5000 : 60000);
       g.due = Date.now() + g.interval;
       return s.save(g, g.reason === result.reason ? undefined : { state: 'STOPPING', reason: result.reason });
     }
@@ -298,6 +313,7 @@ async function stopping(s: Store, edit: Edit, start: Goal, ports: Ports) {
       }
       if (d!.agent === 'claude' && !d!.own) claude.finish(s.home, d!);
     }
+    if (cut) return s.save(g, follow(g, unstarted));
     const after = g.after ?? { state: 'BLOCKED', reason: 'the turn was stopped' };
     delete g.after;
     s.save(g, after);

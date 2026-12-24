@@ -146,17 +146,25 @@ Thiết kế chi tiết và lý do của từng ràng buộc được trình bà
 | Trạng thái | Ý nghĩa | Cách xử lý |
 | --- | --- | --- |
 | `WAITING_SESSION` | Phiên đang bận, hoặc cửa sổ VS Code cần reload | Đọc `reason`. Tin nhắn được gửi khi phiên sẵn sàng |
-| `WAITING_QUOTA` | Đã hết hạn mức của gói | Chờ đến khi hạn mức được đặt lại |
+| `WAITING_QUOTA` | Lượt chạy dừng vì hết hạn mức của gói | Chờ đến khi hạn mức được đặt lại |
 | `NEEDS_INPUT` | Agent cần thêm thông tin | Trả lời qua ChatGPT |
 | `NEEDS_APPROVAL` | Agent chạy nền cần cấp quyền | Xem và quyết định qua ChatGPT |
-| `STOPPING` | Lượt chạy trong cửa sổ Codex chưa dừng | Chọn Stop trong panel Codex |
+| `STOPPING` | Lượt đang chạy đang được dừng | Với Codex mở trong VS Code, chọn Stop trong panel Codex |
 | `BLOCKED` | Lượt chạy gặp lỗi, hoặc đăng nhập chưa đạt yêu cầu | Đọc `reason`, khắc phục rồi tiếp tục bằng `resume` |
+
+Khi agent đang làm việc, bạn có hai cách gửi thêm yêu cầu:
+
+| Mục đích | Lệnh | Cách hoạt động |
+| --- | --- | --- |
+| Bổ sung hoặc điều chỉnh ngay | `reply GOAL --now` | Ngắt lượt đang chạy và gửi nội dung mới ngay trong cùng phiên |
+| Giao việc tiếp theo | `reply GOAL` | Xếp hàng, gửi khi lượt đang chạy kết thúc |
 
 Các sự cố khác được hướng dẫn trong [phần xử lý sự cố](docs/INSTALL.md#troubleshooting).
 
 ## 7. Giới hạn hiện tại
 
 - **Nền tảng.** Chưa hỗ trợ macOS và Linux.
+- **Codex mở trong VS Code.** Chỉ cửa sổ Codex mới ngắt được lượt chạy của chính nó. Khi dùng `--now`, bạn cần chọn Stop trong panel. Nếu tin mới nằm trong hàng đợi mà chưa chạy, chọn Steer. Claude và Codex chạy nền được ngắt tự động.
 - **Hiệu quả token.** Tiết kiệm token là mục tiêu thiết kế, chưa phải kết quả đo lường. Với quy trình một agent, Nexus bổ sung khoảng 80 ký tự vào tin nhắn đầu tiên và không bổ sung ở các lượt sau. Tổng lượng token và chất lượng chưa được so sánh với cách làm thủ công. Claude chạy nền nạp toàn bộ cấu hình của bạn nên lượt đầu vẫn tiêu tốn token.
 - **Phạm vi kiểm chứng.** Ba tình huống mới được kiểm thử offline: cho phép Claude sửa file qua ChatGPT, tiếp tục sau khi hết hạn mức, và khôi phục sau khi khởi động lại máy.
 - **Phụ thuộc bên ngoài.** Nexus sử dụng hàng đợi của Codex app-server và mods API của Claude Code, là các giao diện có thể thay đổi. Phiên bản được kiểm chứng gần nhất là Claude Code 2.1.357 và Codex 0.180.0-alpha.5.1. Chạy lại `node bin/vmax.mjs doctor --refresh` sau khi cập nhật extension.

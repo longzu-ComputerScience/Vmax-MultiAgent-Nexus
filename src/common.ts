@@ -8,7 +8,7 @@ export const agentName = { codex: 'Codex', claude: 'Claude' };
 // Model and effort are the user's own unless the request names them.
 export type Choice = { session?: string; model?: string; effort?: string };
 // Only what the user asked for. Nexus has no limits of its own.
-export type Budget = { turns?: number; minutes?: number; percent?: number };
+export type Budget = { turns?: number; minutes?: number };
 export type Brief = {
   text: string;
   context?: string;

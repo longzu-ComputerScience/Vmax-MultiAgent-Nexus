@@ -55,7 +55,7 @@ For two agents: `--session claude=ID --session codex=new`. The choice is remembe
 
 ### Model and limits
 
-Leave them out to use the settings of the session or the user. Add `--model` or `--effort` only if the user names them, for two agents as `--model claude=X --model codex=Y`. The model of an open Codex window can only be changed in its panel, Nexus tells you when it differs. Use `--turns`, `--minutes` and `--percent` (of the quota) only for limits the user sets.
+Leave them out to use the settings of the session or the user. Add `--model` or `--effort` only if the user names them, for two agents as `--model claude=X --model codex=Y`. The model of an open Codex window can only be changed in its panel, Nexus tells you when it differs. Use `--turns` and `--minutes` only for limits the user sets.
 
 Do not ask the user to give Nexus rights, clean the repository, commit or stash first. Nexus needs none of that.
 
@@ -69,14 +69,19 @@ Do not ask the user to give Nexus rights, clean the repository, commit or stash 
 | `NEEDS_INPUT` | The agent needs an answer. Read `answer`, answer or ask the user, then `reply G --file ...` |
 | `NEEDS_APPROVAL` | The agent asks for something its permission mode does not cover. Show the user the whole request (`ask.detail`, because `what` can be shortened), then `approve G` or `deny G --text "reason"`. Never approve for them. In a VS Code session they answer in the panel |
 | `WAITING_QUOTA`, `WAITING_SESSION` | Read `reason`. It goes on by itself |
-| `STOPPING` | A turn in VS Code may still be running. For Codex the user presses Stop in the panel |
+| `STOPPING` | The running turn is being stopped. For Codex open in VS Code the user presses Stop in the panel |
 | `PAUSED`, `BLOCKED` | Read `reason`, then `resume G` or `reply G` |
 
 `changed` lists files that changed during the work, seen from outside, so edits by the user in that time are in it too. Keep apart what the agent claims and what is shown by evidence.
 
 ## Going on
 
-- `reply G --file C:\briefs\next.txt`: the next step, an addition or an answer. It works when the task is done and while the agent is working (it is then sent as the next turn).
+- `reply G --file C:\briefs\next.txt`: the next step or an answer.
+- While the agent is working there are two different cases:
+  - **The user adds to or changes the running work:** `reply G --now --file C:\briefs\more.txt`. The turn is stopped and the text goes out at once in the same session. The agent keeps everything it knows, so send only what is new.
+  - **The user wants something done afterwards:** the same without `--now`. It waits until the turn ends. `reply G --now` without a text sends at once what is waiting.
+  - Never use `pause` or `cancel` and a new `send` for this. If it is not clear which one the user means, "send this too" means `--now`.
+- A Codex session open in VS Code can only be stopped there. Tell the user to press Stop in the panel. If the new message then stays in the queue of the panel, they press Steer on it.
 - `reply G --to claude` or `--to codex`: hand over to the other agent. The last answer goes along, your own text is optional.
 - `pause G`, `resume G`, `cancel G`. What was already done stays on disk.
 - Commit, push or deploy only when the user asks, and let the agent do it with `reply`.

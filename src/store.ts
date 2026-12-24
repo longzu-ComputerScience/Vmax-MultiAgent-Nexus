@@ -38,7 +38,6 @@ export interface Goal {
   // What Hub 0.7 and older recorded about finished work.
   legacy?: Record<string, unknown>;
   said?: { hash: string; at: number };
-  unread?: number;
   recoveries: number;
   due: number;
   interval: number;
@@ -202,17 +201,19 @@ export class Store {
       return view(g);
     });
   }
-  // Follow-up work, an answer to a question, or passing the last answer on to the other agent.
-  reply(id: string, text: string, to?: Agent, set: { choice?: Choice; session?: Session; budget?: Budget; key?: string } = {}) {
+  // Follow-up work, an answer to a question, or passing the last answer on to the other agent. During a
+  // turn it waits for the end of that turn. With `now` the turn is stopped and it goes out right away.
+  reply(id: string, text: string, to?: Agent, set: { choice?: Choice; session?: Session; budget?: Budget; key?: string; now?: boolean } = {}) {
     if (redact(text) !== text) throw Error('the text contains a credential. Remove it, the agent can read it from its own place');
     return this.tx(() => {
       const g = this.goal(id),
         now = Date.now(),
         target = to ?? g.agent;
-      const said = hash([text, to ?? null, set.key ?? null]);
+      const said = hash([text, to ?? null, set.key ?? null, !!set.now]);
       if (g.said?.hash === said && now - g.said.at < again) return { ...view(g), duplicate: 'already received, nothing was sent again. Add --key NEW to say it once more' };
-      if (g.ask?.question) return this.settleAsk(g, { allow: true, text });
-      if (g.state === 'STOPPING') throw Error('the native turn is still being stopped. Try again when it has ended');
+      if (g.ask?.question && !set.now) return this.settleAsk(g, { allow: true, text });
+      const stopping = g.state === 'STOPPING' && g.after?.state === 'QUEUED';
+      if (g.state === 'STOPPING' && !stopping) throw Error('the native turn is still being stopped. Try again when it has ended');
       Object.assign(g.brief.budget, set.budget);
       if (set.session) {
         if (set.session.id !== g.sessions[target]?.id) delete g.told[target];
@@ -228,14 +229,22 @@ export class Store {
         }
       }
       const answer = target !== g.agent && g.answers[g.agent];
-      if (!text && !answer && !g.message && !set.session && !set.choice && !set.budget) throw Error('nothing to say. Give --text or --file');
+      if (!text && (set.now && g.delivery ? !g.next : !answer && !g.message && !set.session && !set.choice && !set.budget)) throw Error('nothing to say. Give --text or --file');
       g.said = { hash: said, at: now };
-      this.record(id, 'reply', { to: target, text });
+      this.record(id, 'reply', { to: target, text, ...(set.now ? { now: true } : {}) });
       if (g.delivery) {
+        // The same text can be waiting already, when the user decides that it cannot wait.
+        const waits = set.now && text && g.next?.text.endsWith(text);
+        g.next = { to: text ? target : (to ?? g.next?.to ?? target), text: [g.next?.text, !waits && text].filter(Boolean).join('\n\n') };
+        if (set.now || stopping) {
+          delete g.ask;
+          Object.assign(g, { after: { state: 'QUEUED', reason: 'stopped, the new message follows' }, due: 0, interval: 0 });
+          this.save(g, { state: 'STOPPING', reason: 'stopping ' + agentName[g.agent] + ' to send the new message' });
+          return { ...view(g), interrupted: agentName[g.next.to] + ' gets this as soon as the running turn is stopped' };
+        }
         // The running turn is not disturbed.
-        g.next = { to: target, text: [g.next?.text, text].filter(Boolean).join('\n\n') };
         this.save(g);
-        return { ...view(g), queued: agentName[target] + ' gets this when the running turn ends' };
+        return { ...view(g), queued: agentName[g.next.to] + ' gets this when the running turn ends' };
       }
       g.message = [target === g.agent ? g.message : answer && 'From ' + agentName[g.agent] + ':\n' + answer, text].filter(Boolean).join('\n\n');
       g.agent = target;
@@ -244,7 +253,6 @@ export class Store {
   }
   private queue(g: Goal, reason: string) {
     g.due = g.interval = g.recoveries = 0;
-    delete g.unread;
     this.save(g, { state: 'QUEUED', reason });
     return view(g);
   }

@@ -1,7 +1,7 @@
 // Claude Code Mods API. This module runs in the native session, without Node APIs. It receives a
 // message for the session, reports the answer and stops the turn on request. It never looks at what
 // the agent does: tools, files, web, permissions, model and effort are the session's own.
-const version = 7;
+const version = 8;
 let dir = '',
   session = '',
   cwd = '',
@@ -55,12 +55,6 @@ async function wanted($, task) {
   const now = await $.clock.now();
   return task.session === (await $.session.id()) && now < task.expires && !(await $.fs.exists(dir + '/cancel/' + task.key + '.json'));
 }
-// Text of the built-in local /usage command, not an inference: proof that this window pays with the
-// subscription and not with an API key or credits.
-export const onPlan = (text) =>
-  typeof text === 'string' &&
-  /you are currently using your subscription to power (?:your )?claude code usage/i.test(text) &&
-  !/usage credits|extra usage|\boverage\b|API key|pay.as.you.go/i.test(text);
 async function claim($, item) {
   const key = item.name.slice(0, -5);
   if (!uid(key) || item.name !== key + '.json') return;
@@ -92,12 +86,6 @@ async function poll($) {
     task.steps = 0;
     await receipt($, task, 'claimed');
     $.ui.status('VMax ' + task.key.slice(0, 8));
-    let plan = false;
-    try {
-      plan = onPlan((await $.command.run({ command: 'usage' })).text);
-    } catch {}
-    if (!plan || !(await wanted($, task)))
-      return void (await receipt($, task, 'refused', { reason: plan ? 'cancelled or expired' : 'this window does not confirm that it uses the subscription without credits' }));
     let dropped = false;
     try {
       dropped = !!(await $.prompt.submit({ text: task.text }))?.drop;

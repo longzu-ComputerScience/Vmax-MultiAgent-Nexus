@@ -119,36 +119,119 @@ test('a message during a turn does not disturb it and follows in the same sessio
   assert.equal(p.calls[0].session, p.calls[1].session);
   assert.equal(state(s, id), 'COMPLETED');
 });
-test('quota: used up is waited for without a call, a turn cut off by it continues, a percentage only from the user', async () => {
+// A turn that works until it is stopped.
+const working = (seen) => (r) => (seen(r), new Promise((_, bad) => r.signal.addEventListener('abort', () => bad(Error('stopped')))));
+test('a message that cannot wait stops the turn and goes out next in the same session, unlike a queued one', async () => {
   const { s, send } = fixture();
-  let quota = { state: 'WAITING_QUOTA', reason: 'subscription quota used up', at: 0, reset: Date.now() + 90000 };
-  const limits = [];
-  const p = ports([{ report: 'half', usage: null, failure: 'usage limit reached' }, 'done'], { gate: async (_a, percent) => (limits.push(percent), quota) });
+  let sent = false,
+    settled = 0;
+  const p = ports([working(() => (sent = true)), 'both done'], { settle: async () => ({ ended: ++settled > 1, reason: 'still stopping' }) });
+  const id = send('the task'),
+    first = drive(s, p);
+  await until(() => sent);
+  assert.match(s.reply(id, 'later').queued, /when the running turn ends/);
+  assert.equal(state(s, id), 'RUNNING');
+  assert.match(s.reply(id, 'and use blue', undefined, { now: true }).interrupted, /Codex gets this/);
+  assert.equal(state(s, id), 'STOPPING');
+  await first;
+  await drive(s, p);
+  assert.equal(s.goal(id).reason, 'still stopping');
+  // More can be said while the turn is being stopped.
+  assert.ok(s.reply(id, 'not red').interrupted);
+  await drive(s, p, Date.now() + 100000);
+  assert.equal(state(s, id), 'QUEUED');
+  await drive(s, p);
+  assert.equal(state(s, id), 'COMPLETED');
+  assert.equal(p.calls.length, 2);
+  assert.equal(p.calls[1].text, 'later\n\nand use blue\n\nnot red');
+  assert.equal(p.calls[0].session, p.calls[1].session);
+  assert.equal(s.goal(id).next, undefined);
+  assert.equal(s.goal(id).after, undefined);
+});
+test('a queued message can be sent at once after all, and goes out only once', async () => {
+  for (const text of ['and y', '']) {
+    const { s, send } = fixture();
+    let sent = false;
+    const p = ports([working(() => (sent = true)), 'ok']);
+    const id = send('x'),
+      first = drive(s, p);
+    await until(() => sent);
+    assert.throws(() => s.reply(id, '', undefined, { now: true }), /nothing to say/);
+    s.reply(id, 'and y');
+    assert.ok(s.reply(id, text, undefined, { now: true }).interrupted);
+    await first;
+    await drive(s, p);
+    await drive(s, p);
+    assert.equal(state(s, id), 'COMPLETED');
+    assert.equal(p.calls[1].text, 'and y');
+  }
+});
+test('an interrupting message is never lost: turn not started, done by itself, stopped by hand, open question, other agent', async () => {
+  const cases = {
+    unstarted: { settle: { ended: true, unstarted: true, reason: 'x' }, text: /^the task\n\n(?:If you need .*\n\n)?NEW/ },
+    done: { end: 'the first answer', text: /^NEW$/ },
+    byHand: { end: { report: '', usage: null, failure: 'Codex turn interrupted' }, text: /^NEW$/ },
+    question: { ask: true, text: /^NEW$/ },
+    other: { to: 'claude', text: /^the task[^]*NEW/ },
+  };
+  for (const [name, c] of Object.entries(cases)) {
+    const { s, send } = fixture();
+    let go;
+    const p = ports([
+      (r) =>
+        new Promise((ok, bad) => {
+          go = () => ok(c.end);
+          if (!c.end) r.signal.addEventListener('abort', () => bad(Error('stopped')));
+          if (c.ask) r.ask({ question: true, what: 'Which?' }).catch(() => {});
+        }),
+      'ok',
+    ], c.settle ? { settle: async () => c.settle } : {});
+    const id = send('the task'),
+      first = drive(s, p);
+    await until(() => go && (!c.ask || s.goal(id).ask));
+    s.reply(id, 'NEW', c.to, { now: true });
+    if (c.end) go();
+    await first;
+    for (let i = 0; i < 3 && state(s, id) !== 'COMPLETED'; i++) await drive(s, p);
+    assert.equal(state(s, id), 'COMPLETED', name);
+    assert.equal(p.calls.length, 2, name);
+    assert.match(p.calls[1].text, c.text, name);
+    assert.equal(p.calls[1].agent, c.to ?? 'codex', name);
+    assert.equal(s.goal(id).turns, name === 'unstarted' ? 1 : 2, name);
+  }
+});
+test('what is said while the session is being opened goes along with the first message', async () => {
+  const { s, send } = fixture(),
+    p = ports(['ok']),
+    attach = p.attach;
+  let opened = 0;
+  p.attach = async (...args) => {
+    if (!opened++) s.reply(id, 'and also y');
+    return attach(...args);
+  };
+  const id = send('x');
+  await drive(s, p);
+  assert.equal(state(s, id), 'COMPLETED');
+  assert.equal(p.calls.length, 1);
+  assert.match(p.calls[0].text, /^x[^]*and also y/);
+});
+test('nothing is checked before a message. A turn cut off by the quota is continued when it is back', async () => {
+  const { s, send } = fixture();
+  let asked = 0;
+  const p = ports([{ report: 'half', usage: null, failure: 'usage limit reached' }, 'done'], {
+    gate: async () => (asked++, { state: 'WAITING_QUOTA', reason: 'subscription quota used up', at: 0, reset: Date.now() + 90000 }),
+  });
   const id = send('x');
   await drive(s, p);
   assert.equal(state(s, id), 'WAITING_QUOTA');
-  assert.equal(p.calls.length, 0);
   await drive(s, p);
-  assert.equal(state(s, id), 'WAITING_QUOTA');
-  quota = ready;
-  p.gate = async () => (p.calls.length === 1 && state(s, id) === 'RUNNING' ? { ...quota, state: 'WAITING_QUOTA', reset: 1 } : quota);
-  await drive(s, p, Date.now() + 100000);
-  assert.equal(state(s, id), 'WAITING_QUOTA');
-  p.gate = async () => ready;
+  assert.equal(p.calls.length, 1);
   await drive(s, p, Date.now() + 100000);
   assert.equal(state(s, id), 'COMPLETED');
   assert.equal(p.calls.length, 2);
   assert.equal(p.calls[0].session, p.calls[1].session);
   assert.match(p.calls[1].text, /^The previous attempt at this was interrupted/);
-  assert.deepEqual(limits, [undefined]);
-});
-test('unsafe billing stops before anything is sent', async () => {
-  const { s, send } = fixture(),
-    p = ports([], { gate: async () => ({ state: 'BLOCKED', reason: 'usage credits are on', at: 0 }) });
-  const id = send('x');
-  await drive(s, p);
-  assert.equal(state(s, id), 'BLOCKED');
-  assert.equal(p.calls.length, 0);
+  assert.equal(asked, 1);
 });
 test('a lost runner: finished turns are read back, started ones continued, unsent ones sent, never twice', async () => {
   for (const [found, calls, last] of [

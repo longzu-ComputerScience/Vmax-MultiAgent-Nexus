@@ -84,24 +84,24 @@ export async function server(cwd: string, hooks: Hooks = {}) {
 }
 export type Rpc = Awaited<ReturnType<typeof server>>;
 
-export function quota(account: any, limits: any, limit = 100): Snapshot {
+export function quota(account: any, limits: any): Snapshot {
   const at = Date.now();
   if (account?.account?.type !== 'chatgpt')
     return { state: 'BLOCKED', at, reason: 'Codex is not signed in with a ChatGPT subscription' };
   const r = limits?.rateLimits;
   if (!r || typeof limits.ordinaryUsageAllowed !== 'boolean') return { state: 'BLOCKED', at, unread: true, reason: 'Codex quota not readable' };
   if (r.credits?.hasCredits || r.credits?.unlimited)
-    return { state: 'BLOCKED', at, reason: 'Codex has usage credits. Nexus stays on the subscription and sends nothing while they can be spent' };
+    return { state: 'BLOCKED', at, reason: 'Codex has usage credits. They can be spent when the quota is used up. Turn them off to stay on the subscription' };
   const windows = [r.primary, r.secondary]
     .filter((w) => w && Number.isFinite(w.usedPercent))
     .map((w) => ({ kind: w.windowDurationMins > 1440 ? 'weekly' : 'session', percent: w.usedPercent, reset: (w.resetsAt ?? 0) * 1000 }));
-  return allowance(windows, limit, !limits.ordinaryUsageAllowed || !!r.rateLimitReachedType || !!r.spendControlReached, r.planType ?? undefined);
+  return allowance(windows, !limits.ordinaryUsageAllowed || !!r.rateLimitReachedType || !!r.spendControlReached, r.planType ?? undefined);
 }
-export async function account(limit: number) {
+export async function account() {
   const rpc = await server(homedir());
   try {
     const who = await rpc.call('account/read');
-    return quota(who, who?.account?.type === 'chatgpt' ? await rpc.call('account/rateLimits/read') : null, limit);
+    return quota(who, who?.account?.type === 'chatgpt' ? await rpc.call('account/rateLimits/read') : null);
   } finally {
     rpc.close();
   }
@@ -315,7 +315,7 @@ async function watch(rpc: Rpc, r: Request): Promise<Turn | Wait> {
     const item = await queued(rpc, d);
     if (item) {
       missing = 0;
-      r.progress('queued in the Codex panel');
+      r.progress('waiting in the queue of the Codex panel. If it does not start by itself, press Steer on it there');
       if (Date.now() < d.expires) continue;
       await rpc.call('thread/queue/delete', { threadId: d.session, queuedSubmissionId: item.id });
       if (!findTurn(await recent(rpc, d.session), d.key)) return { wait: 'the open Codex window did not take the message. It is busy, closing or needs a reload' };

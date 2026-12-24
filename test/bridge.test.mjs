@@ -6,9 +6,7 @@ import { join } from 'node:path';
 import { parse } from 'jsonc-parser';
 import { temp } from './temp.mjs';
 import { configure, mailbox, registry, windows } from '../dist/bridge.js';
-import { onPlan } from '../bridge/hooks/register.js';
 
-const usage = 'You are currently using your subscription to power your Claude Code usage\nCurrent session: 44% used\nCurrent week (all models): 11% used';
 function box(more = {}) {
   const home = realpathSync(temp('bridge')),
     hub = mailbox(home),
@@ -25,6 +23,7 @@ async function session({ hub, t }, opts = {}) {
   const hooks = {},
     requests = [],
     aborts = [],
+    commands = [],
     names = [];
   register((name, fn) => {
     names.push(name);
@@ -48,7 +47,7 @@ async function session({ hub, t }, opts = {}) {
       list: async (p) => readdirSync(path(p)).map((name) => ({ name })),
     },
     session: { id: async () => opts.session ?? t.session, root: async () => t.cwd, model: async () => 'claude-opus-5-6', turns: async () => 0, usage: async () => ({ startedAt: t.created }) },
-    command: { run: async () => ({ text: opts.billing ?? usage }) },
+    command: { run: async ({ command }) => (commands.push(command), { text: '' }) },
     turn: { abort: async ({ turnId }) => aborts.push(turnId) },
     prompt: {
       submit: async ({ text }) => {
@@ -64,6 +63,7 @@ async function session({ hub, t }, opts = {}) {
   return {
     requests,
     aborts,
+    commands,
     names,
     tick,
     late: () => (now = t.expires + 1),
@@ -120,22 +120,18 @@ test('busy sessions, other sessions and expired or cancelled messages take nothi
   await other.tick();
   assert.equal(other.requests.length, 0);
 });
-test('without proof of the subscription nothing is sent to the model', async () => {
-  for (const billing of ['', 'API Usage Billing', usage + '\nExtra usage: on', usage.replace('subscription', 'API key')]) {
-    assert.ok(!onPlan(billing));
-    const b = box(),
-      c = await session(b, { billing });
-    b.hub.send(b.t);
-    await c.tick();
-    assert.equal(b.hub.receipt(b.t).state, 'refused');
-    assert.equal(c.requests.length, 0);
-  }
-  assert.ok(onPlan(usage));
+test('the message goes straight in: no command runs in the window before it', async () => {
   const b = box(),
-    c = await session(b, { drop: true });
+    c = await session(b);
   b.hub.send(b.t);
   await c.tick();
-  assert.equal(b.hub.receipt(b.t).state, 'refused');
+  assert.equal(c.requests.length, 1);
+  assert.deepEqual(c.commands, []);
+  const other = box(),
+    d = await session(other, { drop: true });
+  other.hub.send(other.t);
+  await d.tick();
+  assert.equal(other.hub.receipt(other.t).state, 'refused');
 });
 test('cancel stops exactly this turn', async () => {
   const b = box(),

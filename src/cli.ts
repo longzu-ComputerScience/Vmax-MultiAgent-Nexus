@@ -15,8 +15,8 @@ const str = { type: 'string' } as const,
   many = { type: 'string', multiple: true } as const;
 const options = {
   to: str, text: str, file: str, context: str, key: str, session: many, model: many, effort: many,
-  turns: str, minutes: str, percent: str, workspace: str, name: str, since: str, timeout: str, home: str,
-  always: flag, force: flag, full: flag, refresh: flag, help: { type: 'boolean', short: 'h' },
+  turns: str, minutes: str, workspace: str, name: str, since: str, timeout: str, home: str,
+  always: flag, now: flag, force: flag, full: flag, refresh: flag, help: { type: 'boolean', short: 'h' },
 } as const;
 type Values = ReturnType<typeof parseArgs<{ options: typeof options; allowPositionals: true }>>['values'];
 
@@ -84,7 +84,7 @@ function choices(v: Values, agents: Agent[]) {
 }
 function budget(v: Values) {
   const out: Budget = {};
-  for (const key of ['turns', 'minutes', 'percent'] as const) {
+  for (const key of ['turns', 'minutes'] as const) {
     if (v[key] === undefined) continue;
     const n = Number(v[key]);
     if (!(n > 0)) throw Error('--' + key + ' needs a number');
@@ -130,6 +130,7 @@ function reply(s: Store, v: Values, id: string) {
     ...(named ? { session: named } : {}),
     ...(Object.keys(budget(v)).length ? { budget: budget(v) } : {}),
     key: v.key,
+    now: v.now,
   });
 }
 // What is needed to judge and explain a result. Every extra kilobyte is paid for in the conversation
@@ -171,9 +172,9 @@ function guide(s: Store) {
       'codex: Codex does everything. claude: Claude does everything. claude+codex: Claude researches and plans, Codex carries out; Claude decides whether the result comes back to it or goes to you. Take what the user asked for, else the best fit for quality, total cost and time. One agent is enough for most work. No extra review unless the user wants one.',
     sessions:
       'sessions PROJECT. Choose with --session ID|new|background, once; the next task continues in the same session. If send returns "choose", show the list to the user. session new PROJECT --to AGENT, session open ID.',
-    choice: 'Optional: --model, --effort (for two agents claude=X, codex=Y), else the own setting of the session or user. Limits only if the user named them: --turns, --minutes, --percent of quota.',
+    choice: 'Optional: --model, --effort (for two agents claude=X, codex=Y), else the own setting of the session or user. Limits only if the user named them: --turns, --minutes.',
     follow: 'wait GOAL --timeout 25, status [GOAL], report GOAL [--full], events GOAL --since N.',
-    reply: 'reply GOAL --file ABS.txt [--to codex|claude]: follow-up work, an answer to a question, also while the agent works. --to the other agent passes the last answer on, text optional.',
+    reply: 'reply GOAL --file ABS.txt [--to codex|claude]: follow-up work or an answer to a question. --to the other agent passes the last answer on, text optional. While the agent works there are two cases. The user wants to add to or change the running work: reply GOAL --now --file ABS.txt stops the turn and sends the text at once in the same session. The user wants it done afterwards: without --now it waits for the end of the turn. Never cancel and send a new task for this.',
     states:
       'NEEDS_INPUT: read the report, then reply. NEEDS_APPROVAL: the agent asks for something its permission mode does not cover; show it to the user, then approve GOAL [--always] or deny GOAL [--text why]. In VS Code sessions the user answers there. WAITING_*: goes on by itself. BLOCKED, PAUSED: resume GOAL. pause|cancel GOAL.',
     upkeep: 'doctor --refresh (sign-in and quota), projects, project add FOLDER [--name N] [--workspace FOLDER].',

@@ -32,7 +32,7 @@ ChatGPT -> Desktop Commander -> bin/vmax.mjs (one command, one line of JSON)
 | [bridge.ts](src/bridge.ts), [register.js](bridge/hooks/register.js) | Mailbox between Nexus and the Claude window |
 | [session.ts](src/session.ts) | Lists, finds, opens and creates native sessions |
 | [git.ts](src/git.ts) | Finds the repository and compares before and after. Read only |
-| [provider.ts](src/provider.ts), [common.ts](src/common.ts) | Processes, environment, subscription check, types |
+| [provider.ts](src/provider.ts), [common.ts](src/common.ts) | Processes, environment, account and quota, types |
 | [migrate.ts](src/migrate.ts) | Converts data of every earlier version |
 
 ## How native capability is kept
@@ -41,7 +41,7 @@ ChatGPT -> Desktop Commander -> bin/vmax.mjs (one command, one line of JSON)
 - **Claude in the background:** `claude -p` with the usual user, project and local settings, so CLAUDE.md, MCP servers, skills, plugins and hooks are there. `--permission-prompt-tool stdio` brings permission questions to the user instead of refusing them.
 - **Sessions in VS Code** keep the user's settings. Nexus changes model or effort only when the request names them, and only for that work. An open Codex window cannot be changed from outside: if it differs, Nexus waits and says so.
 - **Environment:** the user's own, without variables that lead to a paid API or another server, and without those of the Claude or VS Code process that called Nexus.
-- **Background processes** an agent leaves running are not stopped. Only `cancel` stops the process tree of a turn Nexus runs itself.
+- **Background processes** an agent leaves running are not stopped. Only `cancel`, `pause` and `reply --now` stop the process tree of a turn Nexus runs itself.
 - **Folder:** where the user opened the session. The Git repository can be inside it, around it or absent, and does not have to be clean.
 
 ## What Nexus adds to a message
@@ -63,17 +63,28 @@ A single agent does not have to write any line. An answer Nexus cannot route is 
 
 | Constraint | Reason |
 | --- | --- |
-| Sends only with a confirmed subscription, credits off, no API key | Core requirement on cost. If it cannot be read, Nexus waits and reads again |
-| Waits when the quota is used up | The provider would refuse the turn. The task is kept and goes on by itself |
+| Subscription only, no API key | Core requirement on cost. Variables for paid access are left out, Codex is pinned to the ChatGPT sign-in, and a Claude turn in the background ends if Claude reports an API key or paid credits. The user keeps usage credits off in both accounts. Nexus does not check the account before a message, which took several seconds each time and could refuse a message for no reason |
+| Waits after a turn failed because the quota is used up | The account is read then, to know when the quota is back. The task is kept and goes on by itself |
 | One Nexus turn at a time in a session | Two turns in one session would mix up the answers. Different sessions run side by side without a limit |
 | One delivery key for each turn, never sent again while the result is unknown | Prevents double work. After a lost runner the old turn is looked up first. An interrupted turn goes on in the same session with a short message, after three interruptions Nexus asks |
 | A Claude window needs bridge version 7, one reload | Without the bridge there is no supported way into an open window |
 | Refuses extra arguments, a `--text` the shell changed, and files that are empty or not UTF-8 | What reaches the agent must be what was written. Windows PowerShell 5.1 does not escape `"`. Nexus compares with the command line Windows keeps (about 0.3 s, only for `--text`), points to `--file` and never guesses what was lost |
 | Refuses requests with a known form of API key or token, hides them in answers | The user wants no secrets in Nexus data |
-| `--turns`, `--minutes`, `--percent` | Only when the user sets them |
+| `--turns`, `--minutes` | Only when the user sets them |
 | No conversion of old data while a turn of the older version runs | Its result would be lost |
 
-A turn in an open Codex window can only be stopped in that window. This is a limit of the provider.
+A turn in an open Codex window can only be stopped in that window. This is a limit of the provider: from another process `turn/interrupt` and `turn/steer` answer `thread not found`, and `thread/queue/start` asks for the thread to be resumed first (tried on 0.180.0-alpha.5.1). A message queued after such a stop did not start by itself either.
+
+## Saying more while an agent works
+
+| | `reply GOAL` | `reply GOAL --now` |
+| --- | --- | --- |
+| Meaning | Do this next | Add to or change what you are doing |
+| Running turn | Goes on to its end | Is stopped |
+| New text | Follows as the next turn | Goes out as soon as the turn has stopped, same session |
+| State | Stays `RUNNING` | `STOPPING`, then `QUEUED`, `RUNNING` |
+
+With `--now`, whatever was waiting goes along. A turn that ended by itself before the stop arrived counts as finished. A turn that never started has its text sent together with the new one.
 
 ## States and recovery
 
@@ -82,11 +93,11 @@ A turn in an open Codex window can only be stopped in that window. This is a lim
 - The delivery key is written down before anything is sent. When a runner dies, the next one looks for that key in the native session: finished, it takes the result. Still running in a window, it follows. Interrupted, it records `LOST` and goes on. Never arrived, it sends.
 - `cancel` and `pause` wait until the native turn has really ended. `cancel --force` skips this when the user has checked it themselves.
 - Seen from outside, a turn running in a Codex window looks interrupted. Nexus treats it as over only with `completedAt`, or when no window holds the session.
-- The answer, usage and quota of each turn are in the table `runs`. The full record is the history of Claude and Codex themselves.
+- The answer and usage of each turn are in the table `runs`. The full record is the history of Claude and Codex themselves.
 
 ## The Claude mailbox
 
-Nexus writes a file into `inbox`, and exactly one window wins it by renaming it. The window checks session ID, one-time code and expiry, runs the built-in `/usage` command to confirm the subscription (no model call) and only then submits the message. The receipt comes back through `out`. The mod does not look at or block any tool.
+Nexus writes a file into `inbox`, and exactly one window wins it by renaming it. The window checks session ID, one-time code and expiry and submits the message. The receipt comes back through `out`. The mod does not look at or block any tool.
 
 Whoever can run code under the user's Windows account can also write into the mailbox, just as they could type into the panel. Nexus gives them no additional rights: the turn still runs in the permission mode the user chose.
 
