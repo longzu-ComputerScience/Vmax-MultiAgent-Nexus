@@ -2,12 +2,11 @@
 
 Usage: python docs/images/build.py FONT_FOLDER
 Needs: pip install fonttools uharfbuzz
-FONT_FOLDER holds Geist.ttf (OFL, github.com/google/fonts, ofl/geist/Geist[wght].ttf).
+FONT_FOLDER holds Geist.ttf and JBM.ttf (OFL, github.com/google/fonts, ofl/geist and ofl/jetbrainsmono).
 social-preview.svg is written there too. Its PNG goes into the GitHub settings of the repository.
 
-The mark: three round strokes. Together they are an N, the white one and the blue one are a V.
-Two agents stand on the sides, the message crosses in front of them. The diagrams use the same
-strokes: a round bar is work, an arrow is a message. White is ChatGPT, green Claude, blue Codex.
+The mark: a V that connects three points, ChatGPT, Claude and Codex, inside a hexagon.
+In the diagrams white is ChatGPT, green Claude, blue Codex. A line has the color of its sender.
 """
 import sys
 from io import BytesIO
@@ -21,9 +20,19 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
 OUT = Path(__file__).parent
-DARK = dict(bg='#0a1526', card='#101f36', edge='#223552', ink='#f3f7fd', soft='#a3b4cd',
-            chatgpt='#f3f7fd', claude='#2fcf95', codex='#4a94ff', on='#07101e')
-LIGHT = dict(DARK, ink='#0b1a30', claude='#12b37c', codex='#2f7df0')
+COLORS = dict(card='#0b1629', node='#122139', inset='#0d1a2f', edge='#243753', ink='#f2f6fc', soft='#9fb1cb',
+              chatgpt='#dfe8f5', claude='#34d399', codex='#5aa0ff')
+TILE = dict(chatgpt='#26364f', claude='#12403c', codex='#17386b')
+ICONS = dict(  # 24 x 24, drawn as lines
+    chatgpt='M6.5 4.5h11a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H11l-4.5 3.5V16.5a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3zM8 9h8M8 12.2h5',
+    claude='M7 3.5h7l4.5 4.5v10a2.5 2.5 0 0 1-2.5 2.5H7A2.5 2.5 0 0 1 4.5 18V6A2.5 2.5 0 0 1 7 3.5zM13.5 3.8V8.5H18.2M8 12.5h7M8 16h4.5',
+    codex='M8 7l-5 5 5 5M16 7l5 5-5 5M13.7 5l-3.4 14',
+    remote='M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM12 16v4M8 20h8',
+    window='M5 4.5h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3 9.5h18',
+    back='M5 4.5h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM7 9.5l3 2.5-3 2.5M12.5 15H17',
+    send='M4 8.5h15M15 4.5l4 4-4 4M20 15.5H5M9 11.5l-4 4 4 4',
+    keep='M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2',
+    queue='M4 6h16M4 12h16M4 18h10')
 
 
 class Face:
@@ -38,7 +47,7 @@ class Face:
         buf = hb.Buffer()
         buf.add_str(text)
         buf.guess_segment_properties()
-        hb.shape(self.hb, buf, {'kern': True, 'liga': False})
+        hb.shape(self.hb, buf, {'kern': True, 'liga': False, 'calt': False})
         x, out = 0, []
         for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
             out.append((self.order[info.codepoint], x + pos.x_offset, pos.y_offset))
@@ -54,45 +63,20 @@ class Face:
         return pen.getCommands()
 
 
-def strokes(w=20, gap=5.5, soft=1.2):
-    """The mark in a 100 box: (left post, bridge, right post). soft rounds the corners of the cuts."""
-    foot, top, low = (12, 82), (36.5, 18), (63.5, 82)
-    n = hypot(low[0] - top[0], low[1] - top[1])
-    ux, uy = (low[0] - top[0]) / n, (low[1] - top[1]) / n
-    m = hypot(top[0] - foot[0], top[1] - foot[1])
-    vx, vy = (top[0] - foot[0]) / m, (top[1] - foot[1]) / m
-    r = w / 2 - soft
-
-    def cut(side):  # where a long side of the post meets the line beside the bridge
-        px, py = foot[0] - side * vy * r, foot[1] + side * vx * r
-        off = w / 2 + gap + soft
-        dist = lambda x, y: (x - top[0]) * uy - (y - top[1]) * ux
-        t = (-off - dist(px, py)) / (vx * uy - vy * ux)
-        return (px, py), (px + vx * t, py + vy * t)
-
-    (a, b), (d, c) = cut(-1), cut(1)
-    turn = lambda p: (100 - p[0], 100 - p[1])
-    path = lambda a, b, c, d: (f'M{a[0]:.2f} {a[1]:.2f}L{b[0]:.2f} {b[1]:.2f}L{c[0]:.2f} {c[1]:.2f}L{d[0]:.2f} {d[1]:.2f}'
-                               f'A{r:g} {r:g} 0 0 1 {a[0]:.2f} {a[1]:.2f}z')
-    return path(a, b, c, d), f'M{top[0]} {top[1]}L{low[0]} {low[1]}', path(*map(turn, (a, b, c, d))), w, 2 * soft
-
-
 class Svg:
-    def __init__(self, w, h, title, desc='', theme=DARK, plate=True):
-        self.w, self.h, self.title, self.desc, self.c = w, h, title, desc, theme
-        self.defs, self.body, self.heads = {}, [], set()
-        if plate:
-            self.box(.5, .5, w - 1, h - 1, 'bg', 'edge', 14)
+    def __init__(self, w, h, title, desc='', ink=COLORS['ink']):
+        self.w, self.h, self.title, self.desc = w, h, title, desc
+        self.c = dict(COLORS, ink=ink)
+        self.defs, self.extra, self.body = {}, {}, []
 
     def add(self, s):
         self.body.append(s)
 
-    def box(self, x, y, w, h, fill='card', edge='edge', r=10, width=1, dash=''):
-        c = self.c.get
-        self.add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{c(fill, fill)}" stroke="{c(edge, edge)}" stroke-width="{width}"'
+    def box(self, x, y, w, h, fill='node', edge='edge', r=12, dash=''):
+        self.add(f'<rect x="{x + .5}" y="{y + .5}" width="{w - 1}" height="{h - 1}" rx="{r}" fill="{self.c.get(fill, fill)}" stroke="{self.c.get(edge, edge)}"'
                  + (f' stroke-dasharray="{dash}"' if dash else '') + '/>')
 
-    def text(self, x, y, s, size=16, face='text', fill='ink', anchor='start', fit=None, track=0):
+    def text(self, x, y, s, size=14.5, face='text', fill='ink', anchor='start', fit=None, track=0):
         f = FACES[face]
         glyphs, adv = f.shape(s, track)
         k = size / f.units
@@ -110,159 +94,189 @@ class Svg:
         return width
 
     def mark(self, x, y, size):
-        left, bridge, right, w, soft = strokes()
-        post = lambda d, c: f'<path d="{d}" fill="{c}" stroke="{c}" stroke-width="{soft}" stroke-linejoin="round"/>'
-        self.add(f'<g transform="translate({x:.1f} {y:.1f}) scale({size / 100:.4f})">{post(left, self.c["claude"])}{post(right, self.c["codex"])}'
-                 f'<path d="{bridge}" stroke="{self.c["ink"]}" stroke-width="{w}" stroke-linecap="round"/></g>')
+        self.extra['mark'] = ('<linearGradient id="hue" gradientUnits="userSpaceOnUse" x1="14" y1="14" x2="86" y2="86"><stop stop-color="#3b86ff"/>'
+                              '<stop offset=".5" stop-color="#12a5cf"/><stop offset="1" stop-color="#25cf86"/></linearGradient>'
+                              '<g id="mark"><path d="M50 7 87 28.5V71.5L50 93 13 71.5V28.5z" fill="url(#hue)" stroke="url(#hue)" stroke-width="10" stroke-linejoin="round"/>'
+                              '<path d="M31 36 50 70 69 36" stroke="#fff" stroke-width="8.5" stroke-linejoin="round"/>'
+                              '<g fill="#fff"><circle cx="31" cy="36" r="8.5"/><circle cx="69" cy="36" r="8.5"/><circle cx="50" cy="70" r="8.5"/></g></g>')
+        self.add(f'<use href="#mark" transform="translate({x:.1f} {y:.1f}) scale({size / 100:.4f})"/>')
 
-    def bar(self, x, x2, y, s, who, dash=False, h=38):
-        """A round bar: one agent at work."""
-        if dash:
-            self.box(x, y, x2 - x, h, 'bg', who, h / 2, 1.75, '5 4')
-        else:
-            self.box(x, y, x2 - x, h, who, who, h / 2)
-        self.text((x + x2) / 2, y + h / 2 + 5.6, s, 16, 'bold', who if dash else 'on', 'middle', x2 - x - 20)
+    def icon(self, x, y, size, name, color, width=1.7):
+        self.add(f'<path transform="translate({x:g} {y:g}) scale({size / 24:.4f})" d="{ICONS[name]}" stroke="{self.c.get(color, color)}" '
+                 f'stroke-width="{width * 24 / size:.2f}" stroke-linecap="round" stroke-linejoin="round"/>')
 
-    def way(self, x, y, x2, y2, who, dash=False, both=False):
-        """A message. Its color is the sender."""
-        self.heads.add(who)
-        self.add(f'<path d="M{x:g} {y:g}L{x2:g} {y2:g}" stroke="{self.c[who]}" stroke-width="2.25"' + (' stroke-dasharray="5 4"' if dash else '')
-                 + (f' marker-start="url(#{who})"' if both else '') + f' marker-end="url(#{who})"/>')
+    def tile(self, x, y, who, icon=None, size=38):
+        self.add(f'<rect x="{x}" y="{y}" width="{size}" height="{size}" rx="10" fill="{TILE[who]}"/>')
+        self.icon(x + size * .22, y + size * .22, size * .56, icon or who, who)
+
+    def node(self, x, y, w, who, name, does, icon=None, h=66):
+        """One step: who, and what they do."""
+        self.box(x, y, w, h)
+        self.tile(x + 12, y + h / 2 - 19, who, icon)
+        self.text(x + 60, y + h / 2 - 4, name, 16, 'bold', fit=w - 72)
+        self.text(x + 60, y + h / 2 + 16, does, 14, fill='soft', fit=w - 72)
+
+    def way(self, points, who, dash=False, both=False, r=12):
+        """A message through these points, with an open arrow at its end."""
+        d = 'M{:g} {:g}'.format(*points[0])
+        for (ax, ay), (bx, by), (cx, cy) in zip(points, points[1:], points[2:]):
+            u, v = hypot(bx - ax, by - ay), hypot(cx - bx, cy - by)
+            d += f'L{bx - (bx - ax) / u * r:g} {by - (by - ay) / u * r:g}Q{bx:g} {by:g} {bx + (cx - bx) / v * r:g} {by + (cy - by) / v * r:g}'
+        d += 'L{:g} {:g}'.format(*points[-1])
+
+        def head(a, b):
+            n = hypot(b[0] - a[0], b[1] - a[1])
+            ux, uy = (b[0] - a[0]) / n * 5.5, (b[1] - a[1]) / n * 5.5
+            return f'M{b[0] - ux - uy:.1f} {b[1] - uy + ux:.1f}L{b[0]:g} {b[1]:g}L{b[0] - ux + uy:.1f} {b[1] - uy - ux:.1f}'
+
+        heads = head(points[-2], points[-1]) + (head(points[1], points[0]) if both else '')
+        self.add(f'<g stroke="{self.c[who]}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{d}"'
+                 + (' stroke-dasharray="1 5.5" stroke-width="2.2"' if dash else '') + f'/><path d="{heads}"/></g>')
+
+    def label(self, x, y, s, back='card'):
+        """Words on a line, the line makes room for them."""
+        w = FACES['text'].width(s, 14)
+        self.add(f'<path d="M{x - w / 2 - 9:.1f} {y - 6}h{w + 18:.1f}v12h-{w + 18:.1f}z" fill="{self.c[back]}"/>')
+        self.text(x, y + 5, s, 14, fill='soft', anchor='middle')
 
     def save(self, name, folder=OUT):
-        heads = ''.join(f'<marker id="{w}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto-start-reverse">'
-                        f'<path d="M1 1 9 5 1 9z" fill="{self.c[w]}" stroke="{self.c[w]}" stroke-width="1.4" stroke-linejoin="round"/></marker>' for w in sorted(self.heads))
         glyphs = ''.join(f'<path id="{k}" d="{p}"/>' for k, p in self.defs.values())
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" width="{self.w}" height="{self.h}" fill="none" role="img" aria-label="{escape(self.title)}">'
                f'<title>{escape(self.title)}</title>' + (f'<desc>{escape(self.desc)}</desc>' if self.desc else '')
-               + f'<defs>{heads}{glyphs}</defs>\n' + '\n'.join(self.body) + '\n</svg>\n')
+               + f'<defs>{"".join(self.extra.values())}{glyphs}</defs>\n' + '\n'.join(self.body) + '\n</svg>\n')
         (folder / name).write_text(svg, encoding='utf8', newline='\n')
         print(f'{name:20} {len(svg) / 1024:5.1f} KB')
 
 
-def lockup(svg, x, y, size):
+def lockup(svg, x, y, size, draw=True):
     """Mark and name, y is the middle. Returns the width."""
-    d = size * 1.22
-    svg.mark(x, y - d / 2, d)
-    return d + size * .26 + svg.text(x + d + size * .26, y + size * .355, 'Vmax Nexus', size, 'logo', track=-.035)
+    d, gap, space = size * 1.36, size * .3, size * .24
+    a, b = FACES['heavy'].width('Vmax', size, -.03), FACES['light'].width('Nexus', size, -.025)
+    if draw:
+        svg.mark(x, y - d / 2, d)
+        svg.text(x + d + gap, y + size * .355, 'Vmax', size, 'heavy', track=-.03)
+        svg.text(x + d + gap + a + space, y + size * .355, 'Nexus', size, 'light', track=-.025)
+    return d + gap + a + space + b
 
 
-def logo(name, theme):
-    size = 72
-    w = size * 1.48 + FACES['logo'].width('Vmax Nexus', size, -.035)
-    svg = Svg(round(w), 88, 'Vmax Nexus', theme=theme, plate=False)
-    lockup(svg, 0, 44, size)
+def logo(name, ink):
+    svg = Svg(0, 100, 'Vmax Nexus', ink=ink)
+    svg.w = round(lockup(svg, 0, 50, 72)) + 2
     svg.save(name)
 
 
 def workflows():
-    svg = Svg(760, 650, 'Ba cách làm việc với Vmax Nexus',
-              'Một: ChatGPT giao việc, Codex làm trọn, ChatGPT xem lại. Hai: ChatGPT giao việc, Claude làm trọn, ChatGPT xem lại. '
-              'Ba: Claude nghiên cứu và lập kế hoạch, Codex thực thi. Kết quả về thẳng ChatGPT, hoặc quay lại Claude để làm thêm vòng rồi Claude chốt. '
-              'Mỗi mũi tên là một tin nhắn do Nexus chuyển, màu mũi tên là màu của người gửi.')
-    H = 38
+    W, N, H = 880, 160, 66
+    svg = Svg(W, 640, 'Ba quy trình làm việc của Vmax Nexus',
+              'Quy trình 1: ChatGPT giao yêu cầu, Codex thực hiện toàn bộ, ChatGPT đánh giá. Quy trình 2: ChatGPT giao yêu cầu, Claude thực hiện toàn bộ, ChatGPT đánh giá. '
+              'Quy trình 3: ChatGPT giao yêu cầu, Claude lập kế hoạch, Codex thực hiện, ChatGPT đánh giá. Tùy quyết định của Claude, kết quả của Codex quay lại Claude để xem xét, '
+              'rồi Claude giao vòng tiếp theo hoặc gửi kết luận cho ChatGPT.')
+    gap = (W - 48 - 4 * N) / 3
+    x1, x2, x3, x4 = (24 + i * (N + gap) for i in range(4))
 
-    def head(x, y, n, title, note):
-        svg.text(x, y, n, 21, 'bold', 'soft')
-        svg.text(x + 24, y, title, 21, 'bold', track=-.015)
-        svg.text(x + 24, y + 25, note, 16, fill='soft')
+    def card(y, h, n, title, note):
+        svg.box(0, y, W, h, 'card', r=16)
+        w = svg.text(24, y + 38, n, 15, 'mono', 'soft')
+        svg.text(24 + w + 12, y + 38, title, 18.5, 'bold', track=-.012)
+        svg.text(W - 24, y + 38, note, 14.5, fill='soft', anchor='end')
 
-    def lane(x, x2, y, s, who):
-        svg.box(x, y - 9, x2 - x, H + 18, 'card', 'card', 10)
-        svg.text(x + 14, y + 24.5, s, 16, 'bold', who)
+    def link(a, b, y, s, who):
+        svg.way([(a + 7, y), (b - 7, y)], who)
+        svg.text((a + b) / 2, y - 11, s, 13.5, fill='soft', anchor='middle', fit=b - a - 4)
 
-    def carrier(x, y):
-        svg.mark(x + 14, y - 9, 18)
-        svg.text(x + 38, y + 5, 'Nexus', 15, fill='soft')
+    for y, n, title, note, who, name, does in (
+            (0, '01', 'Codex thực hiện toàn bộ', 'Phát triển tính năng, sửa lỗi, kiểm thử', 'codex', 'Codex', 'Phân tích, lập trình và kiểm thử'),
+            (172, '02', 'Claude thực hiện toàn bộ', 'Nghiên cứu, soạn thảo, thiết kế giao diện', 'claude', 'Claude', 'Nghiên cứu, thiết kế, soạn thảo hoặc lập trình')):
+        card(y, 156, n, title, note)
+        t = y + 64
+        svg.node(x1, t, N, 'chatgpt', 'ChatGPT', 'Giao yêu cầu')
+        svg.node(x2, t, x3 + N - x2, who, name, does)
+        svg.node(x4, t, N, 'chatgpt', 'ChatGPT', 'Đánh giá')
+        link(x1 + N, x2, t + H / 2, 'yêu cầu', 'chatgpt')
+        link(x3 + N, x4, t + H / 2, 'kết quả', who)
 
-    for x, n, title, note, s, who in ((28, '1', 'Codex làm trọn', 'Chủ yếu là mã, sửa lỗi, kiểm thử', 'Codex', 'codex'),
-                                      (396, '2', 'Claude làm trọn', 'Nghiên cứu, viết, giao diện hoặc mã', 'Claude', 'claude')):
-        head(x, 48, n, title, note)
-        a, b = 106, 218
-        lane(x, x + 336, a, 'ChatGPT', 'chatgpt')
-        lane(x, x + 336, b, s, who)
-        carrier(x, (a + b + H) / 2)
-        svg.bar(x + 108, x + 204, a, 'giao việc', 'chatgpt')
-        svg.bar(x + 240, x + 326, a, 'xem lại', 'chatgpt')
-        svg.bar(x + 158, x + 290, b, 'làm trọn việc', who)
-        svg.way(x + 181, a + H + 4, x + 181, b - 5, 'chatgpt')
-        svg.way(x + 267, b - 4, x + 267, a + H + 5, who)
-        svg.text(x + 171, (a + b + H) / 2 + 5, 'yêu cầu', 15, fill='soft', anchor='end')
-        svg.text(x + 257, (a + b + H) / 2 + 5, 'kết quả', 15, fill='soft', anchor='end')
-
-    head(28, 324, '3', 'Claude lập kế hoạch, Codex thực thi', 'Mỗi vòng, Claude chọn: kết quả về thẳng ChatGPT hay quay lại Claude')
-    a, b, c = 382, 478, 574
-    for y, s, who in ((a, 'ChatGPT', 'chatgpt'), (b, 'Claude', 'claude'), (c, 'Codex', 'codex')):
-        lane(28, 732, y, s, who)
-    p, q = (a + b + H) / 2, (b + c + H) / 2
-    carrier(28, p)
-    carrier(28, q)
-    svg.bar(136, 232, a, 'giao việc', 'chatgpt')
-    svg.bar(186, 390, b, 'nghiên cứu, kế hoạch', 'claude')
-    svg.bar(338, 630, c, 'thực thi, kiểm thử', 'codex')
-    svg.bar(436, 572, b, 'xem kết quả', 'claude', dash=True)
-    svg.bar(488, 722, a, 'xem lại', 'chatgpt')
-    svg.way(209, a + H + 4, 209, b - 5, 'chatgpt')
-    svg.text(219, p + 5, 'yêu cầu', 15, fill='soft')
-    svg.way(361, b + H + 4, 361, c - 5, 'claude')
-    svg.text(351, q + 5, 'kế hoạch', 15, fill='soft', anchor='end')
-    svg.way(456, b + H + 4, 456, c - 5, 'claude', dash=True)
-    svg.way(552, c - 4, 552, b + H + 5, 'codex', dash=True)
-    svg.text(504, q + 5, 'thêm vòng', 15, fill='soft', anchor='middle')
-    svg.way(530, b - 4, 530, a + H + 5, 'claude', dash=True)
-    svg.text(520, p + 5, 'Claude chốt', 15, fill='soft', anchor='end')
-    svg.way(604, c - 4, 604, a + H + 5, 'codex')
-    svg.text(614, q + 5, 'về thẳng', 15, fill='soft')
+    y = 344
+    card(y, 296, '03', 'Claude lập kế hoạch, Codex thực hiện', 'Công việc cần nghiên cứu trước, một hoặc nhiều vòng')
+    t = y + 118
+    m, low, mid2, mid3, mid4 = t + H / 2, t + H, x2 + N / 2, x3 + N / 2, x4 + N / 2
+    svg.way([(mid2, t - 7), (mid2, t - 36), (mid4, t - 36), (mid4, t - 7)], 'claude', dash=True)
+    svg.label((mid2 + mid4) / 2, t - 36, 'Claude gửi kết luận')
+    svg.way([(mid3 + 0, low + 7), (mid3, low + 36), (mid2, low + 36), (mid2, low + 7)], 'codex', dash=True)
+    svg.label((mid2 + mid3) / 2, low + 36, 'trả kết quả cho Claude')
+    svg.node(x1, t, N, 'chatgpt', 'ChatGPT', 'Giao yêu cầu')
+    svg.node(x2, t, N, 'claude', 'Claude', 'Lập kế hoạch')
+    svg.node(x3, t, N, 'codex', 'Codex', 'Thực hiện')
+    svg.node(x4, t, N, 'chatgpt', 'ChatGPT', 'Đánh giá')
+    link(x1 + N, x2, m, 'yêu cầu', 'chatgpt')
+    link(x2 + N, x3, m, 'kế hoạch', 'claude')
+    link(x3 + N, x4, m, 'kết quả', 'codex')
+    b = y + 270
+    svg.way([(24, b), (52, b)], 'chatgpt')
+    svg.text(62, b + 5, 'Luồng chính', 13.5, fill='soft')
+    svg.way([(160, b), (188, b)], 'chatgpt', dash=True)
+    svg.text(198, b + 5, 'Khi Claude cần xem xét kết quả', 13.5, fill='soft')
+    svg.mark(W - 24 - 18 - 8 - FACES['text'].width('Mọi tin nhắn đi qua Vmax Nexus', 13.5), b - 9, 18)
+    svg.text(W - 24, b + 5, 'Mọi tin nhắn đi qua Vmax Nexus', 13.5, fill='soft', anchor='end')
     svg.save('workflows.svg')
 
 
 def architecture():
-    svg = Svg(760, 468, 'Kiến trúc Vmax Nexus',
-              'ChatGPT kết nối đến máy của bạn qua Desktop Commander. Trên máy, Nexus chuyển nguyên văn tin nhắn đến Claude Code hoặc Codex và mang câu trả lời về. '
-              'Phiên đang mở trong VS Code nhận tin ngay trong cửa sổ, qua vmax-bridge với Claude và hàng đợi gốc với Codex. Phiên không mở thì chạy ở nền. '
-              'Nexus không gọi model, không thêm luật, không đổi quyền.')
-    mid = 246
-    svg.box(24, mid - 48, 136, 96, 'card', 'chatgpt', 20, 1.75)
-    svg.text(92, mid - 4, 'ChatGPT', 20, 'bold', 'chatgpt', 'middle', track=-.015)
-    svg.text(92, mid + 22, 'giao và xem lại', 16, fill='soft', anchor='middle')
+    W, H = 880, 448
+    svg = Svg(W, H, 'Kiến trúc Vmax Nexus',
+              'ChatGPT kết nối đến máy tính của bạn qua Remote Desktop Commander. Trên máy, Vmax Nexus chuyển tin nguyên văn, duy trì phiên, hàng đợi và lịch sử. '
+              'Claude Code nhận tin trong cửa sổ VS Code qua vmax-bridge, hoặc chạy nền bằng claude -p. Codex nhận tin trong cửa sổ VS Code qua hàng đợi gốc, hoặc chạy nền bằng app-server. '
+              'Nexus không gọi model và không thay đổi quyền.')
+    svg.box(0, 0, W, H, 'card', r=16)
+    svg.box(262, 24, 594, 400, 'none', '#35507a', 14, '4 5')
+    svg.text(284, 52, 'Máy tính của bạn', 14.5, 'bold', 'soft')
 
-    svg.box(264, 24.5, 472, 419, 'none', 'edge', 16, 1.25)
-    svg.text(284, 54, 'Máy của bạn', 16, fill='soft')
-    svg.way(166, mid, 276, mid, 'chatgpt', both=True)
-    svg.text(212, mid - 14, 'Desktop', 15, fill='soft', anchor='middle')
-    svg.text(212, mid + 25, 'Commander', 15, fill='soft', anchor='middle')
+    svg.node(24, 124, 186, 'chatgpt', 'ChatGPT', 'Giao và đánh giá')
+    svg.node(24, 270, 186, 'chatgpt', 'Desktop', 'Commander', 'remote')
+    svg.way([(117, 197), (117, 263)], 'chatgpt', both=True)
+    svg.way([(217, 303), (277, 303)], 'chatgpt', both=True)
 
-    svg.box(282, 72, 172, 348, 'card', 'edge', 20, 1.25)
-    svg.mark(336, 98, 64)
-    svg.text(368, 193, 'Vmax Nexus', 20, 'bold', anchor='middle', track=-.015)
-    for i, s in enumerate(('chuyển nguyên văn', 'giữ phiên, hàng đợi', 'lưu lịch sử')):
-        svg.text(368, 226 + i * 24, s, 16, anchor='middle', fit=152)
-    svg.add(f'<path d="M314 304H422" stroke="{DARK["edge"]}" stroke-width="1.25"/>')
-    for i, s in enumerate(('không gọi model', 'không thêm luật', 'không đổi quyền')):
-        svg.text(368, 340 + i * 24, s, 16, fill='soft', anchor='middle')
+    top, x, w = 72, 284, 216
+    svg.box(x, top, w, 330, 'node', '#2f6fb0', 14)
+    svg.mark(x + 20, top + 20, 46)
+    svg.text(x + 78, top + 40, 'Vmax Nexus', 17, 'bold', track=-.01)
+    svg.text(x + 78, top + 60, 'Lớp giao tiếp', 14, fill='soft')
+    line = lambda y, a, b: svg.add(f'<path d="M{a} {y + .5}H{b}" stroke="{COLORS["edge"]}"/>')
+    line(top + 88, x + 20, x + w - 20)
+    for i, (icon, s) in enumerate((('send', 'Chuyển tin nguyên văn'), ('keep', 'Duy trì phiên làm việc'), ('queue', 'Hàng đợi và lịch sử'))):
+        y = top + 122 + i * 36
+        svg.icon(x + 20, y - 13, 17, icon, '#4fc3d9', 1.5)
+        svg.text(x + 46, y, s, 14.5, fit=w - 56)
+    line(top + 222, x + 20, x + w - 20)
+    svg.text(x + 20, top + 254, 'Không gọi model', 14, fill='soft')
+    svg.text(x + 20, top + 278, 'Không thay đổi quyền', 14, fill='soft')
+    svg.text(x + 20, top + 302, 'Dữ liệu lưu tại máy', 14, fill='soft')
 
-    for y, s, who, via in ((72, 'Claude Code', 'claude', 'qua vmax-bridge'), (256, 'Codex', 'codex', 'qua hàng đợi gốc')):
-        svg.box(524, y, 192, 164, 'card', who, 20, 1.75)
-        svg.text(544, y + 34, s, 20, 'bold', who, track=-.015)
-        svg.text(544, y + 65, 'Đang mở ở VS Code', 16, fit=156)
-        svg.text(544, y + 86, via, 15, fill='soft')
-        svg.add(f'<path d="M544 {y + 101}H696" stroke="{DARK["edge"]}" stroke-width="1.25"/>')
-        svg.text(544, y + 126, 'Không mở cửa sổ', 16)
-        svg.text(544, y + 147, 'chạy ở nền', 15, fill='soft')
-        svg.way(460, y + 70, 518, y + 70, who, both=True)
-        svg.way(460, y + 131, 518, y + 131, who, dash=True, both=True)
+    x, w = 566, 268
+    for y, who, name, rows in ((top, 'claude', 'Claude Code', (('window', 'Cửa sổ VS Code', 'vmax-bridge'), ('back', 'Chạy nền', 'claude -p'))),
+                               (top + 172, 'codex', 'Codex', (('window', 'Cửa sổ VS Code', 'native queue'), ('back', 'Chạy nền', 'app-server')))):
+        svg.box(x, y, w, 158, 'node', 'edge', 14)
+        svg.tile(x + 14, y + 13, who, size=34)
+        svg.text(x + 59, y + 36, name, 17, 'bold', track=-.01)
+        for i, (icon, s, via) in enumerate(rows):
+            t = y + 60 + i * 43
+            svg.box(x + 12, t, w - 24, 36, 'inset', 'edge', 8)
+            svg.icon(x + 22, t + 10, 16, icon, who, 1.4)
+            svg.text(x + 46, t + 23, s, 14)
+            svg.text(x + w - 22, t + 22.5, via, 12, 'mono', 'soft', 'end')
+        svg.way([(507, y + 79), (559, y + 79)], who, both=True)
     svg.save('architecture.svg')
 
 
 if __name__ == '__main__':
     fonts = Path(sys.argv[1])
-    FACES = {k: Face(fonts / 'Geist.ttf', w) for k, w in (('text', 430), ('bold', 600), ('logo', 620))}
-    logo('logo-dark.svg', DARK)
-    logo('logo-light.svg', LIGHT)
+    FACES = {k: Face(fonts / f, w) for k, f, w in (('text', 'Geist.ttf', 420), ('bold', 'Geist.ttf', 600), ('heavy', 'Geist.ttf', 690),
+                                                    ('light', 'Geist.ttf', 360), ('mono', 'JBM.ttf', 450))}
+    logo('logo-dark.svg', '#f5f8fd')
+    logo('logo-light.svg', '#0b1a30')
     workflows()
     architecture()
-    svg = Svg(1280, 640, 'Vmax Nexus', plate=False)
-    svg.add(f'<path d="M0 0H1280V640H0z" fill="{DARK["bg"]}"/>')
-    lockup(svg, (1280 - 132 * 1.48 - FACES['logo'].width('Vmax Nexus', 132, -.035)) / 2, 276, 132)
-    svg.text(640, 440, 'Automate communication, not agent intelligence.', 36, fill='soft', anchor='middle')
+    svg = Svg(1280, 640, 'Vmax Nexus')
+    svg.add('<path d="M0 0H1280V640H0z" fill="#0b1629"/>')
+    lockup(svg, (1280 - lockup(svg, 0, 0, 124, False)) / 2, 272, 124)
+    svg.text(640, 432, 'Automate communication, not agent intelligence.', 34, fill='soft', anchor='middle')
     svg.save('social-preview.svg', fonts)
