@@ -13,14 +13,14 @@
 </p>
 
 <p align="center">
-  <a href="#quy-trình-làm-việc">Quy trình</a> ·
-  <a href="#cài-đặt">Cài đặt</a> ·
-  <a href="#kiến-trúc">Kiến trúc</a> ·
-  <a href="#giới-hạn-hiện-tại">Giới hạn</a> ·
-  <a href="#tài-liệu">Tài liệu</a>
+  <a href="#3-quy-trình-làm-việc">Quy trình</a> ·
+  <a href="#4-cài-đặt">Cài đặt</a> ·
+  <a href="#5-kiến-trúc">Kiến trúc</a> ·
+  <a href="#7-giới-hạn-hiện-tại">Giới hạn</a> ·
+  <a href="#9-tài-liệu">Tài liệu</a>
 </p>
 
-## Tổng quan
+## 1. Tổng quan
 
 Kết hợp nhiều AI agent trong một dự án thường đòi hỏi người dùng tự chuyển yêu cầu, kế hoạch và kết quả giữa các ứng dụng. Mỗi lần bàn giao làm tăng thao tác thủ công, buộc phải trình bày lại bối cảnh và khiến tiến độ khó theo dõi.
 
@@ -28,7 +28,7 @@ Vmax Nexus tự động hóa khâu bàn giao này. Bạn mô tả công việc t
 
 Nexus chỉ đảm nhận việc giao tiếp. Mỗi agent vẫn sử dụng model, công cụ, skill và quyền truy cập do bạn thiết lập.
 
-## Tính năng chính
+## 2. Tính năng chính
 
 - **Giao việc từ một nơi.** Gửi yêu cầu, theo dõi tiến độ và nhận kết quả trong ChatGPT.
 - **Bàn giao trực tiếp giữa các agent.** Kế hoạch của Claude được chuyển thẳng đến Codex. Câu hỏi của Codex được chuyển lại cho Claude.
@@ -37,7 +37,7 @@ Nexus chỉ đảm nhận việc giao tiếp. Mỗi agent vẫn sử dụng mode
 - **Hoạt động độc lập với cuộc trò chuyện.** Công việc tiếp tục khi đóng ChatGPT. Kết quả được lưu trên máy tính.
 - **Chỉ sử dụng gói subscription.** Nexus kiểm tra trước mỗi lượt và không gửi yêu cầu có thể phát sinh phí API hoặc credit.
 
-## Quy trình làm việc
+## 3. Quy trình làm việc
 
 <p align="center">
   <picture>
@@ -54,7 +54,7 @@ Nexus chỉ đảm nhận việc giao tiếp. Mỗi agent vẫn sử dụng mode
 
 Bạn có thể chỉ định quy trình hoặc để ChatGPT lựa chọn. Phần lớn công việc chỉ cần một agent. Trong quy trình thứ ba, Claude quyết định ở mỗi vòng: kết quả của Codex được gửi thẳng đến ChatGPT, hay quay lại Claude để xem xét.
 
-### Ví dụ yêu cầu
+### 3.1. Ví dụ yêu cầu
 
 Yêu cầu được viết bằng ngôn ngữ tự nhiên trong ChatGPT, kèm đường dẫn thư mục làm việc:
 
@@ -71,9 +71,11 @@ trước khi kết thúc.
 
 Không cần khai báo dự án trước. Khi cần chọn phiên làm việc, ChatGPT sẽ hỏi và Nexus ghi nhớ lựa chọn cho các lần sau.
 
-## Cài đặt
+## 4. Cài đặt
 
-### Yêu cầu hệ thống
+Có hai cách cài đặt: [bằng terminal](#42-cài-đặt-bằng-terminal) hoặc [bằng AI agent](#43-cài-đặt-bằng-ai-agent).
+
+### 4.1. Yêu cầu hệ thống
 
 | Thành phần | Yêu cầu |
 | --- | --- |
@@ -83,7 +85,7 @@ Không cần khai báo dự án trước. Khi cần chọn phiên làm việc, C
 | Tài khoản | Đăng nhập bằng gói subscription, đã tắt usage credits |
 | ChatGPT | Kết nối được với [Remote Desktop Commander](https://mcp.desktopcommander.app), tùy theo gói và workspace |
 
-### Cách 1: Cài đặt bằng terminal
+### 4.2. Cài đặt bằng terminal
 
 **Bước 1.** Tải và kiểm tra Nexus:
 
@@ -113,15 +115,15 @@ npx @wonderwhy-er/desktop-commander@latest remote
 
 **Bước 4.** [Kết nối ChatGPT](docs/INSTALL.md#4-connect-chatgpt) và thêm đoạn chỉ dẫn được cung cấp trong hướng dẫn.
 
-### Cách 2: Cài đặt bằng AI agent
+### 4.3. Cài đặt bằng AI agent
 
 Sao chép [prompt cài đặt](docs/INSTALL.md#b-let-an-agent-install-it) vào Claude Code hoặc Codex. Agent sẽ kiểm tra môi trường, cài đặt Nexus cùng Vmax Workflow và yêu cầu bạn xác nhận ở những bước cần thiết.
 
-### Tích hợp Vmax Workflow (tùy chọn)
+### 4.4. Tích hợp Vmax Workflow (tùy chọn)
 
 [Vmax Workflow](https://github.com/longzu-ComputerScience/vmax-workflow) là skill dành cho Codex và Claude Code, định hướng agent nghiên cứu, triển khai và kiểm chứng dựa trên bằng chứng. Skill này bổ trợ cho Nexus nhưng hoạt động độc lập. Nexus không yêu cầu cài đặt và không tự chèn skill vào tin nhắn. Xem [hướng dẫn cài đặt](docs/INSTALL.md#5-optional-vmax-workflow).
 
-## Kiến trúc
+## 5. Kiến trúc
 
 <p align="center">
   <picture>
@@ -139,7 +141,7 @@ Sao chép [prompt cài đặt](docs/INSTALL.md#b-let-an-agent-install-it) vào C
 
 Thiết kế chi tiết và lý do của từng ràng buộc được trình bày trong [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Trạng thái công việc
+## 6. Trạng thái công việc
 
 | Trạng thái | Ý nghĩa | Cách xử lý |
 | --- | --- | --- |
@@ -152,14 +154,14 @@ Thiết kế chi tiết và lý do của từng ràng buộc được trình bà
 
 Các sự cố khác được hướng dẫn trong [phần xử lý sự cố](docs/INSTALL.md#troubleshooting).
 
-## Giới hạn hiện tại
+## 7. Giới hạn hiện tại
 
 - **Nền tảng.** Chưa hỗ trợ macOS và Linux.
 - **Hiệu quả token.** Tiết kiệm token là mục tiêu thiết kế, chưa phải kết quả đo lường. Với quy trình một agent, Nexus bổ sung khoảng 80 ký tự vào tin nhắn đầu tiên và không bổ sung ở các lượt sau. Tổng lượng token và chất lượng chưa được so sánh với cách làm thủ công. Claude chạy nền nạp toàn bộ cấu hình của bạn nên lượt đầu vẫn tiêu tốn token.
 - **Phạm vi kiểm chứng.** Ba tình huống mới được kiểm thử offline: cho phép Claude sửa file qua ChatGPT, tiếp tục sau khi hết hạn mức, và khôi phục sau khi khởi động lại máy.
 - **Phụ thuộc bên ngoài.** Nexus sử dụng hàng đợi của Codex app-server và mods API của Claude Code, là các giao diện có thể thay đổi. Phiên bản được kiểm chứng gần nhất là Claude Code 2.1.357 và Codex 0.180.0-alpha.5.1. Chạy lại `node bin/vmax.mjs doctor --refresh` sau khi cập nhật extension.
 
-## Bảo mật và quyền riêng tư
+## 8. Bảo mật và quyền riêng tư
 
 - Yêu cầu, câu trả lời, trạng thái và số token đã dùng được lưu trong `~/.vmax-hub` trên máy tính của bạn.
 - Nexus không lưu token đăng nhập và từ chối yêu cầu chứa API key nhận dạng được.
@@ -168,7 +170,7 @@ Các sự cố khác được hướng dẫn trong [phần xử lý sự cố](d
 > [!IMPORTANT]
 > Khi đang hoạt động, Remote Desktop Commander cho phép ChatGPT thực thi lệnh dưới tài khoản Windows của bạn. Hãy tắt tiến trình này khi không sử dụng.
 
-## Tài liệu
+## 9. Tài liệu
 
 | Tài liệu | Nội dung |
 | --- | --- |
@@ -179,7 +181,7 @@ Các sự cố khác được hướng dẫn trong [phần xử lý sự cố](d
 
 Các tài liệu trên được viết bằng tiếng Anh.
 
-## Phát triển
+## 10. Phát triển
 
 ```powershell
 npm ci
@@ -190,6 +192,6 @@ Mã nguồn nằm trong `src/`, bộ test trong `test/`. Các thư mục `poc/`,
 
 Dự án có tên VMax Agent Hub đến hết phiên bản 0.8.0. Lệnh `vmax.mjs`, thư mục `~/.vmax-hub`, các biến `VMAX_*` và plugin `vmax-bridge` được giữ nguyên để tương thích với dữ liệu hiện có.
 
-## Giấy phép
+## 11. Giấy phép
 
 Dự án chưa công bố giấy phép. Mọi quyền được bảo lưu cho đến khi có file `LICENSE`.
