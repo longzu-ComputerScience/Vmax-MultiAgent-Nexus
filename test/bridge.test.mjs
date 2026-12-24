@@ -126,8 +126,8 @@ async function fake({ hub, t }, opts = {}) {
     aborts,
     tick,
     state: (status) => hooks['session.state']($, { status }, next),
-    tool: (tool_name, tool_input) =>
-      hooks['classic.PreToolUse']($, { permission_mode: 'default', tool_name, tool_input }, next),
+    // Claude Code spreads the arguments beside the tool name and reads deny, not block.
+    tool: (tool, input) => hooks['classic.PreToolUse']($, { tool, tool_use_id: 'x', ...input }, next),
     end: (turnId = 'turn') =>
       hooks['turn.complete']($, { turnId, reason: 'answer', answer: 'a'.repeat(4000) }, next),
   };
@@ -178,8 +178,10 @@ test('real mod claims once for correct session and cwd, preserves the answer and
   assert.deepEqual([other.requests, wrong.requests], [[], []]);
   assert.deepEqual(s.requests, [{ turnId: 'turn', effort: t.effort, model: t.model }]);
   // Project scope only. What a tool may do otherwise is up to the session's own permission mode.
-  assert.ok((await s.tool('Write', { file_path: join(t.cwd, 'elsewhere.txt') })).block);
-  assert.ok(!(await s.tool('Bash', { command: 'npm test' })).block);
+  for (const tool of ['Write', 'Edit', 'NotebookEdit'])
+    assert.match((await s.tool(tool, { [tool === 'NotebookEdit' ? 'notebook_path' : 'file_path']: join(t.cwd, 'elsewhere.txt') })).deny, /may not edit/);
+  assert.match((await s.tool('WebFetch', { url: 'https://example.com' })).deny, /web research off/);
+  for (const free of ['Bash', 'Read']) assert.deepEqual(await s.tool(free, { command: 'npm test', file_path: join(t.cwd, 'a') }), {});
   await s.end('typed');
   assert.equal(hub.receipt(t, t.cwd).state, 'started');
   await s.end();

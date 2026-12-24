@@ -99,7 +99,7 @@ function scope(layers: string[][]) {
 // The user's words, then only what the agent cannot find out itself: where it may write, what the Hub
 // checks afterwards, the sandbox it runs in, and one closing status line. How to research, plan, build,
 // present or test is left to the agent.
-export function prompt(b: Brief, p: Progress, panel = false, tree = '') {
+export function prompt(b: Brief, p: Progress, panel = false, tree = '', where = '') {
   const step = stepOf(p),
     role = step.role;
   const resume = !!p.sessions[p.index] || !!p.panels?.[p.index];
@@ -116,6 +116,7 @@ export function prompt(b: Brief, p: Progress, panel = false, tree = '') {
     : [
         b.objective,
         step.instruction,
+        where,
         role === 'implement'
           ? 'You may change: ' +
             scope(p.rights.write) +
@@ -173,6 +174,7 @@ export function prompt(b: Brief, p: Progress, panel = false, tree = '') {
       : 'End with one separate last line VMAX: execute (Codex then reports straight to the coordinator) or VMAX: execute_and_return (its result comes back to you for another round), or VMAX: blocked, VMAX: needs_user.';
   return [
     context,
+    resume ? where : '',
     (!resume || p.feedback.startsWith('Amend')) && b.acceptance.criteria
       ? 'Required behavior: ' + b.acceptance.criteria
       : '',

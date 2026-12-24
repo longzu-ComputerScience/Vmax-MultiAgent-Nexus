@@ -16,12 +16,12 @@ import {
   recentTurns,
   restoreSettings,
   runCodex,
-  same,
   server,
   type Rpc,
 } from './codex-server.ts';
 import { models, type Provider } from './contracts.ts';
-import { globalPolicy, redact, type Step } from './policy.ts';
+import { globalPolicy, redact, same, type Step } from './policy.ts';
+import { sessionDirs, sessionScope } from './places.ts';
 import { active, type Goal, type Store } from './store.ts';
 import { treePath } from './workspace.ts';
 
@@ -31,6 +31,8 @@ export type Delivery = {
   attempt: string;
   provider: Provider;
   session: string;
+  // The folder the session is open in. Absent before 0.7: the repository or worktree.
+  cwd?: string;
   created: number;
   expires: number;
   // Codex: the Hub ran the turn itself in the session while no window held it.
@@ -40,8 +42,23 @@ export type Delivery = {
 export function binding(s: Store, project: string, provider: Provider) {
   return s.db.prepare('SELECT * FROM bindings WHERE project=? AND provider=?').get(project, provider);
 }
+// One session belongs to one project, also when several projects share a workspace.
+export function boundElsewhere(s: Store, session: string, project = '') {
+  const row = s.db.prepare('SELECT project FROM bindings WHERE session=? AND project<>?').get(session, project);
+  return row && String(row.project);
+}
+// Where the chosen session is open. Undefined when it is not open or belongs to another folder.
+export function sessionCwd(s: Store, g: Goal, provider: Provider, session: string, tree: string) {
+  if (g.p.delivery) return g.p.delivery.cwd ?? tree;
+  const dirs = sessionDirs(s.project(g.project), tree);
+  if (dirs.length === 1) return tree;
+  const saved = binding(s, g.project, provider);
+  if (saved?.session === session) return dirs.find((dir) => same(String(saved.cwd), dir));
+  const rows = provider === 'codex' ? dirs.flatMap(codexRows) : claudeRows(s.home, dirs);
+  return rows.find((v) => v.session === session)?.cwd;
+}
 const hubMade = (s: Store, id: string) => !!s.db.prepare('SELECT 1 FROM native_sessions WHERE id=?').get(id);
-export function selection(s: Store, g: Goal, step: Step, cwd: string) {
+export function selection(s: Store, g: Goal, step: Step, tree: string) {
   const { brief: b, p } = g;
   if (p.delivery) return p.delivery.session;
   if (step.role === 'review' || b.surface === 'headless' || p.sessions[p.index] || p.fork) return;
@@ -51,7 +68,8 @@ export function selection(s: Store, g: Goal, step: Step, cwd: string) {
   const fixed =
     p.panels?.[p.index] ?? (step.runtime === p.rights.plan[0].runtime ? b.panelSession : undefined);
   if (fixed) return fixed;
-  if (saved && same(String(saved.cwd), cwd) && (b.session !== 'new' || Number(saved.confirmed) >= g.created))
+  const dirs = sessionDirs(s.project(g.project), tree);
+  if (saved && dirs.some((dir) => same(String(saved.cwd), dir)) && (b.session !== 'new' || Number(saved.confirmed) >= g.created))
     return String(saved.session);
   if (p.opening?.[p.index]) return '';
   if (saved && b.surface === 'panel' && b.session !== 'new') return '';
@@ -64,7 +82,7 @@ export function selection(s: Store, g: Goal, step: Step, cwd: string) {
     );
     if (!/Code\.exe/i.test(tasks)) return;
   }
-  const available = step.runtime === 'codex' ? codexRows(cwd) : claudeRows(s.home, cwd);
+  const available = step.runtime === 'codex' ? dirs.flatMap(codexRows) : claudeRows(s.home, dirs);
   if (available.length) return '';
   if (b.surface === 'panel') return null;
 }
@@ -155,7 +173,7 @@ export async function settle(
   g: Goal,
 ): Promise<{ ended: boolean; reason: string; usage?: Usage | null; unstarted?: boolean }> {
   const d = g.p.delivery!,
-    cwd = g.p.checkout ? g.repo : treePath(s.home, g.p.key);
+    cwd = d.cwd ?? (g.p.checkout ? g.repo : treePath(s.home, g.p.key));
   if (d.provider === 'claude') {
     const box = mailbox(s.home);
     const receipt = box.receipt(d, cwd);
@@ -190,7 +208,8 @@ export async function settle(
   }
 }
 async function observe(s: Store, g: Goal, r: Request, d: Delivery, rpc?: Rpc, restored = false): Promise<Turn | Wait> {
-  const session = d.session;
+  const session = d.session,
+    cwd = d.cwd ?? r.tree;
   let missing = 0,
     last = '';
   const progress = (stage: string, count = 0) => {
@@ -210,7 +229,7 @@ async function observe(s: Store, g: Goal, r: Request, d: Delivery, rpc?: Rpc, re
   for (;;) {
     if (r.signal.aborted || Date.now() >= r.deadline) throw Error('cancelled or expired');
     if (rpc) {
-      const t = await recentTurns(rpc, session, r.tree),
+      const t = await recentTurns(rpc, session, cwd),
         turn = findTurn(t, d.key);
       if (turn) {
         progress('started', turn.items.length);
@@ -260,7 +279,7 @@ async function observe(s: Store, g: Goal, r: Request, d: Delivery, rpc?: Rpc, re
           progress('queued');
           if (Date.now() >= d.expires) {
             await rpc.call('thread/queue/delete', { threadId: session, queuedSubmissionId: item.id });
-            if (!findTurn(await readThread(rpc, session, r.tree), d.key))
+            if (!findTurn(await readThread(rpc, session, cwd), d.key))
               return wait('the open Codex window did not take the task. It may be busy, closing, or still running an older Codex until it is reloaded', true);
           }
         } else {
@@ -269,10 +288,10 @@ async function observe(s: Store, g: Goal, r: Request, d: Delivery, rpc?: Rpc, re
         }
       }
     } else {
-      const receipt = mailbox(s.home).receipt(d, r.tree);
+      const receipt = mailbox(s.home).receipt(d, cwd);
       if (receipt) progress(receipt.state, receipt.steps ?? 0);
       if (receipt?.state === 'started') {
-        const now = mailbox(s.home).live(r.tree).find((v) => v.session === session)?.status;
+        const now = mailbox(s.home).live(cwd).find((v) => v.session === session)?.status;
         tell(now === 'waiting' ? 'waiting for the user to approve or answer in the Claude panel' : 'working in the Claude panel');
       }
       if (receipt?.state === 'done') {
@@ -311,7 +330,8 @@ export async function panel(
   dispatch: (d: Delivery, step: Step) => void,
   record: (turn: Turn) => void,
 ) {
-  const provider = r.step.runtime;
+  const provider = r.step.runtime,
+    cwd = r.cwd ?? r.tree;
   let committing = false,
     owner = false,
     native: ReturnType<typeof nativeSettings> | undefined,
@@ -323,11 +343,11 @@ export async function panel(
     if (!d) {
       if (
         provider === 'claude' &&
-        !claudeRows(s.home, r.tree).some((v) => v.session === session && v.status === 'idle')
+        !claudeRows(s.home, cwd).some((v) => v.session === session && v.status === 'idle')
       )
         return wait('open the bound Claude session with bridge enabled and wait until idle');
       if (rpc) {
-        const row = codexRows(r.tree).find((v) => v.session === session);
+        const row = codexRows(cwd).find((v) => v.session === session);
         if (!row) return wait('unknown or wrong Codex workspace');
         const issue = compatible(row, r.step);
         if (issue) return wait(issue);
@@ -336,7 +356,7 @@ export async function panel(
       audit(snapshot);
       if (snapshot.state !== 'READY') return snapshot;
       if (rpc) {
-        const t = await readThread(rpc, session, r.tree);
+        const t = await readThread(rpc, session, cwd);
         if (t.turns.length && !finished(t.turns.at(-1)))
           return wait('Codex busy or incomplete turn');
         // A window that holds the session runs the task from the session's queue, live in its panel
@@ -358,7 +378,7 @@ export async function panel(
         // The resume above holds the thread on this connection. Release it for the turn.
         if (native) {
           // Without a window nobody can answer. These two sessions would need an answer.
-          if (r.step.role === 'implement' && readOnlySession(native) && !hubMade(s, session))
+          if (r.step.role === 'implement' && readOnlySession(native) && !(hubMade(s, session) && same(cwd, r.tree)))
             return wait('this Codex session is set to read-only. Allow edits in its permission menu, or open it so you can approve them');
           if (!['never', 'on-request', 'on-failure'].includes(native.approvalPolicy))
             return wait('this Codex session asks before commands. Open it in VS Code so you can answer, the Hub then sends the task there');
@@ -366,19 +386,22 @@ export async function panel(
           rpc = undefined;
           owner = true;
         }
-        const row = codexRows(r.tree).find((v) => v.session === session);
+        const row = codexRows(cwd).find((v) => v.session === session);
         if (!row) return wait('workspace or Codex session metadata missing');
         const issue = compatible(row, r.step);
         if (issue) return wait(issue);
         step = adopt(r.step, row);
       } else {
-        const rows = claudeRows(s.home, r.tree).filter((row) => row.session === session);
+        const rows = claudeRows(s.home, cwd).filter((row) => row.session === session);
         if (rows.length !== 1) return wait('open the bound Claude session with bridge enabled');
         const row = rows[0];
         if (row.status !== 'idle') return wait('Claude session busy');
         step = adopt(r.step, row);
         if (!models.claude.includes(step.model) || row.model !== step.model)
           return wait('Claude session uses ' + row.model + ', expected ' + (r.step.keep?.model ? models.claude.join(' or ') : step.model));
+        // Its hook knows only the models of its time.
+        if (row.bridge < 6 && !/-5-5$/.test(step.model))
+          return wait('this VS Code window still runs the older Hub bridge, which does not know ' + step.model + '. Reload the window, the session stays');
         // A window opened before 0.6.1 still runs the hook that refuses everything from 80%.
         if (row.bridge === 4) {
           if (Math.max(snapshot.fiveHour ?? 0, snapshot.weekly ?? 0) >= 80)
@@ -392,6 +415,7 @@ export async function panel(
         attempt,
         provider,
         session,
+        cwd,
         created,
         // A queued Codex message waits its turn in the open panel, where the user sees it and can
         // remove it. That also covers a turn of their own that is still running.
@@ -409,20 +433,19 @@ export async function panel(
       if (Date.now() >= d.expires) throw Error('delivery expired before enqueue');
       // Codex carries the key as clientUserMessageId, so its session gets the prompt without it.
       if (owner)
-        await runCodex({ ...r, step, key: d.key, native, mode: 'resume', parent: { id: session, usage: none, step } });
+        await runCodex({ ...r, tree: cwd, step, key: d.key, native, mode: 'resume', parent: { id: session, usage: none, step } });
       else if (provider === 'codex') await enqueue(rpc!, session, r.prompt, d.key);
       else
         mailbox(s.home).send({
           ...d,
           text: '[VMax ' + d.key + ']\n' + r.prompt,
-          cwd: r.tree,
+          cwd,
           cap: r.cap,
           fiveHour: snapshot.fiveHour,
           weekly: snapshot.weekly,
           model: step.model,
           effort: r.step.keep?.effort ? null : step.effort,
-          write: g.p.rights.write,
-          protected: g.p.rights.protected,
+          ...sessionScope({ ...s.project(g.project), repo: r.tree }, cwd, g.p.rights.write, g.p.rights.protected),
           readOnly: r.step.role !== 'implement',
           web: r.web,
         });

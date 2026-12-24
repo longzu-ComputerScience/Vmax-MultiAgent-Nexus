@@ -13,7 +13,7 @@ const effort = z.enum(['low', 'medium', 'high', 'xhigh']);
 // 2026-12-19), default in this account's model/list, needs codex-cli 0.177.1 or later.
 export const models: Record<Provider, string[]> = {
   codex: ['gpt-6.2-sol', 'gpt-6-luna', 'gpt-6.3-astra'],
-  claude: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'],
+  claude: ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-opus-5-6', 'claude-sonnet-5-6'],
 };
 const profile = { runtime: provider.optional(), model: name.optional(), effort: effort.optional() };
 const command = z.strictObject({
@@ -32,6 +32,10 @@ export const restrictions = z.strictObject({
   web: z.boolean().optional(),
   tools: z.array(z.string().min(1)).optional(),
   checks: z.record(name, command).optional(),
+  // The folder agent sessions are open in when that is not the repository itself, and the folders
+  // of it, outside the repository, that agents may write to.
+  workspace: z.string().min(1).max(400).optional(),
+  folders: z.array(path).max(32).optional(),
   providers: z.array(provider).min(1).optional(),
   protected: z.array(path).optional(),
   read: z.array(path).optional(),
@@ -70,7 +74,7 @@ export const briefSchema = z.strictObject({
   files: z.array(path).max(64).default([]),
   // Only when the user asked for a commit: true, or the commit message.
   commit: z.union([z.boolean(), text]).optional(),
-  policy: restrictions.omit({ checks: true, tools: true, native: true }).default({}),
+  policy: restrictions.omit({ checks: true, tools: true, native: true, workspace: true, folders: true }).default({}),
   job: z.strictObject({ id: name, timeoutSeconds: z.int().positive().max(86400) }).optional(),
   maxFixes: z.int().min(0).max(6).default(2),
   stagnation: z.int().min(1).max(4).default(2),

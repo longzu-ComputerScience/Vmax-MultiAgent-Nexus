@@ -54,7 +54,9 @@ Cần Claude nghiên cứu thêm:
 ... goal submit --project P --key ten-ngan-01 --brief-file 'C:\briefs\goal.json'
 ```
 
-- `objective`: giữ đủ chi tiết người dùng đã nêu. Đừng tóm tắt làm mất yêu cầu, đừng thêm kế hoạch, đừng dán mã nguồn.
+- `objective`: giữ đủ chi tiết người dùng đã nêu. Đừng tóm tắt làm mất yêu cầu, đừng dán mã nguồn.
+- Việc phức tạp hoặc còn nhiều điều chưa chắc: tự nghiên cứu trước, theo quy trình `vmax-workflow` của người dùng (`C:\Users\asus\.agents\skills\vmax-workflow\SKILL.md`, đọc một lần nếu bạn chưa có skill này). Đưa vào `objective` những gì tìm được: phát hiện, nguồn, phương án đã loại và lý do, cách nhận biết là xong. Ghi rõ đó là giả thuyết để agent kiểm tra và phản biện, không phải kế hoạch bắt buộc. Việc đơn giản thì bỏ qua bước này.
+- Không cần nhắc agent dùng `vmax-workflow` hay dán nội dung skill vào brief: agent tự nạp từ máy của người dùng.
 - `criteria`: nêu hành vi người dùng sẽ thấy mà test có thể chưa phủ, gồm cả khi nhập sai hoặc lỗi mạng. Không viết cách agent phải nghiên cứu, thiết kế hay kiểm thử.
 - `commands`: tên các check đã đăng ký. Hub chạy sau khi agent xong, trượt thì gửi lỗi cho chính agent đó sửa. Project chưa có check nào thì bỏ trống, báo cáo sẽ ghi rõ là chưa có kiểm tra tự động.
 - Agent làm ngay trong repo gốc, trên nhánh hiện tại, kể cả khi repo có thay đổi chưa commit. Đừng yêu cầu người dùng dọn repo, commit hay stash trước.
@@ -99,9 +101,24 @@ Chỉ nói đã xong khi `COMPLETED`. Phân biệt điều Hub đã kiểm tra v
 
 `project detect --repo ABS` trả một policy gợi ý và các câu cần hỏi. Hỏi người dùng một lần, ghi policy ra file, rồi `project add P --repo ABS --policy-file ABS.json`. Policy gợi ý đặt sẵn `checkout: true`: agent sửa ngay trong repo đang mở. Chỉ đăng ký như vậy sau khi người dùng đồng ý. Project cũ báo `checkout permission missing` thì hỏi rồi chạy `project access P --policy-file ABS.json` với `{"checkout": true}`. Xin phép riêng cho `panel` (chạy trong phiên VS Code để người dùng xem trực tiếp).
 
+### Phiên mở ở thư mục khác với Git repo
+
+Nhiều dự án mở Claude hoặc Codex ở thư mục cha, còn Git repo nằm bên trong, cạnh dataset và artifacts. Khi đó project có thêm hai mục trong policy:
+
+```json
+{ "workspace": "C:\\du-an", "folders": ["artifacts", "holdout_*/**"] }
+```
+
+- `workspace`: thư mục phiên đang mở, phải chứa repo hoặc nằm trong repo. Git, check và chạy nền vẫn luôn ở repo.
+- `folders`: thư mục của workspace, ngoài repo, mà agent được ghi. Không ghi gì thì phần ngoài repo chỉ để đọc. Không trỏ được vào repo khác.
+- Project mới: `project detect --repo` nhận cả đường dẫn repo lẫn thư mục cha. Hub tự đề xuất `workspace`. Có nhiều repo thì Hub liệt kê, bạn hỏi người dùng chọn repo nào.
+- Project đã đăng ký: `project access P --policy-file ABS.json` với `{"workspace": "ABS"}`. Muốn bỏ thì đặt `workspace` bằng chính đường dẫn repo và `"folders": []`.
+- Trong brief, đường dẫn file tính từ repo. File ngoài repo thì gọi theo tên thư mục trong workspace, ví dụ `data/scores.csv của workspace`.
+- `changes` trong report chỉ gồm file của repo. File agent tạo ở `folders` nằm trong phần trả lời của agent.
+
 ## Phiên VS Code
 
-Cần `panel: true`. Có đúng một phiên đã gắn thì Hub dùng phiên đó. Nếu báo cần chọn, chạy `session list P`, hỏi người dùng, rồi `session bind P ID --provider codex`. `session new P --provider claude` tạo phiên mới. Phiên đang mở thì việc chạy ngay trong panel đó, người dùng xem trực tiếp và không cần đóng cửa sổ. Người dùng có thể nhắn thêm ngay trong panel, Hub vẫn đọc đúng lượt của mình.
+Cần `panel: true`. Có đúng một phiên đã gắn thì Hub dùng phiên đó. Nếu báo cần chọn, chạy `session list P`, cho người dùng xem tên, giờ bắt đầu, trạng thái và thư mục của từng phiên, rồi `session bind P ID --provider claude`. Không tự chọn phiên mới nhất. `boundTo` là phiên đang thuộc project khác. `needsReload` là cửa sổ đó cần Reload Window một lần trước khi nhận việc, cuộc trò chuyện vẫn còn. Phiên đã đóng thì `session open P ID` mở lại đúng phiên đó. `session new P --provider claude` tạo phiên mới. Phiên đang mở thì việc chạy ngay trong panel đó, người dùng xem trực tiếp và không cần đóng cửa sổ. Người dùng có thể nhắn thêm ngay trong panel, Hub vẫn đọc đúng lượt của mình.
 
 ## Việc bên ngoài
 

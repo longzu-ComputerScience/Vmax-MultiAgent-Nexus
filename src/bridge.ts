@@ -16,10 +16,13 @@ import { fileURLToPath } from 'node:url';
 import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser';
 import { z } from 'zod';
 import { cleanEnv, discover } from './adapters.ts';
-import { same, uuid } from './codex-server.ts';
-import { inside, localPath } from './policy.ts';
+import { uuid } from './codex-server.ts';
+import { inside, localPath, same } from './policy.ts';
 
-export function agents() {
+// Replaced only by tests, which have no VS Code windows.
+export const registry = { read: () => running() };
+export const agents = () => registry.read();
+function running() {
   const stdout = execFileSync(discover('claude').path, ['agents', '--json'], {
     env: cleanEnv(),
     encoding: 'utf8',
@@ -34,6 +37,7 @@ export function agents() {
         cwd: z.string(),
         status: z.string().optional(),
         kind: z.string(),
+        name: z.string().optional(),
         pid: z.int(),
       }),
     )
@@ -130,7 +134,7 @@ export function mailbox(home: string) {
       put(path('out', id), { key: id, state: 'closed', at: Date.now() });
       for (const d of ['claimed', 'inbox', 'cancel'] as const) remove(path(d, id));
     },
-    live(cwd: string, now = Date.now()) {
+    live(cwd: string | string[], now = Date.now()) {
       const result = [];
       for (const item of readdirSync(join(root, 'live'))) {
         if (!/^[0-9a-f-]{36}\.json$/.test(item)) continue;
@@ -140,13 +144,13 @@ export function mailbox(home: string) {
         if (
           !v ||
           v.session !== id ||
-          ![4, 5].includes(v.version) ||
+          ![4, 5, 6].includes(v.version) ||
           !Number.isFinite(v.at) ||
           v.at > now + 2000 ||
           now - v.at > 12000
         )
           continue;
-        if (same(v.cwd, cwd)) result.push(v);
+        if ([cwd].flat().some((dir) => same(v.cwd, dir))) result.push(v);
       }
       return result;
     },
@@ -165,19 +169,21 @@ export function mailbox(home: string) {
     },
   };
 }
-export function claudeRows(home: string, cwd: string) {
-  const running = agents();
+export function claudeRows(home: string, cwd: string | string[]) {
+  const open = agents(),
+    dirs = [cwd].flat();
   return mailbox(home)
-    .live(cwd)
+    .live(dirs)
     .filter(
       (v) =>
-        running.filter((a) => a.sessionId === v.session).length === 1 &&
-        running.some((a) => a.sessionId === v.session && same(a.cwd, cwd) && a.kind === 'interactive'),
+        open.filter((a) => a.sessionId === v.session).length === 1 &&
+        open.some((a) => a.sessionId === v.session && same(a.cwd, v.cwd) && a.kind === 'interactive'),
     )
     .map((v) => ({
       provider: 'claude' as const,
       session: v.session,
-      cwd,
+      name: open.find((a) => a.sessionId === v.session)?.name,
+      cwd: dirs.find((dir) => same(v.cwd, dir))!,
       updated: v.at,
       model: v.model,
       approval: v.mode,

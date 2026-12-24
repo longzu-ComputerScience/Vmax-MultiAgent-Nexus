@@ -279,7 +279,7 @@ export async function preflight(
       child.once('error', () => reject(failure));
       child.once('spawn', resolve);
     });
-    await read(1, 'initialize', { clientInfo: { name: 'vmax-hub', version: '0.6.1' } });
+    await read(1, 'initialize', { clientInfo: { name: 'vmax-hub', version: '0.7.0' } });
     send({ method: 'initialized' });
     const a = await read(2, 'account/read');
     const limits = a?.account?.type === 'chatgpt' ? await read(3, 'account/rateLimits/read') : null;
@@ -313,6 +313,8 @@ export const usageSchema = z
   );
 export type Session = { id: string; usage: Usage; step: Step };
 export type Request = {
+  // Where the native session is open, when that is not the tree the task is about.
+  cwd?: string;
   tree: string;
   dir: string;
   step: Step;

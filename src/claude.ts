@@ -180,6 +180,13 @@ export function skillPlugins(base = join(homedir(), '.vmax-hub', 'plugins')) {
   }
   return dirs;
 }
+// Headless Claude lists the user's skills but not their CLAUDE.md, which says when to use this one.
+// In 115 such sessions it was never used. Panels and Codex read the user's rule themselves.
+export const workflowHint = () =>
+  existsSync(join(homedir(), '.claude', 'skills', 'vmax-workflow', 'SKILL.md')) ||
+  existsSync(join(homedir(), '.agents', 'skills', 'vmax-workflow', 'SKILL.md'))
+    ? "For substantial work apply the vmax-workflow skill, the user's own way of working. Simple tasks do not need it."
+    : '';
 export function profile(step: Step, web: boolean, tree: string, tools: string[] = []) {
   if (!models.claude.includes(step.model)) throw Error('unsupported subscription model');
   const env = { ...cleanEnv(tools), ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };

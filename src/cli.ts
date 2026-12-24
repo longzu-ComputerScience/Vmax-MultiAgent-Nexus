@@ -175,7 +175,7 @@ function guide(s: Store) {
   };
   return {
     start:
-      'You are the coordinator. Pass the user request on in their words plus decisions already made. Do not restate code or plan for the agent. Full procedure: README_FOR_CHATGPT.md.',
+      'You are the coordinator. Pass the user request on in their words plus decisions already made. For complex or uncertain work research first and add what you found with sources, as context the agent may question, not as a plan to follow. Full procedure: README_FOR_CHATGPT.md.',
     submit:
       'goal submit --project P --key K --brief-file ABS.json. Same K and brief after a lost connection, never a new K.',
     brief: {
@@ -189,12 +189,13 @@ function guide(s: Store) {
       'Agents work in the user repository on its current branch, with uncommitted changes in place. Finished means COMPLETED, not committed. Add "commit": true or a message to the brief only when the user asked for a commit. "place":"worktree" only when the user wants an isolated copy. Permission modes, sandbox, model and effort of an open session stay as the user set them.',
     research:
       'More research from Claude: goal amend G --research --note-file ABS.txt for a workflow 3 goal (also after COMPLETED). A workflow 1 goal waiting with "Codex asks for research:" needs a research goal to Claude, then approve ID --note-file with the answer.',
-    register: 'project detect --repo ABS proposes a policy and the questions to ask. Then project add P --repo ABS --policy-file ABS.json.',
+    register: 'project detect --repo ABS proposes a policy and the questions to ask. Then project add P --repo ABS --policy-file ABS.json. --repo may be the folder the user has open: when the Git repository is a folder in it, the policy gets "workspace". On a registered project: project access P --policy-file with {"workspace": ABS}.',
     follow:
       'status, goal report G [--full], goal events G --since N, inbox --since N, wait G --timeout 1. Never ask an agent for progress.',
     control:
       'goal amend G --note-file ABS.txt (also after COMPLETED, same session and repository), goal commit G [--note MESSAGE] when the user asks for a commit afterwards, goal accept G only for a worktree goal (ask first), goal pause|resume|cancel G, goal skip-review G when only the review waits, approvals, approve|deny ID. STOPPING means the native turn may still be running.',
-    sessions: 'session list|bind|new|open|unbind P [ID] --provider codex|claude. Needs panel:true.',
+    sessions:
+      'session list|bind|new|open|unbind P [ID] --provider codex|claude. Needs panel:true. The list covers the repository and the workspace of the project. Several sessions: show name, started and status to the user and bind the ID they choose, never guess. boundTo means another project uses it, needsReload that its VS Code window must be reloaded once before it can take a task.',
     upkeep: 'doctor --refresh after an update or login problem, clean to remove finished worktrees and copies.',
     projects: s.db.prepare('SELECT id FROM projects ORDER BY id').all().map((r) => r.id),
     quota: { codex: quota('quota'), claude: quota('quotaClaude') },
@@ -232,6 +233,7 @@ async function main() {
     allowPositionals: true,
     options: {
       repo: str,
+      workspace: str,
       provider: str,
       goal: str,
       profile: str,
@@ -316,7 +318,7 @@ async function main() {
     };
   }
   if (cmd === 'clean') return clean(s);
-  if (cmd === 'project' && sub === 'detect') return detect(localPath(required(v.repo)), s.home);
+  if (cmd === 'project' && sub === 'detect') return detect(localPath(required(v.repo)), s.home, v.workspace);
   if (cmd === 'goal' && sub === 'accept') {
     const g = s.goal(required(target));
     if (g.p.checkout?.before) throw Error('nothing to accept, the result is already in ' + g.repo);
@@ -427,7 +429,7 @@ async function main() {
       )
       .get();
     const daemon = wake ? await ensure(s) : { pid: await ping(s) };
-    if (cmd === 'guide') return { ...guide(s), version: '0.6.1' };
+    if (cmd === 'guide') return { ...guide(s), version: '0.7.0' };
     return id ? { ...view(s.goal(id)), daemon } : { goals: s.list().map(view), daemon };
   }
   let result;

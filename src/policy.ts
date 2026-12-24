@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { join, relative, isAbsolute, matchesGlob } from 'node:path';
+import { join, relative, isAbsolute, matchesGlob, normalize } from 'node:path';
 import { models, restrictions, type Brief, type Policy, type Provider, type Role } from './contracts.ts';
 
 export function hash(data: unknown) {
@@ -49,6 +49,9 @@ export const isSensitive = (path: string) => sensitive.test(path);
 // Written only when a project pattern names them, for example tests/** or package.json.
 const guarded =
   /(^|\/)(tests?|__tests__|specs?|eval|benchmarks?|test[_.-][^/]*|bench[_.-][^/]*|[^/]*[._](?:spec|test)\.[^/]*|package(-lock)?\.json|[^/]*config\.[^/]*|agents\.md|claude\.md|[^/]*\.(?:cmd|bat|ps1)|\.[^/]*)(\/|$)/i;
+// Windows paths differ in letter case, slashes and the long path prefix without being different.
+export const same = (a: string, b: string) =>
+  normalize(a.replace(/^\\\\\?\\/, '')).toLowerCase() === normalize(b.replace(/^\\\\\?\\/, '')).toLowerCase();
 export function inside(root: string, file: string) {
   const rel = relative(root, file);
   return !!rel && !isAbsolute(rel) && !rel.startsWith('..');
@@ -109,7 +112,8 @@ type Planned = {
 };
 export function authorize(global: Policy, project: Policy, b: Brief) {
   const layers = [global, project, b.policy];
-  if (global.checks || global.tools) throw Error('checks and tools are project-only policy settings');
+  if (global.checks || global.tools || global.workspace || global.folders)
+    throw Error('checks, tools, workspace and folders are project-only policy settings');
   if (!project.native || global.native === false || layers.some((p) => p.read || p.sources))
     throw Error(
       'native worktree needs explicit native:true project and no legacy read/source restrictions. Register a trusted project separately',

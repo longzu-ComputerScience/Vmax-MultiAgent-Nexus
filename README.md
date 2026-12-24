@@ -67,11 +67,13 @@ node bin/vmax.mjs project add churn --repo 'C:\projects\churn' --policy-file 'C:
 | `checkout` | Cho agent sửa ngay trong repo đang mở, kể cả khi có thay đổi chưa commit. Đây là cách làm mặc định. Không cấp thì Hub báo thiếu quyền, không tự chuyển sang worktree |
 | `commit` | `false` là cấm Hub commit. Không ghi gì thì Hub chỉ commit khi bạn yêu cầu |
 | `panel` | Chạy trong phiên VS Code để bạn xem và can thiệp |
+| `workspace` | Thư mục bạn mở Claude hoặc Codex, khi nó không phải là chính Git repo: thư mục cha chứa repo, hoặc một thư mục con của repo |
+| `folders` | Thư mục của workspace, ngoài repo, mà agent được ghi, ví dụ `artifacts`. Mặc định phần ngoài repo chỉ để đọc |
 | `web` | Cho tra cứu công khai |
 | `approval` | Hỏi bạn trước mỗi commit |
 | `maxCalls`, `minutes`, `maxUsage` | Hạ trần số lượt, thời gian, phần trăm quota. Trần mặc định 12 lượt, 60 phút. Quota không có trần mặc định, `maxUsage` chỉ có tác dụng khi bạn đặt |
 
-File chứa bí mật như `.env`, khóa và thư mục `.git`, `.claude`, `.codex`, `node_modules` không bao giờ được đưa vào commit của Hub. Giới hạn chung cho mọi project đặt ở `~/.vmax-hub/policy.json`. Đổi `checkout`, `panel` và `commit` sau này bằng `project access P --policy-file ABS.json`.
+File chứa bí mật như `.env`, khóa và thư mục `.git`, `.claude`, `.codex`, `node_modules` không bao giờ được đưa vào commit của Hub. Giới hạn chung cho mọi project đặt ở `~/.vmax-hub/policy.json`. Đổi `checkout`, `panel`, `commit`, `workspace` và `folders` sau này bằng `project access P --policy-file ABS.json`.
 
 Chỉ đăng ký repo bạn tin. Sandbox chặn ghi ra ngoài nhưng agent vẫn có thể đọc file khác trên máy.
 

@@ -6,8 +6,10 @@ import { infer, weighted, type Turn, type Snapshot, type Request } from './adapt
 import { active, randomId, Store, type Goal } from './store.ts';
 import { sameRights, authorize, checkedPath, globalPolicy, hash, redact, type Step } from './policy.ts';
 import { applyTurn, next, outOfScope, noChange, prompt, releasable, stepOf, verified, type Outcome } from './workflow.ts';
-import { panel, selection, settle, type Delivery } from './panel.ts';
+import { boundElsewhere, panel, selection, sessionCwd, settle, type Delivery } from './panel.ts';
+import { sessionDirs, whereabouts } from './places.ts';
 import { mailbox } from './bridge.ts';
+import { workflowHint } from './claude.ts';
 import {
   absorb,
   checkout,
@@ -432,15 +434,32 @@ export async function run(
             ' or session new',
         );
       const isPanel = !!selected;
+      const project = { ...s.project(g.project), repo: tree };
+      let at = tree;
+      if (selected) {
+        const other = boundElsewhere(s, selected, g.project);
+        if (other) return waiting('this session is bound to project ' + other + '. Choose another session');
+        const found = sessionCwd(s, g, provider, selected, tree);
+        if (!found) return waiting('session ' + selected + ' is not open in ' + sessionDirs(project, tree).join(' or ') + '. Use session open ' + g.project + ' ' + selected + ' --provider ' + provider);
+        at = found;
+      }
       p.surface = isPanel ? 'panel' : 'headless';
       const parent = role === 'review' ? undefined : p.sessions[p.index];
       const mode = isPanel ? 'panel' : parent ? (p.fork ? 'fork' : 'resume') : 'new';
-      const input = prompt(b, p, isPanel, tree);
+      const known = !!(p.sessions[p.index] || p.panels?.[p.index]);
+      const input = prompt(
+        b,
+        p,
+        isPanel,
+        tree,
+        whereabouts(project, at, role === 'implement', known) || (provider === 'claude' && !isPanel && !known ? workflowHint() : ''),
+      );
       attempt = p.delivery?.attempt ?? randomId();
       const dir = join(root, attempt);
       if (!p.delivery) mkdirSync(dir);
       const request: Request = {
         tree,
+        cwd: at,
         dir,
         step,
         parent,
@@ -509,7 +528,7 @@ export async function run(
           // A dispatched session cannot be trusted for another delta until the final counters are known.
           delete p.sessions[p.index];
           p.fork = false;
-          s.record(g, 'dispatch', { role, attempt, provider, mode });
+          s.record(g, 'dispatch', { role, attempt, provider, mode, repo: tree, ...(delivery ? { session: delivery.session, cwd: delivery.cwd } : {}) });
           persist(next(p));
         });
       };

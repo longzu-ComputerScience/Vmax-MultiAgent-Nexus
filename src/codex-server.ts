@@ -2,16 +2,14 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { homedir } from 'node:os';
-import { join, resolve, normalize, toNamespacedPath } from 'node:path';
+import { join, resolve, toNamespacedPath } from 'node:path';
 import { realpathSync, readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { cleanEnv, discover, killTree, usageSchema, account, type Request, type Turn, type Usage } from './adapters.ts';
-import { inside, redact, type Step } from './policy.ts';
+import { inside, redact, same, type Step } from './policy.ts';
 
 export const uuid = (id: unknown) => z.uuid().parse(id);
-export const same = (a: string, b: string) =>
-  normalize(a.replace(/^\\\\\?\\/, '')).toLowerCase() === normalize(b.replace(/^\\\\\?\\/, '')).toLowerCase();
 const content = (text: string) => [{ type: 'text', text, text_elements: [] }];
 export async function server(
   cwd: string,
@@ -83,7 +81,7 @@ export async function server(
     });
   try {
     await call('initialize', {
-      clientInfo: { name: 'vmax-hub', version: '0.6.1' },
+      clientInfo: { name: 'vmax-hub', version: '0.7.0' },
       capabilities: { experimentalApi: true },
     });
     send({ method: 'initialized' });

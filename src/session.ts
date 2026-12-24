@@ -5,9 +5,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { cleanEnv } from './adapters.ts';
 import { agents, claudeRows } from './bridge.ts';
-import { codexAccess, codexRows, createThread, same, server, uuid } from './codex-server.ts';
-import { binding } from './panel.ts';
-import { globalPolicy, localPath } from './policy.ts';
+import { codexAccess, codexRows, createThread, server, uuid } from './codex-server.ts';
+import { binding, boundElsewhere } from './panel.ts';
+import { sessionDirs } from './places.ts';
+import { globalPolicy, localPath, same } from './policy.ts';
 import type { Store } from './store.ts';
 import { stepOf } from './workflow.ts';
 import { treePath } from './workspace.ts';
@@ -54,7 +55,11 @@ export async function sessions(
   const { repo, policy } = s.project(project);
   const g = goal ? s.goal(goal) : undefined;
   if (g && (g.project !== project || !g.p.place)) throw Error('goal workspace not available');
-  const cwd = g?.p.place === 'worktree' ? treePath(s.home, g.p.key) : repo;
+  const tree = g?.p.place === 'worktree' ? treePath(s.home, g.p.key) : repo;
+  const dirs = sessionDirs({ repo, policy }, tree);
+  // Hub sessions start where the user works. A Codex one gets its write access from the Hub, so it
+  // starts in the repository and cannot reach the rest of the workspace.
+  let cwd = tree;
   const step = g && stepOf(g.p);
   const runtime = requested ?? step?.runtime;
   const provider = z.enum(['codex', 'claude']).parse(runtime ?? 'codex');
@@ -67,20 +72,21 @@ export async function sessions(
     throw Error('project panel permission required');
   const list = (p: string) =>
     p === 'claude'
-      ? claudeRows(s.home, cwd)
-      : codexRows(cwd).map(({ policy, ...v }) => ({ ...v, access: codexAccess(policy, cwd) }));
+      ? claudeRows(s.home, dirs)
+      : dirs.flatMap(codexRows).map(({ policy, ...v }) => ({ ...v, access: codexAccess(policy, v.cwd) }));
   if (op === 'list') {
     const rows = [],
       unavailable = [];
     for (const p of runtime ? [provider] : ['claude', 'codex']) {
       try {
-        rows.push(...list(p));
+        for (const row of list(p)) rows.push({ ...row, boundTo: boundElsewhere(s, row.session, project), needsReload: ('bridge' in row && row.bridge < 6) || undefined });
       } catch {
         unavailable.push(p);
       }
     }
     return {
-      cwd,
+      repo: tree,
+      workspace: dirs[1],
       sessions: rows,
       unavailable,
       bindings: s.db.prepare('SELECT * FROM bindings WHERE project=?').all(project),
@@ -112,6 +118,7 @@ export async function sessions(
         .get(project, provider)
     )
       throw Error('resolve existing delivery before creating a new session');
+    if (provider === 'claude') cwd = dirs[1] ?? tree;
     if (id || (g && g.state !== 'WAITING_SESSION' && (!lease || lease !== g.owner)))
       throw Error('new needs idle workspace or waiting goal');
     if (provider === 'codex') {
@@ -135,8 +142,16 @@ export async function sessions(
       // The extension focuses an empty tab that is already open instead of making another one.
       // Use that tab only when it is the one empty, unbound Claude session in this folder.
       const bound = (id: string) => !!s.db.prepare('SELECT 1 FROM bindings WHERE session=?').get(id);
-      for (let i = 0; i < 10; i++) {
-        const empty = claudeRows(s.home, cwd).filter((row) => row.turns === 0);
+      // A cold start of VS Code took 20 seconds and more.
+      for (let i = 0; Date.now() < before + 40000; i++) {
+        let empty: ReturnType<typeof claudeRows>;
+        try {
+          empty = claudeRows(s.home, cwd).filter((row) => row.turns === 0);
+        } catch {
+          // The list can time out while VS Code is starting. The window is open, so look again.
+          await delay(1000);
+          continue;
+        }
         const made = empty.filter((row) => row.started >= before);
         const fresh = made.length || i < 3 ? made : empty.filter((row) => !bound(row.session));
         if (fresh.length > 1) break;
@@ -151,18 +166,22 @@ export async function sessions(
     }
     s.db.prepare('INSERT INTO native_sessions VALUES(?,?,?,?)').run(provider, selected, cwd, Date.now());
   } else {
-    if (!selected && op === 'open' && saved && same(String(saved.cwd), cwd)) selected = uuid(saved.session);
+    if (!selected && op === 'open' && saved && dirs.some((dir) => same(String(saved.cwd), dir))) selected = uuid(saved.session);
     if (!selected) throw Error('session ID required');
     const known = s.db
       .prepare(
-        'SELECT provider FROM native_sessions WHERE id=? AND cwd=? UNION SELECT provider FROM bindings WHERE session=? AND cwd=?',
+        // Made by the Hub, chosen by the user, or already used for work of this project.
+        `SELECT provider,cwd FROM native_sessions WHERE id=? UNION SELECT provider,cwd FROM bindings WHERE session=?
+         UNION SELECT json_extract(e.data,'$.provider'),json_extract(e.data,'$.cwd') FROM events e JOIN goals g ON g.id=e.goal
+         WHERE e.kind='dispatch' AND json_extract(g.data,'$.project')=? AND json_extract(e.data,'$.session')=? AND json_extract(e.data,'$.cwd') IS NOT NULL`,
       )
-      .get(selected, cwd, selected, cwd);
+      .all(selected, selected, project, selected)
+      .find((v) => dirs.some((dir) => same(String(v.cwd), dir)));
     if (!runtime) {
       if (known) which = z.enum(['codex', 'claude']).parse(known.provider);
       else {
         try {
-          which = codexRows(cwd).some((v) => v.session === selected) ? 'codex' : 'claude';
+          which = dirs.flatMap(codexRows).some((v) => v.session === selected) ? 'codex' : 'claude';
         } catch {
           which = 'claude';
         }
@@ -170,8 +189,11 @@ export async function sessions(
     }
     if ([global, policy].some((layer) => layer.providers && !layer.providers.includes(which)))
       throw Error('provider outside policy');
-    if (known?.provider !== which && !list(which).some((v) => v.session === selected))
-      throw Error('unknown session or wrong provider/workspace');
+    const row = known?.provider === which ? known : list(which).find((v) => v.session === selected);
+    if (!row) throw Error('unknown session or wrong provider/workspace. Sessions of this project are open in ' + dirs.join(' or '));
+    cwd = String(row.cwd);
+    const other = op === 'bind' && boundElsewhere(s, selected, project);
+    if (other) throw Error('this session is bound to project ' + other + '. Choose another session, or unbind it there first');
   }
   if (op === 'open' && which === 'claude' && agents().some((a) => a.sessionId === selected))
     return {

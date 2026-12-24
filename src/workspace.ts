@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { cleanEnv } from './adapters.ts';
-import { checkedPath, hash, hasCredential, inside, isSensitive, safePath, writable, type Rights } from './policy.ts';
+import { checkedPath, hash, hasCredential, inside, isSensitive, safePath, same, writable, type Rights } from './policy.ts';
 import { createHash } from 'node:crypto';
 
 // cmd/git.exe is a launcher that starts this binary. Calling it directly halves each call.
@@ -125,12 +125,12 @@ function stored(repo: string, file: string, base: string, oid?: string) {
 }
 export function repoRoot(path: string, home: string) {
   if (!/^[A-Za-z]:[\\/]|^\/[^/]/.test(path)) throw Error('local absolute project path required');
-  const repo = realpathSync(path);
+  const repo = realpathSync.native(path);
   if (
-    repo === home ||
+    same(repo, home) ||
     inside(repo, home) ||
     inside(home, repo) ||
-    realpathSync(git(repo, ['rev-parse', '--show-toplevel']).trim()) !== repo
+    !same(realpathSync.native(git(repo, ['rev-parse', '--show-toplevel']).trim()), repo)
   )
     throw Error('invalid or overlapping project root');
   return repo;

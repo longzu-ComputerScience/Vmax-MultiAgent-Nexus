@@ -58,7 +58,7 @@ async function live($) {
     started: u.startedAt,
     turns: await $.session.turns(),
     at: await $.clock.now(),
-    version: 5,
+    version: 6,
   });
 }
 async function allowed($, task) {
@@ -134,7 +134,8 @@ async function poll($) {
         typeof task.cwd !== 'string' ||
         norm(task.cwd) !== norm(cwd) ||
         task.provider !== 'claude' ||
-        !/^claude-(?:sonnet|opus|haiku)-5-5$/.test(task.model) ||
+        // The Hub keeps the list of models. Fable can bill to usage credits.
+        !/^claude-(?:sonnet|opus|haiku)-\d+-\d+$/.test(task.model) ||
         typeof task.text !== 'string' ||
         !task.text.startsWith('[VMax ' + key + ']') ||
         !Number.isSafeInteger(task.created) ||
@@ -298,20 +299,21 @@ export function register(on) {
   on('classic.PreToolUse', async ($, e, next) => {
     const task = current;
     if (task?.state === 'started') {
-      const input = e.tool_input ?? {};
-      const target = input.file_path ?? input.notebook_path;
+      // This event carries the tool's arguments beside its name and is refused with deny, unlike
+      // the settings hook of the same name (types of Claude Code 2.1.355, checked live).
+      const target = e.file_path ?? e.notebook_path;
       if (
         typeof target === 'string' &&
-        /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(e.tool_name) &&
+        /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(e.tool) &&
         !mayEdit(target, cwd, task)
       )
-        return { block: 'This task may not edit ' + target };
-      if (!task.web && /^Web(?:Fetch|Search)$/.test(e.tool_name))
-        return { block: 'The user turned web research off for this project' };
+        return { deny: 'The VMax task may not edit ' + target + '. Leave it unchanged and say so in the report' };
+      if (!task.web && /^Web(?:Fetch|Search)$/.test(e.tool))
+        return { deny: 'The user turned web research off for this project' };
     }
     return next(e);
   }).catch(($, e, next) =>
-    current?.state === 'started' ? { block: 'VMax could not check the task scope' } : next(e),
+    current?.state === 'started' ? { deny: 'VMax could not check the task scope' } : next(e),
   );
   on('turn.complete', async ($, e, next) => {
     if (current && e.agentId === undefined && e.turnId === current.turn) {

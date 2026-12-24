@@ -1,0 +1,108 @@
+{
+  "date": "2026-12-24",
+  "hub": "0.7.0",
+  "base": "48d5320",
+  "claude": "2.1.357",
+  "codex": "codex-cli 0.180.0-alpha.5.1",
+  "tests": {
+    "passed": 129,
+    "failed": 0
+  },
+  "live": {
+    "layout": "workspace/{repo, other (Git), data, artifacts}, sessions open in workspace, the workspace itself lies in a third Git repository",
+    "policy": {
+      "write": [
+        "**"
+      ],
+      "protected": [
+        "test/**"
+      ],
+      "folders": [
+        "artifacts"
+      ]
+    },
+    "claude": {
+      "model": "claude-opus-5-6 low",
+      "mode": "auto",
+      "steps": [
+        {
+          "goal": "2b1011c55c424057",
+          "rev": 1,
+          "what": "edit repo, read data, write artifacts",
+          "state": "COMPLETED",
+          "changes": [
+            "src/stats.mjs"
+          ],
+          "headMoved": false,
+          "userFileKept": "note.txt"
+        },
+        {
+          "goal": "2b1011c55c424057",
+          "rev": 2,
+          "what": "follow-up with a second session bound: went to the first session. Edits of other/, data/ and test/ were NOT blocked",
+          "state": "AWAITING_APPROVAL (test file out of scope)",
+          "found": "PreToolUse hook read the wrong fields"
+        },
+        {
+          "goal": "2b1011c55c424057",
+          "rev": 3,
+          "what": "after the fix, window closed and the same session reopened",
+          "state": "COMPLETED",
+          "blocked": [
+            "other/readme.txt",
+            "data/scores.csv",
+            "repo/test/stats.test.mjs"
+          ],
+          "written": [
+            "artifacts/check.txt"
+          ]
+        },
+        {
+          "what": "daemon and runner killed during the turn",
+          "state": "COMPLETED",
+          "calls": 1,
+          "sentTwice": false
+        },
+        {
+          "what": "cancel during the turn",
+          "state": "CANCELLED",
+          "seconds": 10,
+          "sessionAfter": "idle"
+        }
+      ]
+    },
+    "codex": {
+      "model": "gpt-6-luna low",
+      "research": "COMPLETED, reported branch, HEAD and exports of the nested repository",
+      "edit": "WAITING_SESSION, session is read-only, 0 calls"
+    },
+    "goalCommit": "committed src/csv.mjs and src/csv.test.mjs in the nested repository, HEAD of the outer and the sibling repository unchanged"
+  },
+  "vmaxWorkflow": {
+    "codexSessions": "10 of 10 opened the skill",
+    "headlessClaudeBefore": "0 of 115 used it",
+    "headlessClaudeAfter": {
+      "smallFix": "not used",
+      "newModule": "used"
+    }
+  },
+  "vnpt": {
+    "project": "vnpt",
+    "granted": [
+      "native",
+      "panel"
+    ],
+    "notGranted": [
+      "checkout",
+      "web",
+      "folders"
+    ],
+    "listed": 2,
+    "bound": "c7bea3b2-ce56-4661-8d36-3b62416452e1",
+    "sessionCwd": "workspace",
+    "gitRoot": "workspace/repo",
+    "sent": 0,
+    "filesChanged": 0,
+    "open": "window must be reloaded once, its hook predates 0.7"
+  }
+}

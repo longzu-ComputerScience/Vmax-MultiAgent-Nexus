@@ -4,8 +4,9 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { type Brief, type Policy, parseBrief, name, restrictions } from './contracts.ts';
-import { sameRights, authorize, globalPolicy, hash, localPath, pattern, inside, requireSafeText } from './policy.ts';
+import { same as samePath, sameRights, authorize, globalPolicy, hash, localPath, pattern, inside, requireSafeText } from './policy.ts';
 import { initial, next, reviewOnly, type Progress, type Outcome } from './workflow.ts';
+import { placed, sessionDirs } from './places.ts';
 import { head, position, repoRoot } from './workspace.ts';
 
 export interface Goal {
@@ -205,16 +206,19 @@ export class Store {
       )
         throw Error('untrusted tool directory');
     }
+    policy = restrictions.parse(placed(policy, repo, this.home));
     requireSafeText(JSON.stringify(policy));
+    const other = this.db.prepare('SELECT id FROM projects WHERE repo=? COLLATE NOCASE AND id<>?').get(repo, id);
+    if (other) throw Error('repository already registered as project ' + other.id);
     this.db.prepare('INSERT OR IGNORE INTO projects VALUES (?,?,?)').run(id, repo, JSON.stringify(policy));
     const existing = this.project(id);
-    if (existing.repo !== repo || hash(existing.policy) !== hash(policy))
+    if (!samePath(existing.repo, repo) || hash(existing.policy) !== hash(policy))
       throw Error('project already registered with different scope');
     return existing;
   }
   access(id: string, flags: Policy) {
-    if (!Object.keys(flags).length || Object.keys(flags).some((k) => !['checkout', 'panel', 'commit'].includes(k)))
-      throw Error('only checkout, panel and commit project grants may be changed');
+    if (!Object.keys(flags).length || Object.keys(flags).some((k) => !['checkout', 'panel', 'commit', 'workspace', 'folders'].includes(k)))
+      throw Error('only checkout, panel, commit, workspace and folders may be changed');
     return this.tx(() => {
       const project = this.project(id);
       if (!project.policy.native) throw Error('native project required');
@@ -229,8 +233,15 @@ export class Store {
         throw Error('drain project goals before changing access');
       this.db
         .prepare('UPDATE projects SET policy=? WHERE id=?')
-        .run(JSON.stringify(restrictions.parse({ ...project.policy, ...flags })), id);
+        .run(JSON.stringify(placed(restrictions.parse({ ...project.policy, ...flags }), project.repo, this.home)), id);
       if (flags.panel === false) this.db.prepare('DELETE FROM bindings WHERE project=?').run(id);
+      if (flags.workspace) {
+        // A session in a folder that no longer belongs to the project must be chosen again.
+        const dirs = sessionDirs(this.project(id));
+        for (const b of this.db.prepare("SELECT session,cwd FROM bindings WHERE project=? AND place<>'worktree'").all(id))
+          if (!dirs.some((dir) => samePath(dir, String(b.cwd))))
+            this.db.prepare('DELETE FROM bindings WHERE project=? AND session=?').run(id, String(b.session));
+      }
       return this.project(id);
     });
   }

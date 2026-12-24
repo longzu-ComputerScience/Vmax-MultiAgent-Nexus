@@ -1,12 +1,31 @@
-# VMax Agent Hub 0.6: báo cáo nghiệm thu
+# VMax Agent Hub 0.7: báo cáo nghiệm thu
 
 **Phán quyết: PARTIAL.** Ba cách làm đã chạy thật, và việc của Hub giờ hiện trực tiếp trong panel Codex đang mở. Chưa gọi là READY vì:
 
 - Chưa đo lại chất lượng h5 sau bản sửa quyền xem ảnh. Lúc đó quota tuần của Claude ở 91%, trên ngưỡng 80% cũ của Hub. Từ 0.6.1 ngưỡng này đã bỏ, có thể chạy bất cứ lúc nào.
 - Cách 3 nhiều vòng đã chạy thật với planner là Codex, chưa chạy với planner là Claude, cùng lý do quota.
-- Bản 0.6 chưa được ChatGPT nghiệm thu. Hai goal `name.md` ngày 23/12 là trên bản 0.5.
+- Bản 0.6 và 0.7 chưa được ChatGPT nghiệm thu. Hai goal `name.md` ngày 23/12 là trên bản 0.5.
 
-Ngày 23/12/2026. Bàn giao 0.3 ở `git show 8cc0783:HANDOFF.md`.
+Ngày 24/12/2026. Bàn giao 0.3 ở `git show 8cc0783:HANDOFF.md`.
+
+## 0D. Bản 0.7: tách workspace của phiên khỏi Git repo (24/12, sau `48d5320`)
+
+Bằng chứng: `evidence/workspace-0.7.json`. Test 129/129. Thiết kế: mục "Workspace và Git repo" trong [ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Nguyên nhân gốc:** Hub dùng một đường dẫn cho hai việc, vừa là Git root vừa là cwd của phiên. Phiên mở ở thư mục cha vì vậy bị coi là của project khác.
+
+**Các lỗi khác chỉ lộ ra khi chạy thật, đã sửa:**
+- Hook Claude chưa bao giờ chặn được sửa file ngoài phạm vi: đọc `tool_name` và trả `block`, trong khi Claude Code truyền `tool` và chờ `deny`. Test mô phỏng dùng cùng giả định sai. Kiểm tra sau lượt vẫn bắt được file trong repo.
+- Hub và hook chỉ nhận model 5.5, nên phiên Opus 5.6 không nhận được việc.
+- `session new` báo lỗi khi VS Code khởi động nguội lâu, `session open` không nhận phiên đã đóng mà project từng dùng.
+- Claude chạy nền thấy skill `vmax-workflow` nhưng không dùng lần nào trong 115 phiên. Thêm một câu nhắc: việc lớn đã tự gọi skill (1/1), việc nhỏ thì không (1/1). Mẫu nhỏ.
+
+**Giới hạn còn lại:**
+- Cửa sổ VS Code mở trước bản này cần reload một lần. `session list` ghi `needsReload`.
+- Lớp chặn chỉ thấy công cụ sửa file, không thấy Bash. File ngoài repo không được Hub theo dõi, agent tự báo.
+- Multi-root: phiên chạy ở thư mục đầu tiên. Thư mục đó phải là repo, chứa repo hoặc nằm trong repo.
+- Dự án bị di chuyển: Hub dừng và nêu lý do. Đăng ký lại bằng tên project mới, chưa có lệnh đổi đường dẫn.
+- Phiên ở thư mục con của repo và phiên Codex đang có cửa sổ giữ ở workspace mới có test tự động, chưa chạy thật.
 
 ## 0C. Bản 0.6.1: bỏ ngưỡng dừng 80% quota (24/12)
 
