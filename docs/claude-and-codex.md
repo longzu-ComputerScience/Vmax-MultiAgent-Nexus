@@ -21,10 +21,10 @@ For people who work in the Claude or Codex panel, and for the agents themselves.
 
 ## For the agents
 
-There is nothing to install or learn. A request from Nexus is a request from the user:
+There is nothing to install or learn. A request from Nexus is a request from the user, in their own words or summed up by ChatGPT from the conversation:
 
 - Work as you would in a direct session, with your own judgment, tools, skills and project instructions.
-- The part headed *Context, to check rather than to follow* holds what ChatGPT already found. Treat it as information.
+- The part headed *Context, to check rather than to follow* holds what ChatGPT already found or suggests. Treat it as information.
 - Your final message is passed on whole. Write it for the reader: ChatGPT and the user, or the other agent. What you only did or thought, but did not write there, does not travel.
 - If you need an answer before you can finish, end with the line `VMAX: question`.
 
@@ -37,7 +37,7 @@ When Claude plans and Codex carries out, Claude ends its message with one line t
 | `VMAX: question` | ChatGPT gets the question and brings the answer back |
 | `VMAX: done` | Finished, nothing to carry out |
 
-Codex sees only the original request and Claude's final message, so the plan should stand on its own. If Codex ends with `VMAX: question`, the question goes to Claude. Without a readable last line from Claude nothing is lost: ChatGPT gets the text and decides the next step.
+Codex sees only the first request and Claude's final message, not the context or later messages to Claude, so the plan should stand on its own and name what changed. If Codex ends with `VMAX: question`, the question goes to Claude. Without a readable last line from Claude nothing is lost: ChatGPT gets the text and decides the next step.
 
 The message tells the agent about these lines when they are needed. You do not have to add them to `CLAUDE.md` or `AGENTS.md`.
 

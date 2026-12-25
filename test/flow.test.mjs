@@ -37,6 +37,25 @@ test('Claude plans, Codex carries out and reports straight to ChatGPT', async ()
   assert.equal(g.agent, 'codex');
   assert.equal(g.answers.codex, 'Built it.');
 });
+test('context to check goes to the agent that starts, Codex gets the plan made from it', async () => {
+  const context = 'Library B may be faster';
+  for (const [to, answers, seen] of [
+    ['claude+codex', ['ASK\nVMAX: question', 'B is slower, use A.\nVMAX: codex', 'Built with A.'], [true, false, false]],
+    ['codex', ['Built.'], [true]],
+    ['claude', ['Found it.', 'Fixed.'], [true, true]],
+  ]) {
+    const { s, send } = fixture(),
+      p = ports(answers);
+    const id = send('Add search', to, { context });
+    await drive(s, p);
+    if (to === 'claude+codex') s.reply(id, 'Only for admins');
+    // Claude worked alone here and was not told that Codex would follow.
+    if (to === 'claude') s.reply(id, 'Fix it', 'codex');
+    await drive(s, p);
+    assert.deepEqual(p.calls.map((c) => c.text.includes(context)), seen, to);
+    assert.equal(s.goal(id).state, 'COMPLETED');
+  }
+});
 test('several rounds: Claude decides, both keep their own session, later messages carry only what is new', async () => {
   const { s, send } = fixture(),
     p = ports(['Measure first.\nVMAX: codex_return', '42 ms', 'Now cache it.\nVMAX: codex_return', '7 ms', 'Enough, 7 ms.\nVMAX: done']);

@@ -24,10 +24,22 @@ Below, `...` stands for `node '<NEXUS_FOLDER>\bin\vmax.mjs'`.
 ```
 
 - The place is a project name or a folder path. A new folder is recorded by itself. If a folder holds several repositories, Nexus lists them so that you can ask the user.
-- `--file` holds the request in the user's words with every detail they gave. Do not shorten it. Write the file with Desktop Commander's `write_file` (UTF-8) and pass its path. Every character then arrives as written, except whitespace after the last word.
+- `--file` holds the task, see [What to write](#what-to-write). Write the file with Desktop Commander's `write_file` (UTF-8) and pass its path. Every character then arrives as written, except whitespace after the last word.
 - `--text "..."` is only for a short line without `"`. Windows PowerShell 5.1 breaks double quotes in program arguments: words get lost, quotes vanish or the next option is swallowed. When Nexus notices, it answers `Nothing was sent`. Write the text to a file then and use `--file`.
-- `--context` holds decisions already made and what you found, with sources. The agent gets it as information to check. Leave it out if there is none.
+- `--context` holds what you found, with sources, and your own suggestions. The agent gets it as information to check, not as the user's wish. Leave it out if there is none.
 - After a lost connection run the same command again. Nexus returns the task it already has. To really run it again, add a new `--key`.
+
+### What to write
+
+The agent does not see this chat. It takes the text as the user's request to it, so write what it needs for the work, once.
+
+- **The user's message is already the task for the agent:** pass it on unchanged. Do not add a second version in your words.
+- **The task took shape over several messages, or the message also talks to you:** write the task yourself. Put in the goal, what the user decided last, their limits and details, and what is still open. Leave out the course of the chat, ideas that were dropped, and words meant for you, such as a request to brief the agent.
+- **In both cases** names, paths, numbers, error messages, given wording and everything the user ruled out stay exact. Quote a sentence only if its wording matters.
+- What the user decided belongs in the task. What you suggest belongs in `--context`. Do not say the same thing in both.
+- If the user is only asking or thinking aloud, answer and send nothing.
+
+The same goes for `reply`. The agent remembers its own session, so write only what is new, and name things as the agent knows them: not "the second one", but what it is.
 
 ### Which way
 
@@ -82,11 +94,13 @@ Do not ask the user to give Nexus rights, clean the repository, commit or stash 
   - **The user wants something done afterwards:** the same without `--now`. It waits until the turn ends. `reply G --now` without a text sends at once what is waiting.
   - Never use `pause` or `cancel` and a new `send` for this. If it is not clear which one the user means, "send this too" means `--now`.
 - A Codex session open in VS Code can only be stopped there. Tell the user to press Stop in the panel. If the new message then stays in the queue of the panel, they press Steer on it.
-- `reply G --to claude` or `--to codex`: hand over to the other agent. The last answer goes along, your own text is optional.
+- `reply G --to claude` or `--to codex`: hand over to the other agent. The last answer goes along, and the first request if that agent has not had it. It does not see your replies in between, so say what changed since. Otherwise your own text is optional.
 - `pause G`, `resume G`, `cancel G`. What was already done stays on disk.
 - Commit, push or deploy only when the user asks, and let the agent do it with `reply`.
 
 ## Claude plans, Codex carries out
+
+Both agents read the task in `--file`. Describe the work there, and who does what only if the user wants something special, such as Claude checking the result. `--context` goes to Claude alone, which puts what matters into its plan.
 
 Claude writes the plan and chooses in its last line: Codex reports to you, Codex reports back to Claude, a question, or done. If Codex gets stuck, its question goes to Claude. You do not steer the steps. If Claude's answer has no readable last line, Nexus keeps the text and waits for you: `reply G --to codex` hands it over, or answer Claude. Nexus never calls an agent again just because of the format.
 

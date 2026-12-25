@@ -24,7 +24,7 @@
 
 Kết hợp nhiều AI agent trong một dự án thường đòi hỏi người dùng tự chuyển yêu cầu, kế hoạch và kết quả giữa các ứng dụng. Mỗi lần bàn giao làm tăng thao tác thủ công, buộc phải trình bày lại bối cảnh và khiến tiến độ khó theo dõi.
 
-Vmax Nexus tự động hóa khâu bàn giao này. Bạn mô tả công việc trong ChatGPT. Nexus chuyển nguyên văn yêu cầu đến phiên Claude Code hoặc Codex trên máy tính, theo dõi quá trình thực hiện và trả kết quả về ChatGPT để đánh giá.
+Vmax Nexus tự động hóa khâu bàn giao này. Bạn mô tả công việc trong ChatGPT. ChatGPT giữ nguyên lời bạn khi đó đã là yêu cầu hoàn chỉnh, hoặc tổng hợp lại khi yêu cầu hình thành qua nhiều lượt trao đổi. Nexus chuyển yêu cầu đến phiên Claude Code hoặc Codex trên máy tính, theo dõi quá trình thực hiện và trả kết quả về ChatGPT để đánh giá.
 
 Nexus chỉ đảm nhận việc giao tiếp. Mỗi agent vẫn sử dụng model, công cụ, skill và quyền truy cập do bạn thiết lập.
 

@@ -5,7 +5,7 @@ import { agents, windows } from './bridge.ts';
 import * as claude from './claude.ts';
 import * as codex from './codex.ts';
 import { agentName, message, randomId, type Agent, type Project, type Session } from './common.ts';
-import { compose, route, startFolder } from './flow.ts';
+import { compose, context, route, startFolder } from './flow.ts';
 import { changes, observe } from './git.ts';
 import { gate, reap, type Answer, type Ask, type Request, type Turn, type Wait } from './provider.ts';
 import { create, show } from './session.ts';
@@ -172,7 +172,7 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
             s.db
               .prepare("INSERT INTO runs(id,goal,provider,surface,session,cwd,delivery,started,state,model,effort,promptChars,hubChars) VALUES(?,?,?,?,?,?,?,?,'RUNNING',?,?,?,?)")
               .run(delivery.attempt, id, agent, session.background ? 'background' : 'panel', session.id, session.cwd, delivery.key, now, choice.model ?? null, choice.effort ?? null,
-                text.length, text.length - known - (g.told[agent] ? 0 : g.brief.text.length + (g.brief.context?.length ?? 0)));
+                text.length, text.length - known - (g.told[agent] ? 0 : g.brief.text.length + (context(g)?.length ?? 0)));
             Object.assign(g, { delivery, seen: before });
             g.sessions[agent] = session;
             g.turns++;

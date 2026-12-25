@@ -3,13 +3,15 @@ import type { Goal, Outcome } from './store.ts';
 
 // The three workflows. One agent does everything, or Claude plans and Codex carries out. Agents decide
 // who goes next with one closing line, Nexus only passes texts on.
+// Claude has checked the context for its plan, so Codex gets the plan and not the context once more.
+export const context = (g: Goal) => (g.brief.to === 'claude+codex' && g.agent === 'codex' && g.answers.claude ? undefined : g.brief.context);
 export function compose(g: Goal, project: Project, cwd: string) {
   const first = !g.told[g.agent],
     both = g.brief.to === 'claude+codex';
   const close =
     both && g.agent === 'claude'
       ? first
-        ? 'Your part is the research and the plan. Codex then carries it out in this folder and sees only the request and your final message. End with one line: ' +
+        ? 'Your part is the research and the plan. Codex then carries it out in this folder and sees only the first request and your final message. End with one line: ' +
           'VMAX: codex (Codex reports straight to the user), VMAX: codex_return (its result comes back to you, for another round), VMAX: done (nothing to carry out) or VMAX: question (you need an answer first).'
         : 'End with VMAX: done, VMAX: codex, VMAX: codex_return or VMAX: question.'
       : first
@@ -17,7 +19,7 @@ export function compose(g: Goal, project: Project, cwd: string) {
         : '';
   return [
     first && g.brief.text,
-    first && g.brief.context && 'Context, to check rather than to follow:\n' + g.brief.context,
+    first && context(g) && 'Context, to check rather than to follow:\n' + context(g),
     first && !same(cwd, project.repo) && 'Project folder: ' + project.repo,
     g.message,
     close,

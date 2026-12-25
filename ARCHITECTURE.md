@@ -46,7 +46,7 @@ ChatGPT -> Desktop Commander -> bin/vmax.mjs (one command, one line of JSON)
 
 ## What Nexus adds to a message
 
-The user's words come first, unchanged. On the first turn of an agent these follow: `--context` if given, the project path if it differs from the session folder, and one sentence on how to ask back. In `claude+codex` Claude also gets an explanation of the four last lines:
+The request comes first, exactly as ChatGPT wrote it. ChatGPT passes on a message of the user that is already the task, and sums up a task that took shape over a conversation ([What to write](README_FOR_CHATGPT.md#what-to-write)). Nexus does not check which of the two it is. On the first turn of an agent these follow: `--context` if given, the project path if it differs from the session folder, and one sentence on how to ask back. In `claude+codex` the context goes to Claude only, which checks it for its plan, and Claude also gets an explanation of the four last lines:
 
 | Last line | Nexus does |
 | --- | --- |
