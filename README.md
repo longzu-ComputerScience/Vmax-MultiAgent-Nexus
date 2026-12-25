@@ -35,7 +35,7 @@ Nexus chỉ đảm nhận việc giao tiếp. Mỗi agent vẫn sử dụng mode
 - **Làm việc trên phiên gốc.** Tin nhắn xuất hiện trong panel Claude hoặc Codex ở VS Code. Khi không có cửa sổ nào mở, phiên tiếp tục ở chế độ nền.
 - **Duy trì ngữ cảnh.** Yêu cầu tiếp theo sử dụng lại phiên trước đó cùng toàn bộ lịch sử.
 - **Hoạt động độc lập với cuộc trò chuyện.** Công việc tiếp tục khi đóng ChatGPT. Kết quả được lưu trên máy tính.
-- **Chỉ sử dụng gói subscription.** Nexus kiểm tra trước mỗi lượt và không gửi yêu cầu có thể phát sinh phí API hoặc credit.
+- **Chỉ sử dụng gói subscription.** Nexus sử dụng tài khoản đã đăng nhập trong Claude Code và Codex, không dùng API key. Usage credits cần được tắt ở cả hai tài khoản để không phát sinh phí.
 
 ## 3. Quy trình làm việc
 
