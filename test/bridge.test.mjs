@@ -65,7 +65,12 @@ async function session({ hub, t }, opts = {}) {
     aborts,
     commands,
     names,
-    tick,
+    // The message is handed over without waiting for the turn, so it gets a moment here.
+    tick: async () => {
+      await tick();
+      await new Promise(setImmediate);
+    },
+    other: () => hooks['turn.start']($, { text: 'typed by the user', turnId: 'theirs' }, next),
     late: () => (now = t.expires + 1),
     state: (status) => hooks['session.state']($, { status }, next),
     end: (turnId = 'turn') => hooks['turn.complete']($, { turnId, reason: 'answer', answer: 'the answer', usage: { input_tokens: 1, output_tokens: 1 } }, next),
@@ -103,7 +108,8 @@ test('the mod never looks at tools or prompts of the user', async () => {
 });
 test('busy sessions, other sessions and expired or cancelled messages take nothing', async () => {
   for (const [name, setup] of Object.entries({
-    busy: async (b, c) => c.state('working'),
+    busy: async (b, c) => c.other(),
+    waiting: async (b, c) => c.state('waiting'),
     late: async (b, c) => c.late(),
     cancelled: async (b) => writeFileSync(join(b.hub.root, 'cancel', b.t.key + '.json'), '{}'),
   })) {
@@ -141,6 +147,21 @@ test('cancel stops exactly this turn', async () => {
   b.hub.cancel(b.t.key);
   await c.tick();
   assert.deepEqual(c.aborts, ['turn']);
+});
+test('the end of a turn is reported also when it falls into a look at the mailbox', async () => {
+  // The two overlap at every step a write takes.
+  for (let steps = 0; steps < 14; steps++) {
+    const b = box(),
+      c = await session(b);
+    b.hub.send(b.t);
+    await c.tick();
+    const look = c.tick().catch(() => {});
+    for (let i = 0; i < steps; i++) await null;
+    await c.end().catch(() => {});
+    await look;
+    assert.equal(b.hub.receipt(b.t).state, 'done', 'after ' + steps + ' steps');
+    assert.equal(b.hub.live()[0].status, 'idle');
+  }
 });
 test('a forged receipt and linked mailbox folders are refused', () => {
   const b = box();

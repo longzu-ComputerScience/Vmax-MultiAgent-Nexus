@@ -139,7 +139,8 @@ export type Turn = {
   unsent?: boolean;
   failure?: string;
 };
-export type Wait = { wait: string };
+// free: it goes on as soon as the Claude window can take a message, without waiting for the next try.
+export type Wait = { wait: string; free?: boolean };
 // What a provider needs for one turn, whatever way it is delivered.
 export type Request = {
   home: string;

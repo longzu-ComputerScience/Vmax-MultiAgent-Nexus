@@ -26,8 +26,21 @@ async function openCode(cwd: string, uri: string) {
     await delay(1100);
   }
 }
-export const show = (agent: Agent, session: Session) =>
-  openCode(session.cwd, agent === 'codex' ? 'vscode://openai.chatgpt/local/' + session.id : 'vscode://anthropic.claude-code/open?session=' + session.id);
+export async function show(s: Store, agent: Agent, session: Session) {
+  // A panel opened now would not see the end of that turn, and the history would go two ways.
+  const ready = () => {
+    try {
+      return agent === 'codex' || windows(s.home).some((v) => v.session === session.id);
+    } catch {
+      // The list can time out while VS Code is starting.
+      return false;
+    }
+  };
+  if (s.taken('', session.id) && !ready()) throw Error('a turn runs in this session without a window. Open it when that has ended');
+  await openCode(session.cwd, agent === 'codex' ? 'vscode://openai.chatgpt/local/' + session.id : 'vscode://anthropic.claude-code/open?session=' + session.id);
+  for (const end = Date.now() + 60000; !ready(); await delay(1500))
+    if (Date.now() > end) throw Error('the Claude session did not open in VS Code yet. If VS Code asks there whether the Claude Code extension may open a link, only the user can allow it. While the session is closed, messages go on in the background');
+}
 
 // Native sessions of a project: what is open, and what its history holds.
 export function list(s: Store, project: Project, agent?: Agent) {
@@ -52,7 +65,8 @@ export function list(s: Store, project: Project, agent?: Agent) {
     return [...open, ...old];
   });
   add('codex', () => threads(mine).slice(0, 12));
-  const own = s.db.prepare("SELECT 1 FROM runs WHERE session=? AND surface='background'");
+  // Made by Nexus without a window. A session of the user that went on in the background stays theirs.
+  const own = s.db.prepare("SELECT 1 FROM goals,json_each(data,'$.sessions') v WHERE json_extract(v.value,'$.id')=? AND json_extract(v.value,'$.background')");
   return {
     sessions: rows.map((row) => ({
       ...row,
@@ -89,7 +103,7 @@ export async function create(s: Store, project: Project, agent: Agent, choice: C
       rpc.close();
     }
     const session = { id, cwd };
-    await show('codex', session);
+    await show(s, 'codex', session);
     return session;
   }
   const before = Date.now();

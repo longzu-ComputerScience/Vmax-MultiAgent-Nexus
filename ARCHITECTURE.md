@@ -67,7 +67,7 @@ A single agent does not have to write any line. An answer Nexus cannot route is 
 | Waits after a turn failed because the quota is used up | The account is read then, to know when the quota is back. The task is kept and goes on by itself |
 | One Nexus turn at a time in a session | Two turns in one session would mix up the answers. Different sessions run side by side without a limit |
 | One delivery key for each turn, never sent again while the result is unknown | Prevents double work. After a lost runner the old turn is looked up first. An interrupted turn goes on in the same session with a short message, after three interruptions Nexus asks |
-| A Claude window needs bridge version 7, one reload | Without the bridge there is no supported way into an open window |
+| A Claude window needs bridge version 7, one reload | Without the bridge there is no supported way into an open window. With version 7 or 8 a message can still wait behind a turn that a stopped command starts, version 9 prevents this |
 | Refuses extra arguments, a `--text` the shell changed, and files that are empty or not UTF-8 | What reaches the agent must be what was written. Windows PowerShell 5.1 does not escape `"`. Nexus compares with the command line Windows keeps (about 0.3 s, only for `--text`), points to `--file` and never guesses what was lost |
 | Refuses requests with a known form of API key or token, hides them in answers | The user wants no secrets in Nexus data |
 | `--turns`, `--minutes` | Only when the user sets them |
@@ -83,6 +83,13 @@ A turn in an open Codex window can only be stopped in that window. This is a lim
 | Running turn | Goes on to its end | Is stopped |
 | New text | Follows as the next turn | Goes out as soon as the turn has stopped, same session |
 | State | Stays `RUNNING` | `STOPPING`, then `QUEUED`, `RUNNING` |
+
+In an open Claude window two things of Claude Code matter here (seen on 2.1.358):
+
+- **A stop moves a running command to the background.** Its end starts a turn of its own, which takes up the old work again and used to get in before the new message. From the request until the new message has started, for 60 seconds at most, the bridge stops such a turn at its start, before the model is asked. What the user types in the meantime is left alone. The model still reads the notification later.
+- **After Stop by the user, messages from plugins are refused until the user sends something.** Nexus respects this. It says so, tries nothing in vain and goes on by itself afterwards.
+
+A message that waits for a Claude window goes out as soon as the window reports that it is free. The growing pause between tries is only the fallback. "Free" means that no main turn runs: a background agent keeps a session busy, but does not keep a message out.
 
 With `--now`, whatever was waiting goes along. A turn that ended by itself before the stop arrived counts as finished. A turn that never started has its text sent together with the new one.
 

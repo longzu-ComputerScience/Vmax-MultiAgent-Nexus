@@ -4,6 +4,7 @@ import { createServer, connect } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { mailbox } from './bridge.ts';
 import { hash, message, randomId } from './common.ts';
 import { userEnv } from './provider.ts';
 import { Store, active, waiting, type Goal } from './store.ts';
@@ -32,6 +33,12 @@ function alive(pid: number) {
   }
 }
 const lost = (g: Goal) => !!g.owner && (g.pid ? !alive(g.pid) || Date.now() - g.heartbeat > 15000 : Date.now() - g.heartbeat > 8000);
+// The window of the session can take a message now, and said so after the goal began to wait.
+function free(s: Store, g: Goal, now: number) {
+  if (!g.free || g.state !== 'WAITING_SESSION') return false;
+  const v = mailbox(s.home).live(now).find((v) => v.session === g.sessions.claude?.id);
+  return v?.status === 'idle' && !v.stopped && v.at > g.updated && !s.taken(g.id, v.session);
+}
 // Starts a runner for every goal that has something to do.
 export function tick(s: Store, launch = (id: string, owner: string) => detach(s, runner, id, owner), now = Date.now()) {
   const jobs = s.tx(() =>
@@ -39,7 +46,7 @@ export function tick(s: Store, launch = (id: string, owner: string) => detach(s,
       .prepare("SELECT data FROM goals WHERE state IN ('QUEUED','RUNNING','NEEDS_APPROVAL','WAITING_QUOTA','WAITING_SESSION','STOPPING') ORDER BY updated")
       .all()
       .map((row) => JSON.parse(String(row.data)) as Goal)
-      .filter((g) => (!g.owner || lost(g)) && !(g.due > now && !active.includes(g.state)))
+      .filter((g) => (!g.owner || lost(g)) && !(g.due > now && !active.includes(g.state) && !free(s, g, now)))
       .map((g) => {
         // A question of a lost runner cannot be answered any more. Its turn is looked up instead.
         delete g.ask;

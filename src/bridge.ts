@@ -19,7 +19,7 @@ import { discover, userEnv, type Delivery } from './provider.ts';
 
 // The oldest bridge that still works. Windows with an older one must be reloaded once.
 const bridgeVersion = 7;
-type Open = { sessionId: string; cwd: string; status?: string; kind: string; name?: string; pid: number };
+type Open = { sessionId: string; cwd: string; status?: string; kind: string; name?: string; pid: number; startedAt?: number };
 
 // Replaced only by tests, which have no VS Code windows.
 export const registry = { read: () => running() };
@@ -63,7 +63,9 @@ export function mailbox(home: string) {
     return regular(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
   }
   function remove(file: string) {
-    if (regular(file)) unlinkSync(file);
+    if (!regular(file)) return false;
+    unlinkSync(file);
+    return true;
   }
   function put(file: string, value: unknown) {
     const tmp = file + '.' + randomUUID() + '.tmp';
@@ -85,9 +87,20 @@ export function mailbox(home: string) {
     },
     cancel(id: string) {
       put(path('cancel', id), { at: Date.now() });
+      return this.withdraw(id);
+    },
+    // True: taken back before a window moved it, so it can never arrive any more.
+    withdraw(id: string) {
       try {
-        remove(path('inbox', id));
-      } catch {}
+        return remove(path('inbox', id));
+      } catch {
+        return false;
+      }
+    },
+    // The user has something to say that cannot wait. The window stops what ran before `at`, and what
+    // starts by itself after it, until the message is there.
+    interrupt(session: string, at: number) {
+      put(path('cancel', session), { at, expires: Date.now() + 60000 });
     },
     finish(id: string) {
       // Keep a short-lived tombstone for replay protection, never a prompt or transcript.
@@ -122,7 +135,7 @@ export function windows(home: string, open = agents()) {
     .filter((a) => a.kind === 'interactive')
     .flatMap((a) => {
       const v = live.find((v) => v.session === a.sessionId && v.version >= bridgeVersion);
-      return v ? [{ agent: 'claude' as const, session: a.sessionId, name: a.name, cwd: a.cwd, updated: v.at, model: v.model, approval: v.mode, status: v.status, turns: v.turns, started: v.started }] : [];
+      return v ? [{ agent: 'claude' as const, session: a.sessionId, name: a.name, cwd: a.cwd, updated: v.at, model: v.model, approval: v.mode, status: v.status, stopped: !!v.stopped, turns: v.turns, started: v.started }] : [];
     });
 }
 export function bridgePaths(home: string) {

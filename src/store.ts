@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
+import { mailbox } from './bridge.ts';
 import { agentName, folder, hash, inside, randomId, redact, same, type Agent, type Brief, type Budget, type Choice, type Project, type Session } from './common.ts';
 import { enclosing, repositories, type Changes, type Seen } from './git.ts';
 import { migrate } from './migrate.ts';
@@ -41,6 +42,8 @@ export interface Goal {
   recoveries: number;
   due: number;
   interval: number;
+  // It waits for a Claude window that can take a message, see the daemon.
+  free?: boolean;
   owner: string | null;
   pid: number | null;
   heartbeat: number;
@@ -139,6 +142,14 @@ export class Store {
     this.db.prepare('INSERT OR REPLACE INTO bindings(project,agent,session,cwd,used) VALUES(?,?,?,?,?)').run(project, agent, session.id, session.cwd, Date.now());
   }
 
+  // Another goal has a turn in this session.
+  taken(id: string, session: string) {
+    return !!this.db.prepare("SELECT 1 FROM goals WHERE id<>? AND json_extract(data,'$.delivery.session')=?").get(id, session);
+  }
+  // When the last turn without a window ended in this session.
+  away(session: string) {
+    return Number(this.db.prepare("SELECT max(ended) at FROM runs WHERE session=? AND surface='background'").get(session)?.at ?? 0);
+  }
   goal(id: string) {
     const row = this.db.prepare('SELECT data FROM goals WHERE id=?').get(id);
     if (!row) throw Error('unknown goal ' + id);
@@ -231,6 +242,8 @@ export class Store {
       const answer = target !== g.agent && g.answers[g.agent];
       if (!text && (set.now && g.delivery ? !g.next : !answer && !g.message && !set.session && !set.choice && !set.budget)) throw Error('nothing to say. Give --text or --file');
       g.said = { hash: said, at: now };
+      const held = [g.agent, target].includes('claude') && g.sessions.claude?.id;
+      if (set.now && held) mailbox(this.home).interrupt(held, now);
       this.record(id, 'reply', { to: target, text, ...(set.now ? { now: true } : {}) });
       if (g.delivery) {
         // The same text can be waiting already, when the user decides that it cannot wait.

@@ -63,7 +63,7 @@ Nexus goes on in the session used last. If `send` returns `choose`, show the lis
 - `--session new`: a new one, opened in VS Code
 - `--session background`: no window
 
-For two agents: `--session claude=ID --session codex=new`. The choice is remembered. `sessions PROJECT` lists sessions, `session open ID` opens a closed one.
+For two agents: `--session claude=ID --session codex=new`. The choice is remembered. `sessions PROJECT` lists sessions. A closed session goes on in the background with the same ID and history, and no window opens. If the user wants to watch, run `session open ID` before sending. VS Code can ask the user first whether the Claude Code extension may open the link. A session that works in the background is opened after its turn has ended.
 
 ### Model and limits
 
@@ -80,7 +80,7 @@ Do not ask the user to give Nexus rights, clean the repository, commit or stash 
 | `COMPLETED` | Read `answer` and `changed`, compare them with the request, explain them to the user |
 | `NEEDS_INPUT` | The agent needs an answer. Read `answer`, answer or ask the user, then `reply G --file ...` |
 | `NEEDS_APPROVAL` | The agent asks for something its permission mode does not cover. Show the user the whole request (`ask.detail`, because `what` can be shortened), then `approve G` or `deny G --text "reason"`. Never approve for them. In a VS Code session they answer in the panel |
-| `WAITING_QUOTA`, `WAITING_SESSION` | Read `reason`. It goes on by itself |
+| `WAITING_QUOTA`, `WAITING_SESSION` | Read `reason`. It goes on by itself. If it says that Stop was pressed in the Claude panel, ask the user to send any word there, nothing else lets the message in |
 | `STOPPING` | The running turn is being stopped. For Codex open in VS Code the user presses Stop in the panel |
 | `PAUSED`, `BLOCKED` | Read `reason`, then `resume G` or `reply G` |
 
@@ -93,6 +93,7 @@ Do not ask the user to give Nexus rights, clean the repository, commit or stash 
   - **The user adds to or changes the running work:** `reply G --now --file C:\briefs\more.txt`. The turn is stopped and the text goes out at once in the same session. The agent keeps everything it knows, so send only what is new.
   - **The user wants something done afterwards:** the same without `--now`. It waits until the turn ends. `reply G --now` without a text sends at once what is waiting.
   - Never use `pause` or `cancel` and a new `send` for this. If it is not clear which one the user means, "send this too" means `--now`.
+- For Claude never ask the user to press Stop: Nexus stops the turn itself, and after a Stop by hand Claude Code takes no message until the user writes in the panel.
 - A Codex session open in VS Code can only be stopped there. Tell the user to press Stop in the panel. If the new message then stays in the queue of the panel, they press Steer on it.
 - `reply G --to claude` or `--to codex`: hand over to the other agent. The last answer goes along, and the first request if that agent has not had it. It does not see your replies in between, so say what changed since. Otherwise your own text is optional.
 - `pause G`, `resume G`, `cancel G`. What was already done stays on disk.

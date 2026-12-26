@@ -4,7 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { drive, fixture, ports, ready, repo, until } from './fixture.mjs';
+import { mailbox, registry } from '../dist/bridge.js';
+import * as claude from '../dist/claude.js';
 import { run } from '../dist/runner.js';
+import { list, show } from '../dist/session.js';
 
 const state = (s, id) => s.goal(id).state;
 test('work outside the repository, tests, config, dotfiles, commits and branches: all finish, none is judged', async () => {
@@ -345,4 +348,77 @@ test('a failed turn keeps the partial answer and continues in the same session o
   await drive(s, p);
   assert.equal(state(s, id), 'COMPLETED');
   assert.equal(p.calls[0].session, p.calls[1].session);
+});
+test('a closed Claude session of the user goes on in the background with its own ID and stays the user\'s', async () => {
+  const { s, send, project, path } = fixture(),
+    mine = { id: randomUUID(), cwd: path },
+    seen = [];
+  registry.read = () => [];
+  const p = ports(['ok', 'more'], {
+    attach: async (home, _agent, session, start) => {
+      seen.push(start.away);
+      const at = await claude.attach(home, session, start.cwd, start.away);
+      return { ...at, run: async () => ({ report: 'ok', usage: null }) };
+    },
+  });
+  const id = send('x', 'claude', {}, { claude: mine });
+  await drive(s, p);
+  assert.equal(state(s, id), 'COMPLETED');
+  const row = () => ({ ...s.db.prepare('SELECT session,surface FROM runs WHERE goal=? ORDER BY rowid DESC LIMIT 1').get(id) });
+  assert.deepEqual(row(), { session: mine.id, surface: 'background' });
+  assert.equal(s.binding(project, 'claude').id, mine.id);
+  assert.equal(s.goal(id).sessions.claude.background, undefined);
+
+  // Opened again: a tab from before the end of that turn does not know it, a later one does.
+  const ended = s.away(mine.id);
+  mailbox(s.home);
+  const tab = (startedAt) => {
+    registry.read = () => [{ sessionId: mine.id, cwd: path, kind: 'interactive', name: 'mine', pid: 1, startedAt }];
+    writeFileSync(join(s.home, 'bridge/live', mine.id + '.json'), JSON.stringify({ session: mine.id, cwd: path, status: 'idle', at: Date.now(), started: 1, version: 9, turns: 1 }));
+  };
+  tab(ended - 1);
+  s.reply(id, 'more');
+  await drive(s, p);
+  assert.equal(state(s, id), 'WAITING_SESSION');
+  assert.match(s.goal(id).reason, /does not know that turn. Close the tab/);
+  assert.equal(s.goal(id).turns, 1);
+  tab(ended + 1);
+  s.resume(id);
+  await drive(s, p);
+  assert.equal(state(s, id), 'COMPLETED');
+  assert.deepEqual(row(), { session: mine.id, surface: 'panel' });
+  assert.deepEqual(seen, [0, ended, ended]);
+
+  // Only a session Nexus made itself is no choice for the user.
+  const flag = () => list(s, s.project(project), 'claude').sessions.find((v) => v.open).background;
+  assert.equal(flag(), undefined);
+  mine.id = s.goal(id).sessions.claude.id = randomUUID();
+  tab(1);
+  send('y', 'claude', {}, { claude: { ...mine, background: true } });
+  assert.equal(flag(), true);
+});
+test('a session is not opened in VS Code while a turn without a window runs in it', async () => {
+  const { s, send, path } = fixture(),
+    session = { id: randomUUID(), cwd: path },
+    code = process.env.LOCALAPPDATA;
+  registry.read = () => [];
+  // No VS Code to be found here, so the test can never open one.
+  process.env.LOCALAPPDATA = path;
+  try {
+    const id = send('x', 'claude', {}, { claude: session });
+    await assert.rejects(show(s, 'claude', session), /VS Code not found/);
+    s.tx(() => s.save({ ...s.goal(id), delivery: { session: session.id } }));
+    await assert.rejects(show(s, 'claude', session), /Open it when that has ended/);
+  } finally {
+    process.env.LOCALAPPDATA = code;
+  }
+});
+test('a cut-in asks for the Claude session, also when the work goes from or to Codex', () => {
+  const { s, send, path } = fixture(),
+    asked = (to, target) => {
+      const session = { id: randomUUID(), cwd: path };
+      s.reply(send('x', to, {}, { claude: session }), 'y', target, { now: true });
+      return existsSync(join(s.home, 'bridge/cancel', session.id + '.json'));
+    };
+  assert.deepEqual([asked('claude'), asked('claude', 'codex'), asked('codex', 'claude'), asked('codex')], [true, true, true, false]);
 });

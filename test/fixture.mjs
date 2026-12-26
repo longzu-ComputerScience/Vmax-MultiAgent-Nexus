@@ -48,7 +48,6 @@ export function ports(answers = [], more = {}) {
     recover: async () => 'lost',
     settle: async () => ({ ended: true, reason: 'stopped' }),
     create: async (_s, _p, _agent, _c, cwd) => ({ id: randomUUID(), cwd }),
-    opened: async () => undefined,
     ...more,
   };
 }
@@ -58,7 +57,8 @@ export async function drive(s, p, now) {
   tick(s, (id, owner) => jobs.push(run(s, id, owner, p)), now);
   await Promise.all(jobs);
 }
+// Counts its looks and not the clock: the git calls of other tests block this process for seconds on a busy computer.
 export const until = async (fn, ms = 8000) => {
-  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 20))) if (await fn()) return;
+  for (let left = ms / 20; left > 0; left--, await new Promise((r) => setTimeout(r, 20))) if (await fn()) return;
   throw Error('timeout');
 };

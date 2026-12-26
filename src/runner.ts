@@ -1,42 +1,32 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { agents, windows } from './bridge.ts';
 import * as claude from './claude.ts';
 import * as codex from './codex.ts';
 import { agentName, message, randomId, type Agent, type Project, type Session } from './common.ts';
 import { compose, context, route, startFolder } from './flow.ts';
 import { changes, observe } from './git.ts';
 import { gate, reap, type Answer, type Ask, type Request, type Turn, type Wait } from './provider.ts';
-import { create, show } from './session.ts';
+import { create } from './session.ts';
 import { Store, active, waiting, type Goal, type Outcome } from './store.ts';
 
 // The providers as the runner sees them. Tests replace them.
 export type Ports = {
   gate: typeof gate;
-  attach: (home: string, agent: Agent, session: Session | undefined, start: { cwd: string; name: string; model?: string; effort?: string }) => Promise<codex.Attached | Wait>;
+  attach: (home: string, agent: Agent, session: Session | undefined, start: { cwd: string; name: string; model?: string; effort?: string; away?: number }) => Promise<codex.Attached | Wait>;
   recover: (r: Request) => Promise<Turn | Wait | 'lost' | 'unsent'>;
   settle: (home: string, d: Request['delivery']) => Promise<{ ended: boolean; reason: string; unstarted?: boolean; usage?: unknown }>;
   create: typeof create;
-  opened: (home: string, session: Session) => Promise<string | undefined>;
 };
 export const live: Ports = {
   gate,
-  attach: async (home, agent, session, start) => (agent === 'codex' ? codex.attach(session, start) : claude.attach(home, session, start.cwd)),
+  attach: async (home, agent, session, start) => (agent === 'codex' ? codex.attach(session, start) : claude.attach(home, session, start.cwd, start.away)),
   recover: (r) => (r.delivery.agent === 'codex' ? codex.recover(r) : claude.recover(r)),
   settle: async (home, d) => {
     if (d.own && d.child && !reap(d.child)) return { ended: false, reason: 'the agent process is still being stopped' };
     return d.agent === 'codex' ? codex.settle(d) : claude.settle(home, d);
   },
   create,
-  // A Claude session of the user is continued in VS Code, where they can watch it and answer.
-  opened: async (home, session) => {
-    if (agents().some((a) => a.sessionId === session.id)) return;
-    await show('claude', session);
-    for (const end = Date.now() + 60000; Date.now() < end; await delay(1500))
-      if (windows(home).some((v) => v.session === session.id)) return;
-    return 'the Claude session did not open in VS Code. Open it there, the message is then delivered by itself';
-  },
 };
 const isWait = (v: object): v is Wait => 'wait' in v;
 const interrupted = 'The previous attempt at this was interrupted. See what is already done, finish the rest and report the result.';
@@ -53,11 +43,12 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
       return result;
     });
   const state = (out: Outcome) => edit((g) => (active.includes(g.state) ? s.save(g, out) : undefined));
-  const later = (reason: string) =>
+  const later = (reason: string, free = false) =>
     edit((g) => {
       if (!active.includes(g.state)) return;
       g.interval = Math.min(Math.max(4000, g.interval * 2), 60000);
       g.due = Date.now() + g.interval;
+      g.free = free;
       s.save(g, { state: 'WAITING_SESSION', reason });
     });
 
@@ -134,8 +125,8 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
         const said = g.said?.at,
           placed = await place(s, edit, g, project, ports);
         if (typeof placed === 'string') return later(placed);
-        const taken = () => placed && s.db.prepare("SELECT id FROM goals WHERE id<>? AND json_extract(data,'$.delivery.session')=?").get(id, placed.id);
-        const queue = () => later('another goal is using this ' + name + ' session. This one follows by itself');
+        const taken = () => placed && s.taken(id, placed.id);
+        const queue = () => later('another goal is using this ' + name + ' session. This one follows by itself', agent === 'claude');
         if (taken()) return queue();
         const folder = placed?.cwd ?? startFolder(g, project);
         const at = await ports.attach(s.home, agent, placed, {
@@ -143,8 +134,9 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
           name: '[Vmax] ' + g.brief.text.split('\n')[0].slice(0, 60),
           model: choice.model,
           effort: choice.effort,
+          away: placed && s.away(placed.id),
         });
-        if (isWait(at)) return later(at.wait);
+        if (isWait(at)) return later(at.wait, at.free);
         try {
           const before = g.seen ?? (await observe(project.repo));
           const { session } = at,
@@ -171,7 +163,7 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
             const known = g.message?.length ?? 0;
             s.db
               .prepare("INSERT INTO runs(id,goal,provider,surface,session,cwd,delivery,started,state,model,effort,promptChars,hubChars) VALUES(?,?,?,?,?,?,?,?,'RUNNING',?,?,?,?)")
-              .run(delivery.attempt, id, agent, session.background ? 'background' : 'panel', session.id, session.cwd, delivery.key, now, choice.model ?? null, choice.effort ?? null,
+              .run(delivery.attempt, id, agent, at.own ? 'background' : 'panel', session.id, session.cwd, delivery.key, now, choice.model ?? null, choice.effort ?? null,
                 text.length, text.length - known - (g.told[agent] ? 0 : g.brief.text.length + (context(g)?.length ?? 0)));
             Object.assign(g, { delivery, seen: before });
             g.sessions[agent] = session;
@@ -196,7 +188,7 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
           return s.close(g, 'REFUSED');
         });
         if (agent === 'claude' && !d.own) claude.finish(s.home, d);
-        return later(result.wait);
+        return later(result.wait, result.free);
       }
       await finished(s, edit, id, project, result, ports);
     }
@@ -244,7 +236,6 @@ async function place(s: Store, edit: Edit, g: Goal, project: Project, ports: Por
       return message(e);
     }
   }
-  if (agent === 'claude' && !known.background && once()) return (await ports.opened(s.home, known)) ?? known;
   return known;
 }
 // The running turn was stopped to say something else right away, not to end the work.

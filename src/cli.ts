@@ -171,7 +171,7 @@ function guide(s: Store) {
     workflows:
       'codex: Codex does everything. claude: Claude does everything. claude+codex: Claude researches and plans, Codex carries out; Claude decides whether the result comes back to it or goes to you. Take what the user asked for, else the best fit for quality, total cost and time. One agent is enough for most work. No extra review unless the user wants one.',
     sessions:
-      'sessions PROJECT. Choose with --session ID|new|background, once; the next task continues in the same session. If send returns "choose", show the list to the user. session new PROJECT --to AGENT, session open ID.',
+      'sessions PROJECT. Choose with --session ID|new|background, once; the next task continues in the same session. If send returns "choose", show the list to the user. A closed session goes on in the background with the same ID, no window opens. If the user wants to watch, session open ID before sending. session new PROJECT --to AGENT.',
     choice: 'Optional: --model, --effort (for two agents claude=X, codex=Y), else the own setting of the session or user. Limits only if the user named them: --turns, --minutes.',
     follow: 'wait GOAL --timeout 25, status [GOAL], report GOAL [--full], events GOAL --since N.',
     reply: 'reply GOAL --file ABS.txt [--to codex|claude]: follow-up work or an answer to a question. Write only what is new, in terms the agent knows. --to the other agent passes the last answer on, but not your replies in between: say what changed. While the agent works there are two cases. The user wants to add to or change the running work: reply GOAL --now --file ABS.txt stops the turn and sends the text at once in the same session. The user wants it done afterwards: without --now it waits for the end of the turn. Never cancel and send a new task for this.',
@@ -245,7 +245,7 @@ async function main() {
     case 'session': {
       if (a === 'open') {
         const { agent, session } = find(need(b, 'session ID'));
-        await show(agent, session);
+        await show(s, agent, session);
         return { opened: session, agent };
       }
       if (a !== 'new') throw Error('session new PROJECT --to AGENT, or session open ID');

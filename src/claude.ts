@@ -129,12 +129,19 @@ export function folderOf(session: string) {
   }
 }
 
-export async function attach(home: string, session: Session | undefined, cwd: string): Promise<Attached | Wait> {
-  const open = session && agents().find((a) => a.sessionId === session.id && a.kind === 'interactive');
-  if (session && open) {
-    const row = windows(home).find((v) => v.session === session.id);
-    if (!row) return { wait: 'the Claude window of this session has no Nexus bridge yet. Reload that VS Code window once, the session stays' };
-    if (row.status !== 'idle') return { wait: 'the Claude session is busy' };
+const busy = 'the Claude session is busy with another turn. This follows by itself';
+const pressed =
+  'Stop was pressed in the Claude panel. After that Claude Code takes no message from Nexus until the user sends something there, any word will do. The waiting message then follows by itself';
+// `away`: when the last turn without a window ended in this session.
+export async function attach(home: string, session: Session | undefined, cwd: string, away = 0): Promise<Attached | Wait> {
+  const open = session && agents().filter((a) => a.sessionId === session.id && a.kind === 'interactive');
+  if (session && open?.length) {
+    const row = windows(home, open).find((v) => v.session === session.id);
+    if (!row) return { wait: 'another Claude process works in this session, or its VS Code window has no Nexus bridge yet and needs one reload' };
+    // A panel reads the history when it opens. This one would go on without the turn it has not seen.
+    if (open.some((a) => a.startedAt! < away)) return { wait: 'the VS Code tab of this Claude session was opened before a background turn ended and does not know that turn. Close the tab and open the session again. The message then follows by itself' };
+    if (row.stopped) return { wait: pressed, free: true };
+    if (row.status !== 'idle') return { wait: row.status === 'waiting' ? 'the Claude panel waits for the user. This follows by itself' : busy, free: true };
     return { session: { ...session, background: undefined }, own: false, run: (r) => runWindow(r), close() {} };
   }
   return { session: session ?? { id: randomUUID(), cwd, background: true }, own: true, run: runOwn, close() {} };
@@ -227,10 +234,20 @@ async function watch(r: Request): Promise<Turn | Wait> {
         failure: receipt.reason === 'answer' ? undefined : 'Claude turn ' + receipt.reason,
       };
     // Refused means the window stopped before any request to the model, so trying again is safe.
-    if (receipt?.state === 'refused') return { wait: 'Claude panel: ' + receipt.reason };
+    if (receipt?.state === 'refused') return receipt.stopped ? { wait: pressed, free: true } : { wait: 'Claude panel: ' + receipt.reason };
+    if (!receipt) {
+      // Another turn was quicker. Nothing was taken, so the message waits here and not in the window.
+      const v = box.live().find((v) => v.session === d.session);
+      if (v && v.at > d.created && v.status !== 'idle' && box.withdraw(d.key)) return { wait: busy, free: true };
+    }
     if (receipt?.state !== 'started' && Date.now() >= d.expires) {
+      // Claude Code holds the message until the turn before it has ended. It has it, so nothing is sent again.
+      if (receipt && ['busy', 'waiting'].includes(box.live().find((v) => v.session === d.session)?.native)) {
+        r.progress('Claude has the message and starts with it after the turn that runs now');
+        continue;
+      }
       box.cancel(d.key);
-      if (!receipt) return { wait: 'the open Claude session did not take the message' };
+      if (!receipt) return { wait: 'the open Claude session did not take the message', free: true };
       throw Error('the Claude session claimed the message but did not start it');
     }
   }
@@ -239,16 +256,20 @@ export async function recover(r: Request): Promise<Turn | Wait | 'lost' | 'unsen
   if (!r.delivery.own) return watch(r);
   return kept(r.delivery) ? 'lost' : 'unsent';
 }
-export function settle(home: string, d: Delivery) {
+export async function settle(home: string, d: Delivery) {
   if (d.own) return { ended: true, unstarted: !kept(d), reason: 'stopped' };
-  const box = mailbox(home),
-    receipt = box.receipt(d);
-  if (receipt && !['claimed', 'started'].includes(receipt.state))
-    return { ended: true, unstarted: receipt.state === 'refused', reason: 'stopped', usage: usageOf(receipt.usage) };
-  box.cancel(d.key);
+  const box = mailbox(home);
+  let receipt = box.receipt(d);
+  const over = () => receipt && !['claimed', 'started'].includes(receipt.state);
+  if (!over()) {
+    if (box.cancel(d.key)) return { ended: true, unstarted: true, reason: 'stopped' };
+    // The window looks every 1.8 s, so its confirmation is worth waiting for.
+    for (const end = Date.now() + 4000; !over() && Date.now() < end; receipt = box.receipt(d)) await delay(150);
+  }
+  if (over()) return { ended: true, unstarted: receipt.state === 'refused', reason: 'stopped', usage: usageOf(receipt.usage) };
   const open = agents().some((a) => a.sessionId === d.session);
   return open && (receipt || Date.now() < d.expires + 3000)
-    ? { ended: false, reason: 'Claude is still working. Stop requested, or press Stop in the panel' }
+    ? { ended: false, reason: 'Claude is still working. Stop requested, waiting for the panel to confirm it' }
     : { ended: true, unstarted: !receipt, reason: 'stopped' };
 }
 export const finish = (home: string, d: Delivery) => mailbox(home).finish(d.key);
