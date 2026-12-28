@@ -135,9 +135,11 @@ test('the command line: a folder is enough, answers are short, errors are plain'
   const { root, path } = fixture(),
     home = join(root, 'cli');
   writeFileSync(join(root, 'request.txt'), '\uFEFFLàm việc này');
-  const [guide, bad, model] = await Promise.all([vmax(home, 'guide'), vmax(home, 'goal', 'submit'), vmax(home + '2', 'send', path, '--to', 'claude+codex', '--text', 'x', '--model', 'y', '--session', 'background')]);
+  const [none, where, guide, bad, model] = await Promise.all([vmax(home + '3', 'surface', 'nothing', 'panel'), vmax(home + '4', 'surface', 'nothing', 'window'), vmax(home, 'guide'), vmax(home, 'goal', 'submit'), vmax(home + '2', 'send', path, '--to', 'claude+codex', '--text', 'x', '--model', 'y', '--session', 'background')]);
   assert.equal(guide.version, '0.8.1');
   assert.match(bad.error, /unknown command goal/);
+  assert.match(none.error, /unknown goal nothing/);
+  assert.match(where.error, /surface GOAL panel\|background/);
   assert.match(model.error, /--model claude=NAME/);
   assert.ok(JSON.stringify(guide).length < 4200, String(JSON.stringify(guide).length));
   for (const word of ['policy', 'checkout', 'protected', 'acceptance']) assert.ok(!JSON.stringify(guide).includes(word), word);

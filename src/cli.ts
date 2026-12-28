@@ -7,7 +7,7 @@ import { bridgePaths, configure } from './bridge.ts';
 import { agentName, message, type Agent, type Brief, type Budget, type Choice } from './common.ts';
 import { ensure, ping } from './daemon.ts';
 import { gate, version, type Snapshot, type Usage } from './provider.ts';
-import { choose, create, find, list, show } from './session.ts';
+import { choose, create, find, list, move, show } from './session.ts';
 import { Store, active, view, type Goal } from './store.ts';
 
 const str = { type: 'string' } as const,
@@ -93,8 +93,8 @@ function budget(v: Values) {
   return out;
 }
 const brief = (row: any) => {
-  const { agent, session, name, cwd, open, status, last, background, reload, updated, model, effort, approval } = row;
-  return { agent, session, name, cwd, open, status, last, background, reload, model, effort, approval, updated: updated && new Date(updated).toISOString().slice(0, 16) };
+  const { agent, session, name, cwd, open, status, last, background, surface, reload, updated, model, effort, approval } = row;
+  return { agent, session, name, cwd, open, status, last, background, surface, reload, model, effort, approval, updated: updated && new Date(updated).toISOString().slice(0, 16) };
 };
 async function send(s: Store, v: Values, where: string) {
   const project = s.find(where),
@@ -171,7 +171,9 @@ function guide(s: Store) {
     workflows:
       'codex: Codex does everything. claude: Claude does everything. claude+codex: Claude researches and plans, Codex carries out; Claude decides whether the result comes back to it or goes to you. Take what the user asked for, else the best fit for quality, total cost and time. One agent is enough for most work. No extra review unless the user wants one.',
     sessions:
-      'sessions PROJECT. Choose with --session ID|new|background, once; the next task continues in the same session. If send returns "choose", show the list to the user. A closed session goes on in the background with the same ID, no window opens. If the user wants to watch, session open ID before sending. session new PROJECT --to AGENT.',
+      'sessions PROJECT. Choose with --session ID|new|background, once; the next task continues in the same session. If send returns "choose", show the list to the user. session new PROJECT --to AGENT opens a new one, session open ID shows one in VS Code.',
+    surface:
+      'A session works in its VS Code tab (surface: panel) or without a window (surface: background), and stays there: Nexus never changes it by itself. surface GOAL panel|background moves it, same session and history: a running turn is stopped, the tab is opened or refreshed, the work goes on. Run it only when the user asked for it or agreed. "decide" in a result means that Nexus waits for this decision: tell the user the reason, ask, then run it. wait GOAL shows where it really goes on.',
     choice: 'Optional: --model, --effort (for two agents claude=X, codex=Y), else the own setting of the session or user. Limits only if the user named them: --turns, --minutes.',
     follow: 'wait GOAL --timeout 25, status [GOAL], report GOAL [--full], events GOAL --since N.',
     reply: 'reply GOAL --file ABS.txt [--to codex|claude]: follow-up work or an answer to a question. Write only what is new, in terms the agent knows. --to the other agent passes the last answer on, but not your replies in between: say what changed. While the agent works there are two cases. The user wants to add to or change the running work: reply GOAL --now --file ABS.txt stops the turn and sends the text at once in the same session. The user wants it done afterwards: without --now it waits for the end of the turn. Never cancel and send a new task for this.',
@@ -187,7 +189,7 @@ async function main() {
   const { values: v, positionals } = parseArgs({ allowPositionals: true, options });
   const [cmd = 'guide', a, b] = v.help ? ['guide'] : positionals;
   // Never dropped in silence: it is what a shell makes of a text with double quotes.
-  const extra = v.help ? undefined : positionals[['project', 'session'].includes(cmd) ? 3 : 2];
+  const extra = v.help ? undefined : positionals[['project', 'session', 'surface'].includes(cmd) ? 3 : 2];
   if (extra !== undefined) throw Error('unexpected argument "' + extra.slice(0, 40) + '". If it is part of the text, the shell cut the text at a double quote. ' + useFile);
   if (cmd === 'bridge' && a === 'paths') return bridgePaths(new Store(v.home).home);
   const s = new Store(v.home);
@@ -213,6 +215,9 @@ async function main() {
       return wake(s.stop(goal(), cmd, v.force));
     case 'resume':
       return wake(s.resume(goal()));
+    case 'surface':
+      if (b !== 'panel' && b !== 'background') throw Error('surface GOAL panel|background');
+      return wake(await move(s, goal(), b));
     case 'status':
       return wake(a ? view(s.goal(a)) : { goals: s.list().map(view) });
     case 'report':
@@ -253,6 +258,7 @@ async function main() {
         agent = target(need(v.to, '--to codex or claude'))!,
         session = await create(s, project, agent, choices(v, [agent])[agent]);
       s.bind(project.id, agent, session);
+      s.move(session.id, 'panel');
       return { agent, session: session.id, cwd: session.cwd };
     }
     case 'doctor': {

@@ -32,7 +32,8 @@ Nexus chỉ đảm nhận việc giao tiếp. Mỗi agent vẫn sử dụng mode
 
 - **Giao việc từ một nơi.** Gửi yêu cầu, theo dõi tiến độ và nhận kết quả trong ChatGPT.
 - **Bàn giao trực tiếp giữa các agent.** Kế hoạch của Claude được chuyển thẳng đến Codex. Câu hỏi của Codex được chuyển lại cho Claude.
-- **Làm việc trên phiên gốc.** Tin nhắn xuất hiện trong panel Claude hoặc Codex ở VS Code. Khi không có cửa sổ nào mở, phiên tiếp tục ở chế độ nền.
+- **Làm việc trên phiên gốc.** Tin nhắn xuất hiện trong panel Claude hoặc Codex ở VS Code, hoặc phiên chạy nền không cần cửa sổ.
+- **Chuyển giữa VS Code và chế độ nền từ xa.** Yêu cầu ChatGPT chuyển, Nexus tự dừng lượt đang chạy, mở hoặc làm mới đúng tab rồi tiếp tục trong cùng phiên. Nexus không tự chuyển khi bạn chưa đồng ý.
 - **Duy trì ngữ cảnh.** Yêu cầu tiếp theo sử dụng lại phiên trước đó cùng toàn bộ lịch sử.
 - **Hoạt động độc lập với cuộc trò chuyện.** Công việc tiếp tục khi đóng ChatGPT. Kết quả được lưu trên máy tính.
 - **Chỉ sử dụng gói subscription.** Nexus sử dụng tài khoản đã đăng nhập trong Claude Code và Codex, không dùng API key. Usage credits cần được tắt ở cả hai tài khoản để không phát sinh phí.
@@ -145,7 +146,7 @@ Thiết kế chi tiết và lý do của từng ràng buộc được trình bà
 
 | Trạng thái | Ý nghĩa | Cách xử lý |
 | --- | --- | --- |
-| `WAITING_SESSION` | Phiên đang bận, hoặc cửa sổ VS Code cần reload | Đọc `reason`. Tin nhắn được gửi khi phiên sẵn sàng |
+| `WAITING_SESSION` | Phiên đang bận, hoặc tab VS Code chưa sẵn sàng | Đọc `reason`. Tin nhắn được gửi khi phiên sẵn sàng. Nếu có `decide`, ChatGPT hỏi bạn muốn tiếp tục ở đâu |
 | `WAITING_QUOTA` | Lượt chạy dừng vì hết hạn mức của gói | Chờ đến khi hạn mức được đặt lại |
 | `NEEDS_INPUT` | Agent cần thêm thông tin | Trả lời qua ChatGPT |
 | `NEEDS_APPROVAL` | Agent chạy nền cần cấp quyền | Xem và quyết định qua ChatGPT |
@@ -159,15 +160,18 @@ Khi agent đang làm việc, bạn có hai cách gửi thêm yêu cầu:
 | Bổ sung hoặc điều chỉnh ngay | `reply GOAL --now` | Ngắt lượt đang chạy và gửi nội dung mới ngay trong cùng phiên |
 | Giao việc tiếp theo | `reply GOAL` | Xếp hàng, gửi khi lượt đang chạy kết thúc |
 
+Để chuyển nơi làm việc của phiên, dùng `surface GOAL background` hoặc `surface GOAL panel`. Lịch sử, session ID và thay đổi trong mã nguồn được giữ nguyên.
+
 Các sự cố khác được hướng dẫn trong [phần xử lý sự cố](docs/INSTALL.md#troubleshooting).
 
 ## 7. Giới hạn hiện tại
 
 - **Nền tảng.** Chưa hỗ trợ macOS và Linux.
 - **Codex mở trong VS Code.** Chỉ cửa sổ Codex mới ngắt được lượt chạy của chính nó. Khi dùng `--now`, bạn cần chọn Stop trong panel. Nếu tin mới nằm trong hàng đợi mà chưa chạy, chọn Steer. Claude và Codex chạy nền được ngắt tự động.
+- **Chuyển nơi làm việc.** Extension Claude không mở phiên được tạo ở chế độ nền (`--session background`). Nếu có thể cần xem trong VS Code, hãy bắt đầu bằng `--session new`. Phiên Codex chỉ rời VS Code sau khi bạn đóng tab của nó.
 - **Hiệu quả token.** Tiết kiệm token là mục tiêu thiết kế, chưa phải kết quả đo lường. Với quy trình một agent, Nexus bổ sung khoảng 80 ký tự vào tin nhắn đầu tiên và không bổ sung ở các lượt sau. Tổng lượng token và chất lượng chưa được so sánh với cách làm thủ công. Claude chạy nền nạp toàn bộ cấu hình của bạn nên lượt đầu vẫn tiêu tốn token.
 - **Phạm vi kiểm chứng.** Ba tình huống mới được kiểm thử offline: cho phép Claude sửa file qua ChatGPT, tiếp tục sau khi hết hạn mức, và khôi phục sau khi khởi động lại máy.
-- **Phụ thuộc bên ngoài.** Nexus sử dụng hàng đợi của Codex app-server và mods API của Claude Code, là các giao diện có thể thay đổi. Phiên bản được kiểm chứng gần nhất là Claude Code 2.1.357 và Codex 0.180.0-alpha.5.1. Chạy lại `node bin/vmax.mjs doctor --refresh` sau khi cập nhật extension.
+- **Phụ thuộc bên ngoài.** Nexus sử dụng hàng đợi của Codex app-server và mods API của Claude Code, là các giao diện có thể thay đổi. Phiên bản được kiểm chứng gần nhất là Claude Code 2.1.358 và Codex 0.180.0-alpha.5.1. Chạy lại `node bin/vmax.mjs doctor --refresh` sau khi cập nhật extension.
 
 ## 8. Bảo mật và quyền riêng tư
 

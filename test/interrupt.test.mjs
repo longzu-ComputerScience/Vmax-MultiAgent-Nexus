@@ -8,6 +8,7 @@ import { mailbox, registry } from '../dist/bridge.js';
 import * as claude from '../dist/claude.js';
 import { tick } from '../dist/daemon.js';
 import { live, run } from '../dist/runner.js';
+import { view } from '../dist/store.js';
 
 // Store, daemon, runner, mailbox and mod are the real ones. Only the engine of the Claude panel is played,
 // the way Claude Code 2.1.358 was seen to behave: a stop from a plugin moves a running command to the
@@ -136,6 +137,8 @@ test('messages into an open Claude window', parallel, async (t) => {
       s.reply(id, 'go on with B', undefined, now);
       await until(() => goal(id).state === 'WAITING_SESSION');
       assert.match(goal(id).reason, /Stop was pressed in the Claude panel.*until the user sends something/);
+      // From outside the user can only move the work, so the way out is named at once.
+      assert.match(view(goal(id)).decide, /surface \w+ background/);
       // Without a text it asks for the same message again and changes nothing in it.
       s.reply(id, '', undefined, now);
       await until(() => goal(id).state === 'WAITING_SESSION' && !goal(id).owner);

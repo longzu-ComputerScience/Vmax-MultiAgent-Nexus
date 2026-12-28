@@ -15,7 +15,9 @@ For people who work in the Claude or Codex panel, and for the agents themselves.
 
 **Model and effort** are those of the session. ChatGPT names others only if you ask for it. In an open Codex window only you can change them, in the panel. If they differ from what you asked for, Nexus waits and says so.
 
-**Sessions.** A project continues in the session used last. Say so if you want another one or a new one. A closed session goes on in the background, and its history is there when you open it again. Open it after the turn has ended: a Claude tab opened earlier does not show the rest of that turn. Nexus sends nothing into such a tab and asks you to close it and open the session again.
+**Sessions.** A project continues in the session used last. Say so if you want another one or a new one.
+
+**VS Code or background.** A session works in its VS Code tab or without a window, and only you change that. Tell ChatGPT "move it to the background" or "bring it back to VS Code", also from your phone. The running turn is stopped, the tab is opened or refreshed, and the work goes on in the same session with its whole history. If a tab is closed, Nexus opens it again. If that fails, it waits and ChatGPT asks you. While a session works in the background, leave its tab alone: Claude Code asks there before you can go on beside it.
 
 **One message at a time.** If a session is busy, the next message waits until the turn ends. If you tell ChatGPT that it cannot wait, Nexus stops the turn and sends it at once in the same session. In Claude you do not have to press Stop for this. If you do press it, Claude Code takes no message from Nexus until you write something in the panel, any word will do. A turn in an open Codex window only you can stop, with Stop in the panel. If the message then stays in the queue there, press Steer on it. Different sessions work side by side.
 

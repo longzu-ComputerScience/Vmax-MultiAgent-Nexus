@@ -14,7 +14,7 @@ ChatGPT -> Desktop Commander -> bin/vmax.mjs (one command, one line of JSON)
                        daemon -> one runner for each task
                                      |
           +--------------------------+--------------------------+
-   session open in VS Code                       no window holds the session
+   surface: panel, the tab in VS Code            surface: background, no window
    Codex: the thread's native queue              Codex: app-server, same thread
    Claude: vmax-bridge mod in the window         Claude: claude -p, same session
           +--------------------------+--------------------------+
@@ -30,7 +30,7 @@ ChatGPT -> Desktop Commander -> bin/vmax.mjs (one command, one line of JSON)
 | [flow.ts](src/flow.ts) | Writes the messages, reads the last line, hands over between agents |
 | [codex.ts](src/codex.ts), [claude.ts](src/claude.ts) | Talk to each tool, read account and quota |
 | [bridge.ts](src/bridge.ts), [register.js](bridge/hooks/register.js) | Mailbox between Nexus and the Claude window |
-| [session.ts](src/session.ts) | Lists, finds, opens and creates native sessions |
+| [session.ts](src/session.ts) | Lists, finds, opens, creates and moves native sessions |
 | [git.ts](src/git.ts) | Finds the repository and compares before and after. Read only |
 | [provider.ts](src/provider.ts), [common.ts](src/common.ts) | Processes, environment, account and quota, types |
 | [migrate.ts](src/migrate.ts) | Converts data of every earlier version |
@@ -75,6 +75,24 @@ A single agent does not have to write any line. An answer Nexus cannot route is 
 
 A turn in an open Codex window can only be stopped in that window. This is a limit of the provider: from another process `turn/interrupt` and `turn/steer` answer `thread not found`, and `thread/queue/start` asks for the thread to be resumed first (tried on 0.180.0-alpha.5.1). A message queued after such a stop did not start by itself either.
 
+## In VS Code or in the background
+
+Where a session works is the choice of the user, kept for each session: the last `surface` command, else the place of its last turn. What happens to be open decides nothing. Earlier it did, and a look at the wrong moment, when a tab was just starting its process anew, sent a turn to the background that nobody had asked for. A closed session Nexus does not know yet is a question for the user.
+
+`surface GOAL panel|background` stops a turn that runs on the other side, then the same goal goes on:
+
+- **To the background:** `claude -p --resume` in the same session. With its first answer the history goes beyond what an open tab knows, so Nexus ends the idle process behind that tab. The tab stays. Whoever types there is asked by the extension first, so two turns never run side by side.
+- **To VS Code:** when no process holds the session any more, the extension's own link opens the tab, or lets the one that is there load the history and start a new process. Only when that process and its bridge are there the next message goes out.
+- **It does not work:** the tab is opened once, then the goal waits with the reason and `decide`. Another try comes with `resume`.
+
+What the Claude extension does here (seen on 2.1.358):
+
+- The link makes an open tab read the history again if there is a newer answer in it, but not while a command of that tab runs in the background. That is why the old process has to go first, and only after an answer. Without one the link starts nothing in a tab whose process is gone.
+- A tab opened while another process holds the session stops at a question only the user can answer. Nexus opens none then.
+- Sessions started by `claude -p` are neither listed nor opened. Nexus does not disguise them.
+
+Only an idle process that the bridge knows and that is alone in the session is ended, never a terminal. Commands it left running go on, but the session no longer hears of their end. A Codex tab cannot be closed from outside, so a Codex session leaves VS Code only after the user has closed it there.
+
 ## Saying more while an agent works
 
 | | `reply GOAL` | `reply GOAL --now` |
@@ -87,7 +105,7 @@ A turn in an open Codex window can only be stopped in that window. This is a lim
 In an open Claude window two things of Claude Code matter here (seen on 2.1.358):
 
 - **A stop moves a running command to the background.** Its end starts a turn of its own, which takes up the old work again and used to get in before the new message. From the request until the new message has started, for 60 seconds at most, the bridge stops such a turn at its start, before the model is asked. What the user types in the meantime is left alone. The model still reads the notification later.
-- **After Stop by the user, messages from plugins are refused until the user sends something.** Nexus respects this. It says so, tries nothing in vain and goes on by itself afterwards.
+- **After Stop by the user, messages from plugins are refused until the user sends something.** Nexus respects this. It says so, tries nothing in vain and goes on by itself afterwards. From outside the way on is the background, if the user agrees.
 
 A message that waits for a Claude window goes out as soon as the window reports that it is free. The growing pause between tries is only the fallback. "Free" means that no main turn runs: a background agent keeps a session busy, but does not keep a message out.
 

@@ -3,16 +3,18 @@ import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { agents, windows } from './bridge.ts';
-import { closed, folderOf } from './claude.ts';
+import { closed, endTab, folderOf, openable } from './claude.ts';
 import { createThread, rows as threads, server } from './codex.ts';
-import { home, isUuid, same, type Agent, type Choice, type Project, type Session } from './common.ts';
+import { home, isUuid, message, same, type Agent, type Choice, type Project, type Session, type Surface } from './common.ts';
 import { codeRunning, userEnv } from './provider.ts';
-import { related, type Store } from './store.ts';
+import { active, related, waiting, type Store } from './store.ts';
 
 // VS Code of the user. Tests name another profile folder in the environment.
 async function openCode(cwd: string, uri: string) {
   const bin = join(process.env.LOCALAPPDATA!, 'Programs', 'Microsoft VS Code', 'Code.exe');
   if (!existsSync(bin)) throw Error('VS Code not found');
+  // Windows blames the program when only the folder is missing.
+  if (!existsSync(cwd)) throw Error('the folder of this session is gone: ' + cwd);
   const profile = process.env.VMAX_CODE_PROFILE;
   const env = profile ? ['--user-data-dir', realpathSync(join(profile, 'code')), '--extensions-dir', realpathSync(join(profile, 'extensions'))] : [];
   for (const args of [[cwd], ['--open-url', uri]]) {
@@ -26,20 +28,55 @@ async function openCode(cwd: string, uri: string) {
     await delay(1100);
   }
 }
+const hidden = 'this session was started without a window, and the Claude extension of VS Code does not open such sessions. It can go on in the background, or in a terminal with claude --resume ';
+// Opens the tab of a session. One that is open already reads what happened without it.
 export async function show(s: Store, agent: Agent, session: Session) {
-  // A panel opened now would not see the end of that turn, and the history would go two ways.
+  // VS Code would ask the user there which of the two goes on, and the tab would stay behind.
+  if (s.db.prepare("SELECT 1 FROM goals WHERE json_extract(data,'$.delivery.session')=? AND json_extract(data,'$.delivery.own')").get(session.id))
+    throw Error('a turn runs in this session without a window. Open it when that has ended');
+  if (agent === 'codex') {
+    await openCode(session.cwd, 'vscode://openai.chatgpt/local/' + session.id);
+    return void (await delay(5000));
+  }
+  if (!openable(session.id)) throw Error(hidden + session.id);
+  const since = s.away(session.id),
+    held = () => agents().filter((a) => a.sessionId === session.id);
   const ready = () => {
     try {
-      return agent === 'codex' || windows(s.home).some((v) => v.session === session.id);
+      const open = held();
+      return windows(s.home, open).length > 0 && open.every((a) => a.startedAt! >= since);
     } catch {
       // The list can time out while VS Code is starting.
       return false;
     }
   };
-  if (s.taken('', session.id) && !ready()) throw Error('a turn runs in this session without a window. Open it when that has ended');
-  await openCode(session.cwd, agent === 'codex' ? 'vscode://openai.chatgpt/local/' + session.id : 'vscode://anthropic.claude-code/open?session=' + session.id);
+  for (const end = Date.now() + 10000; !ready() && held().length; await delay(500)) {
+    if (Date.now() > end) throw Error('the open tab of this Claude session is busy, or another Claude process works in the session. Nothing was changed');
+    endTab(s.home, session.id, since);
+  }
+  await openCode(session.cwd, 'vscode://anthropic.claude-code/open?session=' + session.id);
   for (const end = Date.now() + 60000; !ready(); await delay(1500))
-    if (Date.now() > end) throw Error('the Claude session did not open in VS Code yet. If VS Code asks there whether the Claude Code extension may open a link, only the user can allow it. While the session is closed, messages go on in the background');
+    if (Date.now() > end) throw Error('the Claude session did not open in VS Code yet. If VS Code asks there whether the Claude Code extension may open a link, only the user can allow it');
+}
+// The user says where a session works: `id` is a goal, or a session without one. What cannot work is
+// said before a running turn is stopped.
+export async function move(s: Store, id: string, to: Surface) {
+  const g = isUuid(id) ? s.using(id) : s.goal(id),
+    agent = g?.agent ?? find(id).agent,
+    session = g ? g.sessions[agent] : find(id).session;
+  if (!session) throw Error('this goal has no session yet. Choose one with reply ' + id + ' --session ID, new or background');
+  if (agent === 'claude' && to === 'panel' && !openable(session.id)) throw Error(hidden + session.id);
+  if (agent === 'codex' && to === 'background' && g?.delivery && !g.delivery.own)
+    throw Error('a turn runs in the open Codex window, and only the user can stop it there. Nothing was changed. Try again when it has ended');
+  const after = s.move(session.id, to, g?.id),
+    out = { ...(after ?? { session: session.id, agent, surface: to }) };
+  if (after && [...active, ...waiting, 'STOPPING'].includes(after.state)) return { ...out, next: 'wait ' + after.id + ' shows when it goes on there' };
+  const problem = to === 'panel' ? await show(s, agent, session).then(() => '', message) : undefined;
+  return {
+    ...out,
+    ...(problem === undefined ? {} : problem ? { opened: false, problem } : { opened: true }),
+    next: (after && ['PAUSED', 'BLOCKED'].includes(after.state) ? 'resume ' + after.id + ' goes on there' : 'the next message goes there') + (problem ? ', and tries to open the tab again' : ''),
+  };
 }
 
 // Native sessions of a project: what is open, and what its history holds.
@@ -72,6 +109,7 @@ export function list(s: Store, project: Project, agent?: Agent) {
       ...row,
       last: s.binding(project.id, row.agent as Agent)?.id === row.session || undefined,
       background: own.get(String(row.session)) ? true : undefined,
+      surface: s.surface(String(row.session)),
     })),
     missing: missing.length ? missing : undefined,
   };

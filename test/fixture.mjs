@@ -42,12 +42,13 @@ export function ports(answers = [], more = {}) {
     gate: async () => ready,
     attach: async (_home, agent, session, start) => {
       const at = session ?? { id: randomUUID(), cwd: start.cwd, background: true },
-        own = !session || !!session.background;
+        own = !session || session.surface === 'background';
       return { session: at, own, run: (r) => say(r, agent, at, own), close() {} };
     },
     recover: async () => 'lost',
     settle: async () => ({ ended: true, reason: 'stopped' }),
     create: async (_s, _p, _agent, _c, cwd) => ({ id: randomUUID(), cwd }),
+    show: async () => {},
     ...more,
   };
 }

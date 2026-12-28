@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { mailbox } from './bridge.ts';
-import { agentName, folder, hash, inside, randomId, redact, same, type Agent, type Brief, type Budget, type Choice, type Project, type Session } from './common.ts';
+import { agentName, folder, hash, inside, randomId, redact, same, type Agent, type Brief, type Budget, type Choice, type Project, type Session, type Surface } from './common.ts';
 import { enclosing, repositories, type Changes, type Seen } from './git.ts';
 import { migrate } from './migrate.ts';
 import type { Answer, Ask, Delivery } from './provider.ts';
@@ -44,6 +44,8 @@ export interface Goal {
   interval: number;
   // It waits for a Claude window that can take a message, see the daemon.
   free?: boolean;
+  // It waits for a decision of the user, see the runner.
+  decide?: boolean;
   owner: string | null;
   pid: number | null;
   heartbeat: number;
@@ -51,6 +53,7 @@ export interface Goal {
 export const active = ['QUEUED', 'RUNNING', 'NEEDS_APPROVAL'];
 export const waiting = ['WAITING_QUOTA', 'WAITING_SESSION'];
 const again = 15 * 60000;
+export const where = { panel: 'in VS Code', background: 'in the background' };
 
 export function view(g: Goal) {
   return {
@@ -60,6 +63,12 @@ export function view(g: Goal) {
     state: g.state,
     reason: g.reason,
     agent: g.agent,
+    // Where the session works. Only the user changes it. A turn of an earlier version has it in its delivery only.
+    surface: g.sessions[g.agent]?.surface ?? (g.delivery && (g.delivery.own ? 'background' : 'panel')),
+    decide:
+      g.decide && g.state === 'WAITING_SESSION'
+        ? 'Ask the user, Nexus never changes this by itself: surface ' + g.id + ' background (same session, no window) or surface ' + g.id + ' panel (opens it in VS Code)'
+        : undefined,
     ask: g.ask && { from: g.ask.agent, what: g.ask.what, question: g.ask.question, detail: g.ask.detail },
     sessions: Object.fromEntries(Object.entries(g.sessions).map(([k, v]) => [k, v.id])),
     turns: g.turns,
@@ -146,9 +155,41 @@ export class Store {
   taken(id: string, session: string) {
     return !!this.db.prepare("SELECT 1 FROM goals WHERE id<>? AND json_extract(data,'$.delivery.session')=?").get(id, session);
   }
-  // When the last turn without a window ended in this session.
+  // When the last turn without a window ended in this session. One without any answer left nothing new behind.
   away(session: string) {
-    return Number(this.db.prepare("SELECT max(ended) at FROM runs WHERE session=? AND surface='background'").get(session)?.at ?? 0);
+    return Number(this.db.prepare("SELECT max(ended) at FROM runs WHERE session=? AND surface='background' AND state<>'REFUSED'").get(session)?.at ?? 0);
+  }
+  // Where a session works: what the user chose, else where it worked last. Unknown for one Nexus never used.
+  surface(session: string) {
+    const last = this.db.prepare("SELECT surface FROM runs WHERE session=? AND state<>'REFUSED' ORDER BY started DESC,rowid DESC LIMIT 1").get(session);
+    // Earlier versions had another word for the background.
+    return (this.meta('surface-' + session) ?? (last && (last.surface === 'panel' ? 'panel' : 'background'))) as Surface | undefined;
+  }
+  // The goal that works in this session, or did last.
+  using(session: string) {
+    const row = this.db
+      .prepare("SELECT data FROM goals WHERE json_extract(data,'$.sessions.'||json_extract(data,'$.agent')||'.id')=? ORDER BY state IN ('COMPLETED','CANCELLED'),updated DESC LIMIT 1")
+      .get(session);
+    return row && (JSON.parse(String(row.data)) as Goal);
+  }
+  // The user moves a session. A turn that runs on the other side is stopped, then the work goes on.
+  move(session: string, to: Surface, id?: string) {
+    return this.tx(() => {
+      this.set('surface-' + session, to);
+      if (!id) return;
+      const g = this.goal(id),
+        at = g.sessions[g.agent];
+      if (at?.id !== session) throw Error('the goal has gone on to another session. Try again');
+      at.surface = to;
+      this.record(id, 'surface', { session, to });
+      if (g.delivery && !!g.delivery.own !== (to === 'background') && active.includes(g.state)) {
+        delete g.ask;
+        Object.assign(g, { after: { state: 'QUEUED', reason: 'stopped, goes on ' + where[to] }, due: 0, interval: 0 });
+        this.save(g, { state: 'STOPPING', reason: 'stopping the turn ' + where[to === 'panel' ? 'background' : 'panel'] + ', then it goes on ' + where[to] });
+      } else if (g.state === 'WAITING_SESSION') this.queue(g, 'goes on ' + where[to]);
+      else this.save(g);
+      return view(g);
+    });
   }
   goal(id: string) {
     const row = this.db.prepare('SELECT data FROM goals WHERE id=?').get(id);
@@ -265,6 +306,8 @@ export class Store {
     });
   }
   private queue(g: Goal, reason: string) {
+    // A closed tab is opened once more. A new session is not, it could be there already.
+    if (g.sessions[g.agent]) delete g.opening;
     g.due = g.interval = g.recoveries = 0;
     this.save(g, { state: 'QUEUED', reason });
     return view(g);

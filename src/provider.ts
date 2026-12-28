@@ -127,6 +127,8 @@ export type Delivery = {
   expires: number;
   // Nexus runs the turn itself, because no window holds the session.
   own?: boolean;
+  // The model answered in this turn, so the history now holds something an open tab does not know.
+  heard?: boolean;
   child?: { pid: number; at: number };
 };
 export type Turn = {
@@ -140,7 +142,9 @@ export type Turn = {
   failure?: string;
 };
 // free: it goes on as soon as the Claude window can take a message, without waiting for the next try.
-export type Wait = { wait: string; free?: boolean };
+// closed: the tab the user works in is not there, or does not know the whole history. It can be opened again.
+// decide: it does not go on by itself, the user has to choose.
+export type Wait = { wait: string; free?: boolean; closed?: boolean; decide?: boolean };
 // What a provider needs for one turn, whatever way it is delivered.
 export type Request = {
   home: string;
@@ -150,6 +154,7 @@ export type Request = {
   effort?: string;
   signal: AbortSignal;
   spawned: (pid?: number) => void;
+  heard: () => void;
   ask: (question: Omit<Ask, 'id' | 'agent'>) => Promise<Answer>;
   progress: (stage: string, count?: number) => void;
 };

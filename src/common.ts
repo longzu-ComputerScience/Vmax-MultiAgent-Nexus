@@ -17,7 +17,10 @@ export type Brief = {
   claude: Choice;
   budget: Budget;
 };
-export type Session = { id: string; cwd: string; background?: boolean };
+// Where a session works: in its VS Code tab, or without a window.
+export type Surface = 'panel' | 'background';
+// background: Nexus made it without a window. surface: the choice of the user, see Store.surface.
+export type Session = { id: string; cwd: string; background?: boolean; surface?: Surface };
 export type Project = { id: string; repo: string; workspace?: string };
 // Where the user works: agents start there. Sessions may also be open in the repository itself.
 export const home = (p: Project) => p.workspace ?? p.repo;

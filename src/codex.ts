@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { createReadStream, readdirSync, realpathSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -110,7 +110,7 @@ export async function account() {
 // Sessions of the VS Code extension, from Codex's own index. Read-only.
 export function rows(match: (cwd: string) => boolean) {
   const root = join(homedir(), '.codex');
-  const file = readdirSync(root)
+  const file = (existsSync(root) ? readdirSync(root) : [])
     .filter((f) => /^state_\d+\.sqlite$/.test(f))
     .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0];
   if (!file) return [];
@@ -249,6 +249,16 @@ export async function attach(session: Session | undefined, start: Start): Promis
   try {
     const id = session?.id ?? (await createThread(rpc, start));
     const own = !session || !(await held(rpc, id));
+    // The surface is what the user chose, never what happens to be open.
+    const elsewhere: Wait | undefined = !session || own === (session.surface === 'background')
+      ? undefined
+      : own
+        ? { wait: 'this Codex session is not open in VS Code', closed: true }
+        : { wait: 'VS Code still holds this Codex session, and only the user can close its tab there', decide: true };
+    if (elsewhere) {
+      rpc.close();
+      return elsewhere;
+    }
     if (own && session && (await rpc.call('thread/queue/list', { threadId: id })).data.length) {
       rpc.close();
       return { wait: 'the Codex session still has queued messages. Open it in VS Code' };

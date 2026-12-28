@@ -7,8 +7,8 @@ import { agentName, message, randomId, type Agent, type Project, type Session } 
 import { compose, context, route, startFolder } from './flow.ts';
 import { changes, observe } from './git.ts';
 import { gate, reap, type Answer, type Ask, type Request, type Turn, type Wait } from './provider.ts';
-import { create } from './session.ts';
-import { Store, active, waiting, type Goal, type Outcome } from './store.ts';
+import { create, show } from './session.ts';
+import { Store, active, waiting, where, type Goal, type Outcome } from './store.ts';
 
 // The providers as the runner sees them. Tests replace them.
 export type Ports = {
@@ -17,6 +17,7 @@ export type Ports = {
   recover: (r: Request) => Promise<Turn | Wait | 'lost' | 'unsent'>;
   settle: (home: string, d: Request['delivery']) => Promise<{ ended: boolean; reason: string; unstarted?: boolean; usage?: unknown }>;
   create: typeof create;
+  show: typeof show;
 };
 export const live: Ports = {
   gate,
@@ -27,6 +28,7 @@ export const live: Ports = {
     return d.agent === 'codex' ? codex.settle(d) : claude.settle(home, d);
   },
   create,
+  show,
 };
 const isWait = (v: object): v is Wait => 'wait' in v;
 const interrupted = 'The previous attempt at this was interrupted. See what is already done, finish the rest and report the result.';
@@ -43,12 +45,12 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
       return result;
     });
   const state = (out: Outcome) => edit((g) => (active.includes(g.state) ? s.save(g, out) : undefined));
-  const later = (reason: string, free = false) =>
+  const later = (reason: string, free = false, decide = false) =>
     edit((g) => {
       if (!active.includes(g.state)) return;
       g.interval = Math.min(Math.max(4000, g.interval * 2), 60000);
       g.due = Date.now() + g.interval;
-      g.free = free;
+      Object.assign(g, { free, decide });
       s.save(g, { state: 'WAITING_SESSION', reason });
     });
 
@@ -87,6 +89,7 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
         effort: choice.effort,
         signal: abort.signal,
         spawned: (pid) => edit((g) => void (pid && g.delivery && (g.delivery.child = { pid, at: Date.now() }))),
+        heard: () => edit((g) => void (g.delivery && (g.delivery.heard = true))),
         ask: asker(s, id, agent, edit, abort.signal),
         progress: (stage, count = 0) => {
           const known = seen === stage + count;
@@ -136,10 +139,20 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
           effort: choice.effort,
           away: placed && s.away(placed.id),
         });
-        if (isWait(at)) return later(at.wait, at.free);
+        if (isWait(at)) {
+          // The user works in VS Code, so the tab is opened again, once. The work never goes on elsewhere instead.
+          const known = at.closed && placed?.surface;
+          // It can take a moment until a tab that was just opened is ready. Only then it is a question for the user.
+          if (!known || !edit(once)) return later(at.wait, at.free, at.decide || (at.closed && (!known || g.interval > 0)));
+          state({ state: 'QUEUED', reason: 'opening the session in VS Code' });
+          const failed = await ports.show(s, agent, placed!).then(() => '', message);
+          if (failed) return later(failed, false, true);
+          continue;
+        }
         try {
           const before = g.seen ?? (await observe(project.repo));
-          const { session } = at,
+          const surface = at.own ? 'background' : 'panel',
+            session = { ...at.session, surface } as Session,
             text = compose(g, project, session.cwd),
             now = Date.now();
           const delivery = {
@@ -163,14 +176,14 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
             const known = g.message?.length ?? 0;
             s.db
               .prepare("INSERT INTO runs(id,goal,provider,surface,session,cwd,delivery,started,state,model,effort,promptChars,hubChars) VALUES(?,?,?,?,?,?,?,?,'RUNNING',?,?,?,?)")
-              .run(delivery.attempt, id, agent, at.own ? 'background' : 'panel', session.id, session.cwd, delivery.key, now, choice.model ?? null, choice.effort ?? null,
+              .run(delivery.attempt, id, agent, surface, session.id, session.cwd, delivery.key, now, choice.model ?? null, choice.effort ?? null,
                 text.length, text.length - known - (g.told[agent] ? 0 : g.brief.text.length + (context(g)?.length ?? 0)));
             Object.assign(g, { delivery, seen: before });
             g.sessions[agent] = session;
             g.turns++;
             delete g.opening;
             if (!session.background) s.bind(g.project, agent, session);
-            s.save(g, { state: 'RUNNING', reason: 'sent to ' + name });
+            s.save(g, { state: 'RUNNING', reason: 'sent to ' + name + ' ' + where[surface] });
             return 'sent';
           });
           if (sent === 'changed') continue;
@@ -188,7 +201,7 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
           return s.close(g, 'REFUSED');
         });
         if (agent === 'claude' && !d.own) claude.finish(s.home, d);
-        return later(result.wait, result.free);
+        return later(result.wait, result.free, result.decide);
       }
       await finished(s, edit, id, project, result, ports);
     }
@@ -216,19 +229,20 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
   }
 }
 type Edit = <T>(fn: (g: Goal) => T) => T;
-// The session of this turn, ready to be used. Undefined: a new one without a window.
+// Opening a window is written down first. A crash must never open a second one.
+const once = (g: Goal) => !g.opening && (g.opening = true);
+// The session of this turn, and where it works. Undefined: a new one without a window.
 async function place(s: Store, edit: Edit, g: Goal, project: Project, ports: Ports): Promise<Session | string | undefined> {
   const agent = g.agent,
     known = g.sessions[agent];
-  // Opening a window is written down first. A crash must never open a second one.
-  const once = () => edit((g) => !g.opening && (g.opening = true));
   if (!known) {
     if (g.brief[agent].session !== 'new') return;
-    if (!once()) return 'a new ' + agentName[agent] + ' session was opened but not identified. See sessions, then reply --session ID';
+    if (!edit(once)) return 'a new ' + agentName[agent] + ' session was opened but not identified. See sessions, then reply --session ID';
     try {
-      const made = await ports.create(s, project, agent, g.brief[agent], startFolder(g, project));
+      const made: Session = { ...(await ports.create(s, project, agent, g.brief[agent], startFolder(g, project))), surface: 'panel' };
       edit((g) => {
         g.sessions[agent] = made;
+        s.set('surface-' + made.id, 'panel');
         s.bind(project.id, agent, made);
       });
       return made;
@@ -236,20 +250,23 @@ async function place(s: Store, edit: Edit, g: Goal, project: Project, ports: Por
       return message(e);
     }
   }
-  return known;
+  const surface = s.surface(known.id) ?? (known.background ? 'background' : undefined);
+  if (surface !== known.surface) edit((g) => void (g.sessions[agent] = { ...known, surface }));
+  return { ...known, surface };
 }
-// The running turn was stopped to say something else right away, not to end the work.
-const cutIn = (g: Goal) => g.state === 'STOPPING' && g.after?.state === 'QUEUED' && !!g.next;
+// The running turn was stopped to say something else right away or to go on elsewhere, not to end the work.
+const cutIn = (g: Goal) => g.state === 'STOPPING' && g.after?.state === 'QUEUED';
 // What the agent never got goes along, what it was working on it knows.
 function follow(g: Goal, unstarted: boolean): Outcome {
-  const { to, text } = g.next!;
+  const { to, text } = g.next ?? { to: g.agent, text: unstarted ? '' : interrupted },
+    out = g.after!;
   g.message = [unstarted && to === g.agent && g.message, text].filter(Boolean).join('\n\n');
   if (!unstarted) g.told[g.agent] = true;
   if (to !== g.agent) g.returns = false;
   Object.assign(g, { agent: to, due: 0, interval: 0, recoveries: 0 });
   delete g.next;
   delete g.after;
-  return { state: 'QUEUED', reason: 'stopped, the new message follows' };
+  return out;
 }
 async function finished(s: Store, edit: Edit, id: string, project: Project, result: Turn, ports: Ports) {
   const g = s.goal(id);
@@ -259,7 +276,7 @@ async function finished(s: Store, edit: Edit, id: string, project: Project, resu
   if (quota) s.set('quota-' + g.agent, JSON.stringify(quota));
   const d = edit((g) => {
     // The raw answer is stored whatever it looks like.
-    const d = s.close(g, result.failure ? 'FAILED' : 'RETURNED', result);
+    const d = s.close(g, !result.failure ? 'RETURNED' : result.unsent ? 'REFUSED' : 'FAILED', result);
     g.changes = seen;
     g.recoveries = g.interval = 0;
     delete g.ask;
