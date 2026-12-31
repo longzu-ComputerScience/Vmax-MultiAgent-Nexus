@@ -6,7 +6,7 @@ import { mailbox } from './bridge.ts';
 import { agentName, folder, hash, inside, randomId, redact, same, type Agent, type Brief, type Budget, type Choice, type Project, type Session, type Surface } from './common.ts';
 import { enclosing, repositories, type Changes, type Seen } from './git.ts';
 import { migrate } from './migrate.ts';
-import type { Answer, Ask, Delivery } from './provider.ts';
+import type { Answer, Ask, Delivery, Mark } from './provider.ts';
 
 export type Outcome = { state: string; reason: string };
 export interface Goal {
@@ -30,6 +30,8 @@ export interface Goal {
   spent: number;
   opening?: boolean;
   delivery?: Delivery;
+  // A turn that was interrupted in the Codex panel. The user can go on with it there, see the daemon.
+  broken?: Mark & { delivery: Delivery };
   ask?: Ask;
   // Where to go once the native turn is confirmed stopped.
   after?: Outcome;
@@ -300,6 +302,7 @@ export class Store {
         this.save(g);
         return { ...view(g), queued: agentName[g.next.to] + ' gets this when the running turn ends' };
       }
+      delete g.broken;
       g.message = [target === g.agent ? g.message : answer && 'From ' + agentName[g.agent] + ':\n' + answer, text].filter(Boolean).join('\n\n');
       g.agent = target;
       return this.queue(g, 'received');
@@ -351,6 +354,22 @@ export class Store {
       }
       return view(g);
     });
+  }
+  // The window went on with the interrupted turn by itself. Nothing is sent, that turn is followed like any other.
+  // The records know a native turn only once, so its answer can never be passed on twice.
+  adopt(g: Goal, turn: string) {
+    const { delivery: old } = g.broken!,
+      now = Date.now(),
+      delivery = { ...old, key: turn, attempt: randomId(), created: now, expires: now + 300000 };
+    delete g.broken;
+    const { changes } = this.db
+      .prepare(
+        "INSERT OR IGNORE INTO runs(id,goal,provider,surface,session,cwd,delivery,started,state,model,effort,promptChars,hubChars) SELECT ?,goal,provider,surface,session,cwd,?,?,'RUNNING',model,effort,0,0 FROM runs WHERE id=?",
+      )
+      .run(delivery.attempt, turn, now, old.attempt);
+    if (changes) Object.assign(g, { delivery, due: 0, interval: 0 });
+    this.save(g, changes ? { state: 'RUNNING', reason: 'the turn goes on in the Codex panel' } : undefined);
+    return !!changes;
   }
   // The end of one turn in the records. The session and what was said stay with the goal.
   close(g: Goal, state: string, more: { usage?: unknown; model?: string; effort?: string; report?: string } = {}) {

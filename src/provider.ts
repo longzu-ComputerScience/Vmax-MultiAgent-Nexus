@@ -140,7 +140,10 @@ export type Turn = {
   // The session never got the message.
   unsent?: boolean;
   failure?: string;
+  // Where a turn that was interrupted in its window ends in the session file.
+  broken?: Mark;
 };
+export type Mark = { path: string; at: number };
 // free: it goes on as soon as the Claude window can take a message, without waiting for the next try.
 // closed: the tab the user works in is not there, or does not know the whole history. It can be opened again.
 // decide: it does not go on by itself, the user has to choose.

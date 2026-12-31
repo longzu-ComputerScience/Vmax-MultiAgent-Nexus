@@ -15,7 +15,7 @@ export type Ports = {
   gate: typeof gate;
   attach: (home: string, agent: Agent, session: Session | undefined, start: { cwd: string; name: string; model?: string; effort?: string; away?: number }) => Promise<codex.Attached | Wait>;
   recover: (r: Request) => Promise<Turn | Wait | 'lost' | 'unsent'>;
-  settle: (home: string, d: Request['delivery']) => Promise<{ ended: boolean; reason: string; unstarted?: boolean; usage?: unknown }>;
+  settle: (home: string, d: Request['delivery']) => Promise<{ ended: boolean; reason: string; unstarted?: boolean; usage?: unknown; turn?: Turn }>;
   create: typeof create;
   show: typeof show;
 };
@@ -182,6 +182,7 @@ export async function run(s: Store, id: string, owner: string, ports: Ports = li
             g.sessions[agent] = session;
             g.turns++;
             delete g.opening;
+            delete g.broken;
             if (!session.background) s.bind(g.project, agent, session);
             s.save(g, { state: 'RUNNING', reason: 'sent to ' + name + ' ' + where[surface] });
             return 'sent';
@@ -294,7 +295,9 @@ async function finished(s: Store, edit: Edit, id: string, project: Project, resu
       if (result.report) g.answers[g.agent] = result.report;
       const out = quota?.state === 'WAITING_QUOTA' && !quota.unread;
       if (out) g.due = quota.reset ?? 0;
-      s.save(g, out ? { state: 'WAITING_QUOTA', reason: quota.reason } : { state: 'BLOCKED', reason: result.failure + '. Resume continues in the same session' });
+      if (!out && result.broken && !d.own) g.broken = { ...result.broken, delivery: d };
+      const hint = g.broken ? '. If the user goes on with it in the Codex panel, Nexus follows by itself. Otherwise resume continues in the same session' : '. Resume continues in the same session';
+      s.save(g, out ? { state: 'WAITING_QUOTA', reason: quota.reason } : { state: 'BLOCKED', reason: result.failure + hint });
     }
     return d;
   });
@@ -303,6 +306,14 @@ async function finished(s: Store, edit: Edit, id: string, project: Project, resu
 async function stopping(s: Store, edit: Edit, start: Goal, ports: Ports) {
   const d = start.delivery;
   const result = d ? await ports.settle(s.home, d).catch((e) => ({ ended: false, reason: message(e) }) as Awaited<ReturnType<Ports['settle']>>) : { ended: true, reason: 'stopped' };
+  // Nobody asked for this stop, Nexus only lost sight of the turn. It was done by itself, so its answer counts.
+  const done = result.turn && edit((g) => {
+    if (g.state !== 'STOPPING' || g.after?.state !== 'BLOCKED') return false;
+    delete g.after;
+    s.save(g, { state: 'RUNNING', reason: 'the turn was done after all' });
+    return true;
+  });
+  if (done) return finished(s, edit, start.id, s.project(start.project), result.turn!, ports);
   edit((g) => {
     if (g.state !== 'STOPPING') return;
     const cut = cutIn(g),

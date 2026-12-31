@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mailbox } from './bridge.ts';
+import { continued } from './codex.ts';
 import { hash, message, randomId } from './common.ts';
 import { userEnv } from './provider.ts';
 import { Store, active, waiting, type Goal } from './store.ts';
@@ -39,14 +40,29 @@ function free(s: Store, g: Goal, now: number) {
   const v = mailbox(s.home).live(now).find((v) => v.session === g.sessions.claude?.id);
   return v?.status === 'idle' && !v.stopped && v.at > g.updated && !s.taken(g.id, v.session);
 }
+// An interrupted turn is watched for half an hour. In practice users went on after seconds, once after 18 minutes.
+const patience = 30 * 60000;
+const work =
+  "state IN ('QUEUED','RUNNING','NEEDS_APPROVAL','WAITING_QUOTA','WAITING_SESSION','STOPPING') OR (state='BLOCKED' AND updated>? AND json_extract(data,'$.broken') IS NOT NULL)";
+// The user went on with the interrupted turn in the Codex panel. Any other turn that came next ends the watch.
+function goesOn(s: Store, g: Goal) {
+  if (!g.broken || g.delivery || g.state === 'STOPPING' || s.taken(g.id, g.broken.delivery.session)) return false;
+  const turn = continued(g.broken);
+  if (turn) return s.adopt(g, turn);
+  if (turn === null) {
+    delete g.broken;
+    s.save(g);
+  }
+  return false;
+}
 // Starts a runner for every goal that has something to do.
 export function tick(s: Store, launch = (id: string, owner: string) => detach(s, runner, id, owner), now = Date.now()) {
   const jobs = s.tx(() =>
     s.db
-      .prepare("SELECT data FROM goals WHERE state IN ('QUEUED','RUNNING','NEEDS_APPROVAL','WAITING_QUOTA','WAITING_SESSION','STOPPING') ORDER BY updated")
-      .all()
+      .prepare('SELECT data FROM goals WHERE ' + work + ' ORDER BY updated')
+      .all(now - patience)
       .map((row) => JSON.parse(String(row.data)) as Goal)
-      .filter((g) => (!g.owner || lost(g)) && !(g.due > now && !active.includes(g.state) && !free(s, g, now)))
+      .filter((g) => (!g.owner || lost(g)) && (goesOn(s, g) || g.state !== 'BLOCKED') && !(g.due > now && !active.includes(g.state) && !free(s, g, now)))
       .map((g) => {
         // A question of a lost runner cannot be answered any more. Its turn is looked up instead.
         delete g.ask;
@@ -105,10 +121,8 @@ export function serve(s: Store, entry = runner) {
         if (now < hold) return;
         const end = s.meta('stop') === String(process.pid);
         if (!end) tick(s, (id, owner) => detach(s, entry, id, owner));
-        const work = s.db
-          .prepare("SELECT 1 FROM goals WHERE state IN ('QUEUED','RUNNING','NEEDS_APPROVAL','WAITING_QUOTA','WAITING_SESSION','STOPPING') LIMIT 1")
-          .get();
-        idle = work ? 0 : idle + 1;
+        const busy = s.db.prepare('SELECT 1 FROM goals WHERE ' + work + ' LIMIT 1').get(now - patience);
+        idle = busy ? 0 : idle + 1;
         if (end || idle >= 240) {
           clearInterval(timer);
           s.set('stop', '');

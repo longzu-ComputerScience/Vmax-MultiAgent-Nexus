@@ -151,7 +151,7 @@ Thiết kế chi tiết và lý do của từng ràng buộc được trình bà
 | `NEEDS_INPUT` | Agent cần thêm thông tin | Trả lời qua ChatGPT |
 | `NEEDS_APPROVAL` | Agent chạy nền cần cấp quyền | Xem và quyết định qua ChatGPT |
 | `STOPPING` | Lượt đang chạy đang được dừng | Với Codex mở trong VS Code, chọn Stop trong panel Codex |
-| `BLOCKED` | Lượt chạy gặp lỗi, hoặc đăng nhập chưa đạt yêu cầu | Đọc `reason`, khắc phục rồi tiếp tục bằng `resume` |
+| `BLOCKED` | Lượt chạy gặp lỗi, hoặc đăng nhập chưa đạt yêu cầu | Đọc `reason`, khắc phục rồi tiếp tục bằng `resume`. Riêng lượt Codex bị ngắt trong panel: nếu bạn bấm tiếp tục ngay tại đó trong vòng 30 phút, Nexus tự theo dõi tiếp và không gửi lại tin |
 
 Khi agent đang làm việc, bạn có hai cách gửi thêm yêu cầu:
 

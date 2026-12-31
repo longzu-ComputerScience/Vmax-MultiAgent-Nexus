@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process';
-import { createReadStream, existsSync, readdirSync, realpathSync } from 'node:fs';
+import { closeSync, createReadStream, existsSync, fstatSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { inside, redact, uuid, type Session } from './common.ts';
-import { allowance, discover, killTree, userEnv, version, type Delivery, type Request, type Snapshot, type Turn, type Usage, type Wait } from './provider.ts';
+import { allowance, discover, killTree, userEnv, version, type Delivery, type Mark, type Request, type Snapshot, type Turn, type Usage, type Wait } from './provider.ts';
 
 type Hooks = { event?: (method: string, params: any) => void; request?: (method: string, params: any) => Promise<object | undefined> };
 // The user's own Codex configuration applies. Only the way of paying is fixed: the ChatGPT subscription.
@@ -153,7 +153,8 @@ export async function createThread(rpc: Rpc, { cwd, name, model, effort }: Start
 }
 const named = (v: { model?: string; effort?: string }) => ({ ...(v.model ? { model: v.model } : {}), ...(v.effort ? { effort: v.effort } : {}) });
 const input = (text: string) => [{ type: 'text', text, text_elements: [] }];
-const findTurn = (t: any, key: string) => t.turns.find((v: any) => v.items.some((i: any) => i.type === 'userMessage' && i.clientId === key));
+// The key is that of the message, or the turn itself when the window went on with an interrupted one.
+const findTurn = (t: any, key: string) => t.turns.find((v: any) => v.id === key || v.items.some((i: any) => i.type === 'userMessage' && i.clientId === key));
 async function recent(rpc: Rpc, threadId: string) {
   const { thread } = await rpc.call('thread/read', { threadId, includeTurns: false });
   const { data } = await rpc.call('thread/turns/list', { threadId, itemsView: 'full', limit: 5, sortDirection: 'desc', deferImages: true });
@@ -176,29 +177,69 @@ export async function turnOver(turn: any, window: () => Promise<boolean>) {
   if (turn.completedAt != null) return true;
   return typeof turn.status === 'string' && turn.status !== 'inProgress' && !(await window());
 }
+// Codex takes a message off its queue when the turn begins, but writes it into the turn only after it
+// compacted a long history, 49 seconds in one real case. Until then the turn has no message of the user at all.
+async function starting(rpc: Rpc, t: any, d: Delivery) {
+  const turn = t.turns.at(-1);
+  return (
+    turn?.startedAt * 1000 > d.created - 1000 &&
+    !turn.items.some((i: any) => i.type === 'userMessage') &&
+    !(await turnOver(turn, () => held(rpc, d.session)))
+  );
+}
 async function result(thread: any, turn: any): Promise<Turn> {
   const last = turn.items.findLast((i: any) => i.type === 'agentMessage');
+  const { mark, ...counted } = await counters(thread, turn.id);
   return {
     report: redact(last?.text ?? ''),
-    ...(await counters(thread, turn.id)),
+    ...counted,
+    ...(turn.status === 'interrupted' && mark ? { broken: mark } : {}),
     failure: turn.status === 'completed' ? undefined : 'Codex turn ' + turn.status + (turn.error?.message ? ': ' + turn.error.message : ''),
   };
 }
-// Usage, model and effort of one turn, from the session file Codex writes itself.
+// The turn with which the window went on after an interrupted one. Codex notes itself why a turn began, so
+// a new message of the user is never taken for it. Null: something else came next. Undefined: nothing yet.
+export function continued({ path, at }: Mark): string | null | undefined {
+  try {
+    const file = openSync(path, 'r');
+    try {
+      const rest = Buffer.alloc(Math.max(0, fstatSync(file).size - at));
+      if (!rest.length) return;
+      const text = rest.toString('utf8', 0, readSync(file, rest, 0, rest.length, at));
+      for (const line of text.split('\n')) {
+        if (!line.slice(0, 400).includes('"task_started"')) continue;
+        const { payload: p } = JSON.parse(line);
+        if (p.type !== 'task_started') continue;
+        const from = p.turn_attribution;
+        return from?.turn_trigger === 'resume_interrupted_task' && !from.parent_turn_id ? uuid(p.turn_id) : null;
+      }
+    } finally {
+      closeSync(file);
+    }
+  } catch {
+    // Not there or not written to its end yet.
+  }
+}
+// Usage, model and effort of one turn, from the session file Codex writes itself. Also where the turn ends in it.
 async function counters(thread: any, turnId: string) {
   let usage: Usage | null = null,
     model: string | undefined,
-    effort: string | undefined;
+    effort: string | undefined,
+    mark: Mark | undefined;
   try {
     const path = realpathSync(resolve(thread.path.replace(/^\\\\\?\\/, '')));
     if (!inside(join(homedir(), '.codex'), path)) return { usage };
     let active = false,
-      total = '';
+      total = '',
+      at = 0,
+      end = 0;
     for await (const line of createInterface({ input: createReadStream(path) })) {
-      if (!/"(?:task_started|task_complete|token_count|turn_context)"/.test(line.slice(0, 400))) continue;
+      at += Buffer.byteLength(line) + 1;
+      if (!/"(?:task_started|task_complete|turn_aborted|token_count|turn_context)"/.test(line.slice(0, 400))) continue;
       const { type, payload: p } = JSON.parse(line);
       if (type === 'turn_context' && p.turn_id === turnId) [model, effort] = [p.model, p.effort];
       if (p.type === 'task_started') active = p.turn_id === turnId;
+      if (p.type === 'turn_aborted' && p.turn_id === turnId) end = at;
       if (p.type === 'task_complete') active = false;
       if (!active || p.type !== 'token_count' || !p.info) continue;
       const seen = JSON.stringify(p.info.total_token_usage);
@@ -208,10 +249,11 @@ async function counters(thread: any, turnId: string) {
       for (const [k, v] of Object.entries(p.info.last_token_usage)) if (typeof v === 'number' && k !== 'total_tokens') sum[k] = (sum[k] ?? 0) + v;
       usage = sum as Usage;
     }
+    mark = { path, at: end || at };
   } catch {
     // The answer counts, not its statistics.
   }
-  return { usage, model, effort };
+  return { usage, model, effort, mark };
 }
 // What Codex asks its client. Approvals go to the user as they are, nothing is decided here.
 async function answer(r: Request, method: string, p: any): Promise<object | undefined> {
@@ -306,7 +348,7 @@ async function runOwn(rpc: Rpc, r: Request) {
   const t = await recent(rpc, threadId);
   return result(t, findTurn(t, key) ?? done);
 }
-async function runQueued(rpc: Rpc, r: Request) {
+export async function runQueued(rpc: Rpc, r: Request) {
   const { session: threadId, key } = r.delivery;
   await rpc.call('thread/queue/add', { threadId, input: input(r.text), clientUserMessageId: key });
   return watch(rpc, r);
@@ -328,14 +370,18 @@ async function watch(rpc: Rpc, r: Request): Promise<Turn | Wait> {
       r.progress('waiting in the queue of the Codex panel. If it does not start by itself, press Steer on it there');
       if (Date.now() < d.expires) continue;
       await rpc.call('thread/queue/delete', { threadId: d.session, queuedSubmissionId: item.id });
-      if (!findTurn(await recent(rpc, d.session), d.key)) return { wait: 'the open Codex window did not take the message. It is busy, closing or needs a reload' };
-    } else if (Date.now() - (missing ||= Date.now()) > 15000) throw Error('the message was removed from the Codex queue');
+      const now = await recent(rpc, d.session);
+      if (!findTurn(now, d.key) && !(await starting(rpc, now, d))) return { wait: 'the open Codex window did not take the message. It is busy, closing or needs a reload' };
+    } else if (await starting(rpc, t, d)) {
+      missing = 0;
+      r.progress('Codex is preparing the turn');
+    } else if (Date.now() - (missing ||= Date.now()) > 15000) throw Error('the message is no longer in the Codex queue and no turn with it began');
   }
 }
 // After a lost runner: read what became of a delivery, never send it again.
-export async function recover(r: Request): Promise<Turn | Wait | 'lost' | 'unsent'> {
+export async function recover(r: Request, open = server): Promise<Turn | Wait | 'lost' | 'unsent'> {
   const d = r.delivery,
-    rpc = await server(d.cwd);
+    rpc = await open(d.cwd);
   try {
     if (!d.own) return await watch(rpc, r);
     const t = await recent(rpc, d.session),
@@ -345,19 +391,20 @@ export async function recover(r: Request): Promise<Turn | Wait | 'lost' | 'unsen
     rpc.close();
   }
 }
-export async function settle(d: Delivery) {
-  const rpc = await server(d.cwd);
+export async function settle(d: Delivery, open = server) {
+  const rpc = await open(d.cwd);
   try {
     const item = await queued(rpc, d);
     if (item) await rpc.call('thread/queue/delete', { threadId: d.session, queuedSubmissionId: item.id });
     const t = await recent(rpc, d.session),
       turn = findTurn(t, d.key);
-    if (!turn)
+    if (!turn && !(await starting(rpc, t, d)))
       return item || d.own || Date.now() > d.expires + 15000
         ? { ended: true, unstarted: true, reason: 'removed before it started' }
         : { ended: false, reason: 'waiting for the Codex queue' };
-    return d.own || (await turnOver(turn, () => held(rpc, d.session)))
-      ? { ended: true, reason: 'stopped', usage: (await counters(t, turn.id)).usage }
+    const end = turn && (d.own || (await turnOver(turn, () => held(rpc, d.session)))) && (await result(t, turn));
+    return end
+      ? { ended: true, reason: 'stopped', usage: end.usage, ...(end.failure ? {} : { turn: end }) }
       : { ended: false, reason: 'Codex is still working. Only its window can stop the turn: press Stop in the Codex panel' };
   } finally {
     rpc.close();
