@@ -46,12 +46,12 @@ ChatGPT -> Desktop Commander -> bin/vmax.mjs (one command, one line of JSON)
 
 ## What Nexus adds to a message
 
-The request comes first, exactly as ChatGPT wrote it. ChatGPT passes on a message of the user that is already the task, and sums up a task that took shape over a conversation ([What to write](README_FOR_CHATGPT.md#what-to-write)). Nexus does not check which of the two it is. On the first turn of an agent these follow: `--context` if given, the project path if it differs from the session folder, and one sentence on how to ask back. In `claude+codex` the context goes to Claude only, which checks it for its plan, and Claude also gets an explanation of the four last lines:
+The request comes first, exactly as ChatGPT wrote it. ChatGPT passes on a message of the user that is already the task, and sums up a task that took shape over a conversation ([What to write](README_FOR_CHATGPT.md#what-to-write)). Nexus does not check which of the two it is. On the first turn of an agent these follow: `--context` if given, the project path if it differs from the session folder, and one sentence on how to ask back. In `claude+codex` the context goes to Claude only, which checks it for its plan, and Claude also gets an explanation of the four last lines, in short again on each later turn:
 
 | Last line | Nexus does |
 | --- | --- |
 | `VMAX: codex` | Sends the plan to Codex, its result goes to ChatGPT |
-| `VMAX: codex_return` | Sends the plan to Codex, its result goes back to the Claude session |
+| `VMAX: codex_return` | Sends the plan to Codex, its result goes back to the Claude session. From Codex in `claude+codex`: the result goes to Claude, also when Claude had closed with `codex` |
 | `VMAX: question` | From Codex: asks Claude. Otherwise `NEEDS_INPUT` for ChatGPT |
 | `VMAX: done`, or no line | Finished. Only when Claude in `claude+codex` writes no line, ChatGPT is asked for the next step |
 

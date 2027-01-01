@@ -13,7 +13,7 @@ export function compose(g: Goal, project: Project, cwd: string) {
       ? first
         ? 'Your part is the research and the plan. Codex then carries it out in this folder and sees only the first request and your final message. End with one line: ' +
           'VMAX: codex (Codex reports straight to the user), VMAX: codex_return (its result comes back to you, for another round), VMAX: done (nothing to carry out) or VMAX: question (you need an answer first).'
-        : 'End with VMAX: done, VMAX: codex, VMAX: codex_return or VMAX: question.'
+        : 'End with one line: VMAX: codex (Codex reports straight to the user), VMAX: codex_return (its result comes back to you), VMAX: done or VMAX: question.'
       : first
         ? 'If you need ' + (both ? 'a decision from Claude' : 'an answer') + ' before you can finish, end with the line VMAX: question.'
         : '';
@@ -73,7 +73,8 @@ export function route(g: Goal, raw: string): Outcome {
     if (!signal)
       return { state: 'NEEDS_INPUT', reason: 'Claude did not say who goes next. Read the answer: reply --to codex hands it to Codex, reply --to claude continues with Claude, or take it as the result' };
   }
-  if (returns && from === 'codex') return hand(g, 'claude', 'Result from Codex:\n' + report);
+  // Codex writes that line only when the plan asks for it, so it counts also if Claude closed with codex itself.
+  if (from === 'codex' && (returns || (both && signal === 'codex_return'))) return hand(g, 'claude', 'Result from Codex:\n' + report);
   return { state: 'COMPLETED', reason: name + ' finished' };
 }
 export const startFolder = (g: Goal, project: Project) => g.cwd ?? home(project);

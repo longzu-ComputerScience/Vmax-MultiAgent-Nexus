@@ -39,7 +39,7 @@ When Claude plans and Codex carries out, Claude ends its message with one line t
 | `VMAX: question` | ChatGPT gets the question and brings the answer back |
 | `VMAX: done` | Finished, nothing to carry out |
 
-Codex sees only the first request and Claude's final message, not the context or later messages to Claude, so the plan should stand on its own and name what changed. If Codex ends with `VMAX: question`, the question goes to Claude. Without a readable last line from Claude nothing is lost: ChatGPT gets the text and decides the next step.
+Codex sees only the first request and Claude's final message, not the context or later messages to Claude, so the plan should stand on its own and name what changed. Claude's own last line decides where the result goes, so Codex needs none. If Codex ends with `VMAX: question` or `VMAX: codex_return` all the same, its message goes to Claude. Without a readable last line from Claude nothing is lost: ChatGPT gets the text and decides the next step.
 
 The message tells the agent about these lines when they are needed. You do not have to add them to `CLAUDE.md` or `AGENTS.md`.
 

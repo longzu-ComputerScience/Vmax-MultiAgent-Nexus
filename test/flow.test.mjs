@@ -71,6 +71,61 @@ test('several rounds: Claude decides, both keep their own session, later message
   assert.equal(x2.text, 'Plan from Claude:\nNow cache it.');
   for (const c of [c2, x2, c3]) assert.doesNotMatch(c.text, /Make it fast/);
 });
+test('Codex returns to Claude when either of them says so, and only then', async () => {
+  for (const [plan, result, back] of [
+    // Claude asks Codex in the plan to come back, but closes with the other line itself.
+    ['Return to me.\nVMAX: codex', 'Report\nVMAX: codex_return', true],
+    ['Plan\nVMAX: codex_return', 'Report', true],
+    ['Plan\nVMAX: codex_return', 'Report\nVMAX: codex_return', true],
+    ['Plan\nVMAX: codex', 'Report', false],
+    ['Plan\nVMAX: codex', 'Report\nVMAX: done', false],
+    ['Plan\nVMAX: codex', 'Report. The plan names VMAX: codex_return in its text.', false],
+  ]) {
+    const { s, send } = fixture(),
+      p = ports([plan, result, 'Checked.\nVMAX: done']);
+    const id = send('Build it', 'claude+codex');
+    for (let i = 0; i < 2; i++) await drive(s, p);
+    const g = s.goal(id);
+    assert.equal(g.state, 'COMPLETED');
+    assert.deepEqual(p.calls.map((c) => c.agent), back ? ['claude', 'codex', 'claude'] : ['claude', 'codex'], plan + ' / ' + result);
+    assert.equal(g.agent, back ? 'claude' : 'codex');
+    if (!back) continue;
+    assert.match(p.calls[2].text, /^Result from Codex:\nReport\n\nEnd with one line: .*codex_return \(its result comes back to you\)/);
+    assert.equal(p.calls[2].session, p.calls[0].session);
+  }
+});
+test('a return Codex asked for holds for that turn only', async () => {
+  const { s, send } = fixture(),
+    p = ports(['One\nVMAX: codex', 'First\nVMAX: codex_return', 'Two\nVMAX: codex', 'Second']);
+  const id = send('Build it', 'claude+codex');
+  await drive(s, p);
+  assert.equal(s.goal(id).state, 'COMPLETED');
+  assert.deepEqual(p.calls.map((c) => c.agent), ['claude', 'codex', 'claude', 'codex']);
+  assert.equal(p.calls[1].session, p.calls[3].session);
+});
+test('a waiting message of the user goes before a return Codex asks for', async () => {
+  for (const to of ['codex', 'claude']) {
+    const { s, send } = fixture();
+    let id;
+    const p = ports(['Plan\nVMAX: codex', () => (s.reply(id, 'Use port 80', to), 'Report\nVMAX: codex_return'), 'Done.\nVMAX: done']);
+    id = send('Build it', 'claude+codex');
+    await drive(s, p);
+    assert.equal(s.goal(id).state, 'COMPLETED');
+    assert.deepEqual(p.calls.map((c) => c.agent), ['claude', 'codex', to]);
+    assert.ok(p.calls[2].text.startsWith(to === 'codex' ? 'Use port 80' : 'From Codex:\nReport\n\nUse port 80'), p.calls[2].text);
+  }
+});
+test('a goal of one agent has nobody to return to', async () => {
+  for (const to of ['codex', 'claude']) {
+    const { s, send } = fixture(),
+      p = ports(['Report\nVMAX: codex_return']);
+    const id = send('Build it', to);
+    await drive(s, p);
+    assert.equal(s.goal(id).state, 'COMPLETED');
+    assert.equal(s.goal(id).answers[to], 'Report');
+    assert.equal(p.calls.length, 1);
+  }
+});
 test('Codex asks Claude, Claude answers, the same sessions go on', async () => {
   const { s, send } = fixture(),
     p = ports(['Use the queue.\nVMAX: codex', 'Which queue, A or B?\nVMAX: question', 'Queue B.\nVMAX: codex', 'Done with B.']);
